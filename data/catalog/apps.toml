@@ -287,7 +287,8 @@ recommended = true
 installed_on_reference = true
 proprietary = true
 license = "proprietary"
-notes = "Wayland screen-share with audio is better in Vesktop. Official client self-updates are disabled on Arch; updates come via pacman."
+# packaging: Wayland screen-share with audio is better in Vesktop. Official client self-updates are disabled on Arch; updates come via pacman.
+notes = "If others do not hear your PC when you share the screen, try Vesktop."
 
 [[app]]
 id = "vesktop"
@@ -303,7 +304,8 @@ packages.flatpak = "dev.vencord.Vesktop"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
-notes = "Third-party client modifications are against Discord ToS (rarely enforced)."
+# packaging: Third-party client modifications are against Discord ToS (rarely enforced).
+notes = "Not made by Discord, whose rules do not allow changed programs. It is rarely enforced."
 
 [[app]]
 id = "telegram"
@@ -384,7 +386,8 @@ recommended = true
 installed_on_reference = true
 conflicts = []
 license = "AGPL-3.0"
-notes = "Best .docx/.xlsx/.pptx fidelity; good Arabic RTL support."
+# packaging: Best .docx/.xlsx/.pptx fidelity; good Arabic RTL support.
+notes = "Among the free ones it keeps Word, Excel and PowerPoint files closest to the original, Arabic too."
 
 [[app]]
 id = "libreoffice"
@@ -400,7 +403,7 @@ packages.flatpak = "org.libreoffice.LibreOffice"
 recommended = false
 installed_on_reference = false
 license = "MPL-2.0"
-notes = "Install 'kf6' VCL plugin is automatic on Plasma. Swap -ar for other locales."
+# packaging: Install 'kf6' VCL plugin is automatic on Plasma. Swap -ar for other locales.
 
 [[app]]
 id = "obsidian"
@@ -597,7 +600,7 @@ packages.flatpak = "io.github.peazip.PeaZip"
 recommended = false
 installed_on_reference = false
 license = "LGPL-3.0"
-notes = "Familiar for ex-Windows (7-Zip/WinRAR) users."
+# packaging: Familiar for ex-Windows (7-Zip/WinRAR) users.
 # ---------------------------------------------------------------------------
 # Media playback & music
 # ---------------------------------------------------------------------------
@@ -629,7 +632,7 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = true
 license = "GPL-3.0"
-notes = "gst-plugin-va lets an AMD graphics card do the decoding."
+# packaging: gst-plugin-va lets an AMD graphics card do the decoding.
 
 [[app]]
 id = "mpv"
@@ -721,7 +724,8 @@ packages.flatpak = "com.obsproject.Studio"
 recommended = true
 installed_on_reference = false
 license = "GPL-2.0"
-notes = "obs-vkcapture / obs-pipewire-audio-capture come from the cachyos repo. Use VA-API (AMD) encoder. Wayland capture via PipeWire portal."
+# packaging: obs-vkcapture / obs-pipewire-audio-capture come from the cachyos repo. Use VA-API (AMD) encoder. Wayland capture via PipeWire portal.
+notes = "On an AMD graphics card choose VA-API as the encoder."
 
 [[app]]
 id = "gpu-screen-recorder"
@@ -738,7 +742,7 @@ packages.flatpak = "com.dec05eba.gpu_screen_recorder"
 recommended = true
 installed_on_reference = false
 license = "GPL-3.0"
-notes = "Repo package is the CLI/backend; the Flatpak includes the GUI and is the easiest route."
+# packaging: Repo package is the CLI/backend; the Flatpak includes the GUI and is the easiest route.
 
 [[app]]
 id = "kdenlive"
@@ -769,7 +773,8 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-notes = "Needs an OpenCL driver: on AMD install rocm-opencl-runtime (or mesa rusticl). Free version lacks H.264/H.265 decode on Linux - transcode or use Studio. Large download."
+# packaging: Needs an OpenCL driver: on AMD install rocm-opencl-runtime (or mesa rusticl). Free version lacks H.264/H.265 decode on Linux - transcode or use Studio. Large download.
+notes = "The free version does not open H.264 and H.265 videos on Linux: convert them first. A very large download."
 
 [[app]]
 id = "losslesscut"
@@ -845,7 +850,8 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary (free, ad-supported)"
 tags = ["photoshop-alternative"]
-notes = "Best PSD compatibility on Linux. Runs offline after first load."
+# packaging: Best PSD compatibility on Linux. Runs offline after first load.
+notes = "After it has loaded once, it also works without internet."
 
 [[app]]
 id = "krita"
@@ -919,7 +925,8 @@ packages.flatpak = "org.blender.Blender"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0"
-notes = "AMD GPU rendering in Cycles uses HIP (needs hip-runtime-amd from ROCm)."
+# packaging: AMD GPU rendering in Cycles uses HIP (needs hip-runtime-amd from ROCm).
+notes = "To render on an AMD graphics card it also needs hip-runtime-amd."
 
 [[app]]
 id = "upscayl"
@@ -952,7 +959,7 @@ packages.repo = "cachyos"
 recommended = true
 installed_on_reference = true
 license = "GPL-3.0"
-notes = "Brings proton-cachyos-slr, wine-cachyos-opt, umu-launcher, protontricks, winetricks, vulkan-tools and 32-bit libraries."
+# packaging: Brings proton-cachyos-slr, wine-cachyos-opt, umu-launcher, protontricks, winetricks, vulkan-tools and 32-bit libraries.
 
 [[app]]
 id = "steam"
@@ -971,7 +978,8 @@ recommended = true
 installed_on_reference = true
 proprietary = true
 license = "proprietary"
-notes = "Requires [multilib] (enabled by default on CachyOS). Select proton-cachyos in Steam > Compatibility."
+# packaging: Requires [multilib] (enabled by default on CachyOS). Select proton-cachyos in Steam > Compatibility.
+notes = "For a Windows game that does not start, choose proton-cachyos in its settings under Compatibility."
 
 [[app]]
 id = "heroic"
@@ -989,7 +997,7 @@ recommended = true
 installed_on_reference = true
 conflicts = []
 license = "GPL-3.0"
-notes = "cachyos also has heroic-games-launcher-bin (upstream binary); pick one."
+# packaging: cachyos also has heroic-games-launcher-bin (upstream binary); pick one.
 
 [[app]]
 id = "lutris"
@@ -1054,7 +1062,8 @@ recommended = true
 installed_on_reference = false
 conflicts = []
 license = "GPL-3.0"
-notes = "Prefer over ProtonUp-Qt (one tool is enough)."
+# packaging: Prefer over ProtonUp-Qt (one tool is enough).
+notes = "It does the same as ProtonUp-Qt; one of them is enough."
 
 [[app]]
 id = "prismlauncher"
@@ -1087,7 +1096,7 @@ recommended = true
 installed_on_reference = true
 conflicts = []
 license = "BSD-3-Clause"
-notes = "Pulled in by cachyos-gaming-meta. proton-cachyos-native is the experimental host-library build (alternative)."
+# packaging: Pulled in by cachyos-gaming-meta. proton-cachyos-native is the experimental host-library build (alternative).
 
 [[app]]
 id = "gamemode"
@@ -1101,7 +1110,8 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = false
 license = "BSD-3-Clause"
-notes = "In Steam: gamemoderun %command%. With ananicy-cpp on (the CachyOS default), use game-performance instead."
+# packaging: In Steam: gamemoderun %command%. With ananicy-cpp on (the CachyOS default), use game-performance instead.
+notes = "CachyOS already does something similar: put game-performance before a game's command instead."
 
 [[app]]
 id = "mangohud"
@@ -1117,7 +1127,7 @@ packages.flatpak = "org.freedesktop.Platform.VulkanLayer.MangoHud"
 recommended = true
 installed_on_reference = true
 license = "MIT"
-notes = "Flatpak id is the runtime extension for Flatpak Steam/Heroic."
+# packaging: Flatpak id is the runtime extension for Flatpak Steam/Heroic.
 
 [[app]]
 id = "goverlay"
@@ -1158,7 +1168,8 @@ packages.repo = "cachyos"
 recommended = false
 installed_on_reference = false
 license = "MIT"
-notes = "Requires owning Lossless Scaling on Steam (Windows app; the DLL is read from its install)."
+# packaging: Requires owning Lossless Scaling on Steam (Windows app; the DLL is read from its install).
+notes = "You need to own Lossless Scaling on Steam: it uses a file of it."
 
 [[app]]
 id = "wine-staging"
@@ -1173,7 +1184,7 @@ recommended = true
 installed_on_reference = true
 conflicts = []
 license = "LGPL-2.1"
-notes = "wine-cachyos (cachyos) conflicts with wine; wine-cachyos-opt (in the meta) installs under /opt and coexists."
+# packaging: wine-cachyos (cachyos) conflicts with wine; wine-cachyos-opt (in the meta) installs under /opt and coexists.
 
 [[app]]
 id = "protontricks"
@@ -1206,7 +1217,8 @@ packages.flatpak = "org.libretro.RetroArch"
 recommended = true
 installed_on_reference = false
 license = "GPL-3.0"
-notes = "Cores are installed separately (libretro-* packages or the in-app updater)."
+# packaging: Cores are installed separately (libretro-* packages or the in-app updater).
+notes = "The part for each console is fetched inside the app."
 
 [[app]]
 id = "dolphin-emu"
@@ -1236,7 +1248,8 @@ packages.flatpak = "net.pcsx2.PCSX2"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
-notes = "Requires a PS2 BIOS dumped from your console."
+# packaging: Requires a PS2 BIOS dumped from your console.
+notes = "It needs the start-up software (BIOS) copied from your own PlayStation 2."
 
 [[app]]
 id = "rpcs3"
@@ -1252,7 +1265,7 @@ recommended = false
 installed_on_reference = false
 license = "GPL-2.0"
 verified = true
-notes = "'rpcs3' is not a package name; AUR has rpcs3-bin / rpcs3-git (found via paru -Ss)."
+# packaging: 'rpcs3' is not a package name; AUR has rpcs3-bin / rpcs3-git (found via paru -Ss).
 
 [[app]]
 id = "ryujinx"
@@ -1268,7 +1281,8 @@ packages.flatpak = "app.ryujinx.Ryujinx"
 recommended = false
 installed_on_reference = false
 license = "MIT"
-notes = "Requires your own keys/firmware."
+# packaging: Requires your own keys/firmware.
+notes = "It needs the keys and system software from your own Switch."
 # ---------------------------------------------------------------------------
 # Hardware, GPU & peripherals
 # ---------------------------------------------------------------------------
@@ -1289,7 +1303,8 @@ conflicts = ["corectrl"]
 overlaps = ["coolercontrol"]
 license = "MIT"
 caution = "its service lets every administrator account change the graphics card's voltage, power limit and fans without a password, and a wrong value can crash or overheat the card. Andalus changes none of them"
-notes = "Flatpak cannot run the root daemon - prefer the repo package. Its own settings stay as the card's maker set them until you change them."
+# packaging: Flatpak cannot run the root daemon - prefer the repo package. Its own settings stay as the card's maker set them until you change them.
+notes = "The card stays as its maker set it until you change something."
 setup = [{ type = "service", unit = "lactd.service", state = "enabled" }]
 
 [[app]]
@@ -1354,7 +1369,8 @@ packages.aur = ["game-devices-udev"]
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
-notes = "DKMS: needs linux-cachyos-headers (installed). xone pulls xone-dongle-firmware. game-devices-udev adds rules for 8BitDo, Switch Pro, etc. Steam already handles DualSense/DS4."
+# packaging: DKMS: needs linux-cachyos-headers (installed). xone pulls xone-dongle-firmware. game-devices-udev adds rules for 8BitDo, Switch Pro, etc. Steam already handles DualSense/DS4.
+notes = "PlayStation controllers work in Steam without this."
 
 [[app]]
 id = "piper"
@@ -1370,7 +1386,8 @@ packages.flatpak = "org.freedesktop.Piper"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0"
-notes = "Logitech users may prefer 'solaar' (extra); Razer: openrazer-daemon (extra) + polychromatic (AUR)."
+# packaging: Logitech users may prefer 'solaar' (extra); Razer: openrazer-daemon (extra) + polychromatic (AUR).
+notes = "For Logitech there is also Solaar, for Razer OpenRazer."
 
 [[app]]
 id = "opentabletdriver"
@@ -1384,7 +1401,8 @@ packages.repo = "cachyos"
 recommended = false
 installed_on_reference = false
 license = "LGPL-3.0"
-notes = "KDE's built-in tablet KCM is enough for Wacom; use OTD for other brands or osu!."
+# packaging: KDE's built-in tablet KCM is enough for Wacom; use OTD for other brands or osu!.
+notes = "A Wacom tablet does not need it: KDE's own settings are enough."
 
 # ---------------------------------------------------------------------------
 # Development
@@ -1405,7 +1423,8 @@ installed_on_reference = false
 conflicts = []
 proprietary = true
 license = "proprietary"
-notes = "Flatpak is sandboxed (terminal/SDK friction) - prefer AUR. Open-source alternatives: 'code' (extra, Open VSX) or VSCodium."
+# packaging: Flatpak is sandboxed (terminal/SDK friction) - prefer AUR. Open-source alternatives: 'code' (extra, Open VSX) or VSCodium.
+notes = "VSCodium is the same editor without Microsoft's reports."
 
 [[app]]
 id = "vscodium"
@@ -1450,7 +1469,7 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = false
 license = "GPL-2.0"
-notes = "Brings git, github-cli and lazygit."
+# packaging: Brings git, github-cli and lazygit.
 
 [[app]]
 id = "meld"
@@ -1512,7 +1531,8 @@ requires = ["podman"]
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
-notes = "Handy for .deb-only apps. Needs podman or docker."
+# packaging: Handy for .deb-only apps. Needs podman or docker.
+notes = "Handy for a program that exists only as a .deb file. It needs Podman or Docker."
 # ---------------------------------------------------------------------------
 # Terminal & CLI
 # ---------------------------------------------------------------------------
@@ -1624,7 +1644,8 @@ recommended = true
 installed_on_reference = true
 conflicts = ["timeshift"]
 license = "GPL-3.0"
-notes = "snap-pac creates pre/post snapshots on every pacman transaction; grub-btrfs-support (installed) adds them to GRUB. Only on Btrfs root."
+# packaging: snap-pac creates pre/post snapshots on every pacman transaction; grub-btrfs-support (installed) adds them to GRUB. Only on Btrfs root.
+notes = "Before and after every change to the programs, a copy of the system is kept. Only on Btrfs disks."
 
 [[app]]
 id = "timeshift"
@@ -1639,7 +1660,8 @@ recommended = false
 installed_on_reference = false
 conflicts = ["btrfs-assistant"]
 license = "GPL-3.0"
-notes = "Use on ext4 roots; on Btrfs, Snapper is the CachyOS default."
+# packaging: Use on ext4 roots; on Btrfs, Snapper is the CachyOS default.
+notes = "CachyOS on a Btrfs disk keeps such copies already. This is for ext4 disks."
 
 [[app]]
 id = "pika-backup"
@@ -1654,7 +1676,8 @@ packages.flatpak = "org.gnome.World.PikaBackup"
 recommended = true
 installed_on_reference = false
 license = "GPL-3.0"
-notes = "Snapshots are not backups - pair Snapper with Pika for personal files."
+# packaging: Snapshots are not backups - pair Snapper with Pika for personal files.
+notes = "Copies of the system on the same disk are no backup: this one goes to another disk."
 
 [[app]]
 id = "disk-tools"
@@ -1681,7 +1704,7 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = true
 license = "GPL-2.0"
-notes = "Needs ports 1714-1764 TCP/UDP open in the firewall (the firewall entry handles it)."
+# packaging: Needs ports 1714-1764 TCP/UDP open in the firewall (the firewall entry handles it).
 
 [[app]]
 id = "firewall"
@@ -1727,7 +1750,7 @@ packages.flatpak = "org.keepassxc.KeePassXC"
 recommended = true
 installed_on_reference = false
 license = "GPL-3.0"
-notes = "Can act as Secret Service provider (replacing KWallet/gnome-keyring) - leave off by default."
+# packaging: Can act as Secret Service provider (replacing KWallet/gnome-keyring) - leave off by default.
 
 [[app]]
 id = "bitwarden"
@@ -1803,7 +1826,7 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "BSD-3-Clause"
-notes = "Run 'tailscale up' to log in; KTailctl (AUR) adds a Plasma tray."
+# packaging: Run 'tailscale up' to log in; KTailctl (AUR) adds a Plasma tray.
 setup = [{ type = "service", unit = "tailscaled.service", state = "enabled" }]
 
 [[app]]
@@ -1868,7 +1891,7 @@ packages.flatpak = "io.github.martchus.syncthingtray"
 recommended = false
 installed_on_reference = false
 license = "MPL-2.0"
-notes = "'syncthingtray-qt6' does not exist; the Qt6 build is plain 'syncthingtray'."
+# packaging: 'syncthingtray-qt6' does not exist; the Qt6 build is plain 'syncthingtray'.
 setup = [{ type = "service", unit = "syncthing.service", state = "enabled", user = true }]
 
 [[app]]
@@ -1885,7 +1908,8 @@ packages.aur = ["rclone-browser"]
 recommended = false
 installed_on_reference = false
 license = "MIT"
-notes = "CLI-first. rclone-browser (AUR, stale 2025) is a basic GUI; KDE Online Accounts covers Google Drive/Nextcloud in file dialogs."
+# packaging: CLI-first. rclone-browser (AUR, stale 2025) is a basic GUI; KDE Online Accounts covers Google Drive/Nextcloud in file dialogs.
+notes = "It is used in the terminal and has no window."
 
 [[app]]
 id = "nextcloud-client"
@@ -1936,7 +1960,8 @@ installed_on_reference = false
 proprietary = true
 license = "Freeware"
 tags = ["download-manager", "fdm"]
-notes = "Closed-source freeware. Its browser extension (Chrome Web Store / Firefox Add-ons) hands downloads to the app."
+# packaging: Closed-source freeware. Its browser extension (Chrome Web Store / Firefox Add-ons) hands downloads to the app.
+notes = "Its add-on for the browser hands downloads over to it."
 # ---------------------------------------------------------------------------
 # Fonts
 # ---------------------------------------------------------------------------
@@ -1952,7 +1977,7 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = false
 license = "OFL-1.1"
-notes = "noto-fonts-extra adds narrow and further weights."
+# packaging: noto-fonts-extra adds narrow and further weights.
 
 [[app]]
 id = "fonts-ui"
@@ -1993,7 +2018,7 @@ packages.aur = ["ttf-amiri"]
 recommended = false
 installed_on_reference = false
 license = "OFL-1.1"
-notes = "Noto already includes Noto Naskh/Kufi/Sans Arabic. 'ttf-kacst' does not exist in repos or AUR."
+# packaging: Noto already includes Noto Naskh/Kufi/Sans Arabic. 'ttf-kacst' does not exist in repos or AUR.
 
 [[app]]
 id = "fonts-compat"
@@ -2020,7 +2045,8 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-notes = "ttf-ms-win11-auto downloads a Windows ISO (~5 GB) to extract fonts. Lighter, older set: ttf-ms-fonts (AUR, 2020)."
+# packaging: ttf-ms-win11-auto downloads a Windows ISO (~5 GB) to extract fonts. Lighter, older set: ttf-ms-fonts (AUR, 2020).
+notes = "It loads about 5 GB from Microsoft to take the fonts out of Windows 11."
 
 # ---------------------------------------------------------------------------
 # Theming
@@ -2060,7 +2086,8 @@ packages.aur = ["kde-material-you-colors", "python-materialyoucolor"]
 recommended = true
 installed_on_reference = true
 license = "GPL-3.0"
-notes = "Overlaps with Andalus Studio's own wallpaper-driven theming; keep one active."
+# packaging: Overlaps with Andalus Studio's own wallpaper-driven theming; keep one active.
+notes = "Andalus can take its colours from the wallpaper too: use only one of the two."
 
 [[app]]
 id = "gtk-integration"
@@ -2098,7 +2125,7 @@ packages.aur = ["win11-icon-theme-git"]
 recommended = false
 installed_on_reference = true
 license = "GPL-3.0"
-notes = "The AUR package builds the theme from the upstream repository (PKGBUILD reviewed in paru). Klassy's klassy-dark icon theme (the Andalus look) inherits Win11-dark."
+# packaging: The AUR package builds the theme from the upstream repository (PKGBUILD reviewed in paru). Klassy's klassy-dark icon theme (the Andalus look) inherits Win11-dark.
 
 [[app]]
 id = "bibata"
@@ -2126,7 +2153,7 @@ packages.aur = ["plasma6-applets-panel-colorizer", "plasma6-applets-appgrid", "p
 recommended = true
 installed_on_reference = true
 license = "GPL-3.0"
-notes = "Used by Andalus layouts; normally installed by the Andalus Studio module rather than this catalog."
+# packaging: Used by Andalus layouts; normally installed by the Andalus Studio module rather than this catalog.
 # ---------------------------------------------------------------------------
 # Virtualization & remote
 # ---------------------------------------------------------------------------
@@ -2143,7 +2170,8 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = false
 license = "GPL-2.0"
-notes = "On Btrfs, disable CoW for /var/lib/libvirt/images (chattr +C). Recommended over VirtualBox. After installing, run as root: virsh net-autostart default."
+# packaging: On Btrfs, disable CoW for /var/lib/libvirt/images (chattr +C). Recommended over VirtualBox. After installing, run as root: virsh net-autostart default.
+notes = "If a new machine has no network, type this once: sudo virsh net-autostart default"
 setup = [{ type = "service", unit = "libvirtd.socket", state = "enabled" }, { type = "group_add", group = "libvirt" }]
 
 [[app]]
@@ -2176,7 +2204,8 @@ recommended = false
 installed_on_reference = false
 conflicts = []
 license = "GPL-3.0"
-notes = "linux-cachyos needs virtualbox-host-dkms (virtualbox-host-modules-arch does not exist). Cannot run while KVM VMs are active; slower than KVM."
+# packaging: linux-cachyos needs virtualbox-host-dkms (virtualbox-host-modules-arch does not exist). Cannot run while KVM VMs are active; slower than KVM.
+notes = "It does not run at the same time as Virt-Manager or GNOME Boxes, and is slower than they are."
 setup = [{ type = "group_add", group = "vboxusers" }]
 
 [[app]]
@@ -2193,7 +2222,8 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
-notes = "linux-cachyos ships binder; first init downloads a LineageOS image. After installing, run as root: waydroid init."
+# packaging: linux-cachyos ships binder; first init downloads a LineageOS image. After installing, run as root: waydroid init.
+notes = "Before the first start, type once: sudo waydroid init. It loads Android."
 setup = [{ type = "service", unit = "waydroid-container.service", state = "enabled" }]
 
 [[app]]
@@ -2245,7 +2275,8 @@ packages.flatpak = "dev.lizardbyte.app.Sunshine"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
-notes = "KMS capture needs: setcap cap_sys_admin+p $(readlink -f /usr/bin/sunshine). Uses VA-API encoding on AMD."
+# packaging: KMS capture needs: setcap cap_sys_admin+p $(readlink -f /usr/bin/sunshine). Uses VA-API encoding on AMD.
+notes = "On the TV or phone you need Moonlight."
 # ---------------------------------------------------------------------------
 # AI tools
 # ---------------------------------------------------------------------------
@@ -2295,7 +2326,8 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "MIT"
-notes = "ROCm is a multi-GB dependency; RDNA2+ GPUs supported (some need HSA_OVERRIDE_GFX_VERSION)."
+# packaging: ROCm is a multi-GB dependency; RDNA2+ GPUs supported (some need HSA_OVERRIDE_GFX_VERSION).
+notes = "With an AMD graphics card it brings several gigabytes along."
 setup = [{ type = "service", unit = "ollama.service", state = "enabled" }]
 
 # ---------------------------------------------------------------------------
@@ -2315,7 +2347,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-notes = "Flathub build is community-maintained; the AUR package repackages the official .deb."
+# packaging: Flathub build is community-maintained; the AUR package repackages the official .deb.
 
 # ---------------------------------------------------------------------------
 # Notes, Tasks & Knowledge (added 2026-12-21: community-popular apps)
@@ -2502,7 +2534,8 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["roblox"]
-notes = "Closed-source; distributed only as a Flatpak by the Vinegar team."
+# packaging: Closed-source; distributed only as a Flatpak by the Vinegar team.
+notes = "Not made by Roblox."
 
 # ---------------------------------------------------------------------------
 # System Utilities (added 2026-12-21: community-popular apps)
@@ -2630,7 +2663,8 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["openai", "gpt", "codex", "شات جي بي تي", "جي بي تي", "ذكاء اصطناعي"]
-notes = "A preview for Linux, so something may still be missing. OpenAI makes it for Ubuntu, Debian and Fedora; CachyOS packages the same program. It takes about 1.6 GB: the web app is much smaller."
+# packaging: A preview for Linux, so something may still be missing. OpenAI makes it for Ubuntu, Debian and Fedora; CachyOS packages the same program. It takes about 1.6 GB: the web app is much smaller.
+notes = "Still a first version for Linux. It takes about 1.6 GB: the web app is much smaller."
 
 [[app]]
 id = "gemini-web"
@@ -2667,7 +2701,8 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["epic", "fortnite", "unreal", "egs", "ايبك", "إبك", "ابيك", "ايبك جيمز", "فورتنايت", "مشغل"]
-notes = "Still a preview, and Epic itself supports only Ubuntu, Debian and Fedora. Windows games run in it through Proton; online games depend on their anti-cheat. If it makes trouble, Heroic opens the same library."
+# packaging: Still a preview, and Epic itself supports only Ubuntu, Debian and Fedora. Windows games run in it through Proton; online games depend on their anti-cheat. If it makes trouble, Heroic opens the same library.
+notes = "Still a first version. Online games depend on their protection against cheating. If it makes trouble, Heroic opens the same library."
 
 [[app]]
 id = "opera"
@@ -2762,7 +2797,7 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["design", "templates", "كانفا", "تصميم"]
-notes = "The website in a window of its own."
+# packaging: The website in a window of its own.
 
 [[app]]
 id = "capcut-web"

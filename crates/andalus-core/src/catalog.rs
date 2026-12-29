@@ -511,6 +511,10 @@ mod tests {
                 // a note is for the person who reads it, not about the PC this was made on
                 let note = field(lang, "app", &a.id, "notes", &a.notes);
                 assert!(!note.contains("reference PC") && !note.contains("reference setup") && !note.contains("المرجعي"), "{} {lang:?}: {note}", a.id);
+                // (what only a packager needs is a comment in the file)
+                for w in ["AUR", "PKGBUILD", "Flathub", "-bin", "GUI"] {
+                    assert!(!note.contains(w), "{} {lang:?}: {w}: {note}", a.id);
+                }
             }
         }
     }

@@ -209,17 +209,9 @@ impl Ui {
             let line = crate::line::line(0);
             line.append(&o);
             // (what it can open, where that is somebody's choice)
-            let role = p.catalog.as_ref().and_then(|c| self.ctx.cat.app(c)?.role.clone()).filter(|r| self.ctx.cat.role(r).is_some_and(|r| r.default_app));
-            if let (Some(role), Some(st)) = (role.filter(|_| p.group == Group::App), self.st.upgrade()) {
-                let q = st.questions();
-                if let Some(job) = q.jobs.iter().chain(&q.more).find(|j| j.role == role) {
-                    let d = quiet_button(&trf("a7.its_job", &[&job.name.get(crate::i18n::lang())]));
-                    let w = self.st.clone();
-                    d.connect_clicked(move |_| {
-                        if let Some(st) = w.upgrade() {
-                            st.go_at("thing", Some(role.clone()));
-                        }
-                    });
+            let app = p.catalog.as_ref().and_then(|c| self.ctx.cat.app(c)).filter(|_| p.group == Group::App);
+            if let (Some(a), Some(st)) = (app, self.st.upgrade()) {
+                if let Some(d) = super::about::job_button(&st, &self.ctx, a, || {}) {
                     line.append(&d);
                 }
             }

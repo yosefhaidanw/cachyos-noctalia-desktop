@@ -25,7 +25,6 @@ description = "Microsoft Teams لاجتماعات العمل ومحادثاته.
 
 [app.zoom]
 description = "تنضم به إلى اجتماعات الفيديو وتعقد اجتماعاتك."
-notes = "مشاركة الشاشة على Wayland تعمل عبر البوابة في الإصدارات الحديثة."
 
 [app.okular]
 description = "يقرأ PDF والكتب والقصص المصوّرة، ويملأ النماذج ويوقّعها."
@@ -62,7 +61,6 @@ description = "محرّر فيديو سهل للقص السريع."
 
 [app.ardour]
 description = "يسجّل الموسيقى ويمزجها على مسارات كثيرة كالاستوديو."
-notes = "يتيح له realtime-privileges التسجيل بلا تأخير."
 
 [app.parabolic]
 description = "يحفظ الفيديو أو صوته من مواقع كثيرة."
@@ -72,7 +70,7 @@ description = "تعديلات سريعة على الصور بالطبقات، ق
 
 [app.flameshot]
 description = "التقط صورة الشاشة وارسم عليها أسهمًا أو تمويهًا فورًا."
-notes = "على Plasma Wayland يستخدم بوابة لقطات الشاشة؛ وSpectacle (المثبّت) يكفي لأغلب الحاجات."
+notes = "برنامج Spectacle الموجود مع سطح المكتب يؤدي معظم هذا أيضًا."
 
 [app.protonup-qt]
 description = "يجلب نسخ Proton وWine أخرى لألعابك."
@@ -85,7 +83,6 @@ description = "يضبط ما يعرضه MangoHud، وترى النتيجة فو�
 
 [app.duckstation]
 description = "يشغّل ألعاب PlayStation 1 بصورة أوضح مما كانت."
-notes = "حزمة AUR قديمة؛ استخدم Flatpak."
 
 [app.ppsspp]
 description = "يشغّل ألعاب PSP كبيرة على هذه الشاشة."
@@ -128,7 +125,7 @@ description = "يقيس سرعة قرصك في القراءة والكتابة."
 
 [app.bleachbit]
 description = "يحذف ما تخلّفه البرامج ليوفّر مساحة."
-notes = "استخدمه بحذر بصلاحيات الجذر. ذاكرة pacman المؤقتة يتولاها paccache ‏(pacman-contrib، مثبّت) على نحو أفضل."
+notes = "راجع القائمة قبل التنظيف، فما يُحذف لا يعود."
 
 [app.kleopatra]
 description = "يوقّع الملفات والرسائل ويشفّرها بمفاتيحك."
@@ -138,7 +135,7 @@ description = "يقفل الملفات أو قرص USB كاملًا بكلمة �
 
 [app.opensnitch]
 description = "يسألك قبل أن يتصل أي برنامج بالإنترنت."
-notes = "للمستخدمين المتقدمين: يسأل عن كل اتصال جديد في البداية."
+notes = "يسأل كثيرًا في البداية، لأن كل برنامج جديد عليه."
 
 [app.ktorrent]
 description = "ينزّل ملفات التورنت، ويشبه باقي سطح المكتب."
@@ -157,15 +154,13 @@ description = "ينزّل نظامًا آخر ويشغّله بأمر واحد."
 
 [app.krdc]
 description = "يفتح شاشة جهاز آخر هنا، أو يشارك شاشتك."
-notes = "Plasma 6 فيه أيضًا خادم RDP مدمج (إعدادات النظام > سطح المكتب البعيد، krdp)."
 
 [app.parsec]
 description = "تلعب به على جهاز آخر من هنا، بلا تأخير يُذكر."
-notes = "يمكن لـ Linux أن يكون عميلًا فقط، لا مضيفًا."
+notes = "تستطيع من هنا دخول جهاز آخر، لكن لا يستطيع أحد دخول هذا الجهاز به."
 
 [app.alpaca]
 description = "تحدّث مع نماذج ذكاء اصطناعي تعمل على جهازك."
-notes = "بصيغة Flatpak فقط (لا حزمة باسم alpaca في المستودعات ولا في AUR)."
 
 [app.lm-studio]
 description = "يجد نماذج الذكاء الاصطناعي وينزّلها ويشغّلها هنا."
@@ -178,7 +173,6 @@ description = "Chromium بلا خدمات Google."
 
 [app.microsoft-edge]
 description = "متصفح Microsoft: سجّل الدخول لتجد أشياءك من Edge."
-notes = "نسخة Flathub يصونها المجتمع (غير موثّقة)؛ وحزمة AUR تعيد تحزيم ملف ‎.deb من Microsoft."
 
 [app.waterfox]
 description = "Firefox بلا إرسال تقارير، وبمظهره الكلاسيكي إن أردت."
@@ -206,7 +200,7 @@ description = "بريد وتقويم وجهات اتصال، ومن العمل �
 
 [app.mailspring]
 description = "كل صناديق بريدك معًا، ورسائل تعود إليك لاحقًا."
-notes = "بعض الميزات (إيصالات القراءة والقوالب) تحتاج حساب Mailspring ID أو خطة مدفوعة."
+notes = "بعض مزاياه، مثل إشعار القراءة، تحتاج إلى حساب في Mailspring أو تُدفع."
 
 [app.proton-mail]
 description = "بريدك المشفّر من Proton Mail في نافذة خاصة به."
@@ -240,7 +234,7 @@ description = "يشبه Microsoft Office ويفتح ملفاته."
 
 [app.master-pdf-editor]
 description = "يعدّل النص والصور داخل PDF ويملأ النماذج."
-notes = "النسخة المجانية تضيف علامة مائية عند التحرير؛ والميزات الكاملة تحتاج ترخيصًا."
+notes = "من دون رخصة يضع علامة فوق ما تعدّله."
 
 [app.zathura]
 description = "يعرض ملفات PDF في نافذة مجرّدة تُدار بلوحة المفاتيح."
@@ -277,7 +271,7 @@ description = "يمسح الأوراق ضوئيًا إلى PDF، وإعدادا�
 
 [app.microsoft-365-web]
 description = "Word وExcel وPowerPoint من Microsoft في المتصفح."
-notes = "لا يوجد عميل لـ Linux؛ وتطبيقات الويب تحتاج حساب Microsoft."
+notes = "يحتاج إلى حساب Microsoft."
 
 [app.trilium]
 description = "مجموعات كبيرة من الملاحظات مرتبة كالشجرة."
@@ -287,7 +281,6 @@ description = "ملاحظات وجداول ولوحات مهام، قريب من
 
 [app.anytype]
 description = "ملاحظات وقوائم تبقى على أجهزتك مشفّرة."
-notes = "الشيفرة متاحة للاطلاع، لكنه ليس مفتوح المصدر وفق تعريف OSI."
 
 [app.notesnook]
 description = "ملاحظات لا يقرؤها سواك، نفسها على كل جهاز."
@@ -315,7 +308,7 @@ description = "يرسم أفكارك كخريطة ذهنية."
 
 [app.notion-web]
 description = "موقع Notion في نافذة مستقلة."
-notes = "هو الموقع يفتحه Brave. ولدى Notion أيضًا تطبيق رسمي لنظام Linux في هذه القائمة."
+notes = "لدى Notion أيضًا تطبيق خاص به، تجده في هذه القائمة."
 
 [app.jellyfin-desktop]
 description = "يشغّل الأفلام والموسيقى من خادم Jellyfin لديك."
@@ -340,7 +333,7 @@ description = "يجد الموسيقى مثل Spotify ويشغّلها من مص
 
 [app.tidal-hifi]
 description = "موسيقاك من TIDAL في نافذة خاصة بها."
-notes = "غلاف غير رسمي لمشغّل TIDAL على الويب؛ يحتاج اشتراكًا في TIDAL."
+notes = "ليس من صنع TIDAL، ويحتاج إلى اشتراك فيه."
 
 [app.shortwave]
 description = "استمع إلى 30,000 محطة راديو من كل العالم."
@@ -380,15 +373,15 @@ description = "يمزج الأغاني مثل الـ DJ، ومع وحدة تحك
 
 [app.reaper]
 description = "يسجّل الموسيقى ويمزجها كالاستوديو. جرّبه ثم اشترِه."
-notes = "تجاري (ترخيص مخفّض للاستخدام الشخصي)؛ ونسخة التقييم تعمل بكامل ميزاتها."
+notes = "تستطيع تجربته كاملًا أولًا، ثم يطلب شراء رخصة."
 
 [app.bitwig-studio]
 description = "يصنع الموسيقى وأصواتًا جديدة للمحترفين. مدفوع."
-notes = "يتطلب ترخيصًا مدفوعًا؛ ووضع التجربة لا يحفظ."
+notes = "من دون رخصة لا يستطيع الحفظ."
 
 [app.yabridge]
 description = "يتيح لبرامج الموسيقى هنا استخدام إضافات ويندوز."
-notes = "يحتاج Wine (يُنصح بـ wine-staging)؛ شغّل yabridgectl sync بعد إضافة مجلدات الإضافات."
+notes = "يحتاج إلى Wine. وبعد إضافة الملحقات اكتب: yabridgectl sync"
 
 [app.rawtherapee]
 description = "يستخرج أفضل ما في صور RAW من الكاميرا."
@@ -411,7 +404,7 @@ description = "يصنع الرسوم المتحركة كالاستوديوهات
 
 [app.aseprite]
 description = "يرسم شخصيات البكسل للألعاب ويحرّكها."
-notes = "الشيفرة متاحة للاطلاع؛ وAUR يبنيه من المصدر (بناء طويل). النسخ الجاهزة تُباع على Steam وitch."
+notes = "يُبنى على جهازك ويستغرق ذلك وقتًا طويلًا. وهو يُباع جاهزًا على Steam."
 
 [app.pixelorama]
 description = "يرسم صور البكسل بالطبقات ويحرّكها."
@@ -427,11 +420,10 @@ description = "يجهّز لقطات الشاشة للعرض: أسهم ونص و
 
 [app.figma-web]
 description = "صمّم التطبيقات والمواقع مع غيرك."
-notes = "لا يوجد عميل رسمي لـ Linux؛ يعمل في Brave كتطبيق ويب. الخطوط المحلية تحتاج مساعد خطوط Figma ‏(figma-agent-linux من AUR)."
+notes = "لا يوفّر Figma تطبيقًا لنظام Linux، وهذا موقعه في نافذة مستقلة."
 
 [app.penpot-web]
 description = "صمّم التطبيقات والمواقع مع غيرك، مفتوح المصدر."
-notes = "يمكن أيضًا استضافتها ذاتيًا."
 
 [app.cura]
 description = "يجهّز المجسّمات للطباعة ثلاثية الأبعاد، وبدايته سهلة."
@@ -450,7 +442,7 @@ description = "يشغّل Roblox Studio لصنع ألعاب Roblox."
 
 [app.minecraft-launcher]
 description = "مشغّل Mojang نفسه لنسخة Minecraft Java."
-notes = "يحتاج حساب Microsoft يملك Minecraft. وPrism Launcher هو البديل الشائع مفتوح المصدر."
+notes = "يحتاج إلى حساب Microsoft اشتريت به Minecraft."
 
 [app.modrinth]
 description = "يشغّل Minecraft مع تعديلات من Modrinth."
@@ -475,7 +467,7 @@ description = "تلعب به على جهاز Xbox من هنا، أو من سحا
 
 [app.vkbasalt]
 description = "يجعل صورة الألعاب أكثر حدّة."
-notes = "فعّله لكل لعبة بـ ENABLE_VKBASALT=1؛ ويمكن ضبطه من GOverlay."
+notes = "تشغّله لكل لعبة على حدة، ويضبطه GOverlay."
 
 [app.melonds]
 description = "يشغّل ألعاب Nintendo DS بشاشتيها."
@@ -497,7 +489,7 @@ description = "يشغّل ألعاب Sega Dreamcast."
 
 [app.shadps4]
 description = "يشغّل بعض ألعاب PlayStation 4. ما زال في بدايته."
-notes = "تجريبي؛ وتوافق الألعاب محدود."
+notes = "لا يعمل عليه إلا بعض الألعاب."
 
 [app.snes9x]
 description = "يشغّل ألعاب Super Nintendo، وعلى الأجهزة البطيئة أيضًا."
@@ -533,11 +525,11 @@ description = "يسرد كل قطع جهازك ويختبر سرعته."
 
 [app.input-remapper]
 description = "يعطي المفاتيح وأزرار الفأرة وظيفة أخرى."
-notes = "حزمة ‎-git من AUR (لا حزمة مستقرة في المستودعات)؛ فعّل input-remapper.service بعد التثبيت."
+notes = "يعمل بعد تشغيل خدمته: sudo systemctl enable --now input-remapper"
 
 [app.openrazer]
 description = "يضبط إضاءة فأرات Razer ولوحاتها وسرعتها."
-notes = "Polychromatic (من AUR) يسحب خدمة OpenRazer وتعريف DKMS من المستودعات. أضف مستخدمك إلى المجموعة plugdev ثم أعد التشغيل."
+notes = "يجب أن تكون في مجموعة plugdev، ثم أعد تشغيل الجهاز مرة."
 
 [app.ckb-next]
 description = "يضبط إضاءة لوحات Corsair وفأراتها وأزرارها."
@@ -568,7 +560,6 @@ description = "اكتب البرامج بلغة Python، ومعك مساعدة �
 
 [app.android-studio]
 description = "اصنع تطبيقات Android وجرّبها على جهازك."
-notes = "نسخة Flathub يصونها المجتمع (غير موثّقة). تُوزَّع وفق شروط Android Studio."
 
 [app.qtcreator]
 description = "اكتب البرامج بلغة C++‎ وصمّم نوافذها."
@@ -597,14 +588,13 @@ description = "اصنع ألعابك ثنائية وثلاثية الأبعاد.
 
 [app.unity-hub]
 description = "يثبّت Unity لصنع الألعاب ويجمع مشاريعك."
-notes = "نسخة Flathub غير رسمية؛ وحزمة AUR تعيد تحزيم ملف ‎.deb من Unity."
 
 [app.github-desktop]
 description = "أرسل عملك إلى GitHub بالنقر، بلا أوامر."
 
 [app.gitkraken]
 description = "يرسم تاريخ شيفرتك خطوطًا ملوّنة."
-notes = "مجاني للمستودعات العامة؛ والمستودعات الخاصة تحتاج خطة مدفوعة."
+notes = "مجاني للمشاريع العامة، ومدفوع للخاصة."
 
 [app.postman]
 description = "يجرّب الطلبات التي ترسلها البرامج إلى الخوادم."
@@ -647,11 +637,10 @@ description = "طرفية تنزل من أعلى الشاشة عند الضغط 
 
 [app.warp-terminal]
 description = "طرفية يساعدك فيها الذكاء الاصطناعي على إيجاد الأمر."
-notes = "برنامج مغلق المصدر؛ وتسجيل الدخول بحساب اختياري."
+notes = "تستطيع استخدامه بلا حساب."
 
 [app.zsh]
 description = "طريقة أخرى لكتابة الأوامر، باقتراحات وألوان."
-notes = "لا يغيّر صدفة تسجيل الدخول؛ شغّل chsh بنفسك إن أردت ذلك."
 
 [app.tmux]
 description = "يُبقي الطرفيات تعمل بعد إغلاق النافذة."
@@ -670,7 +659,6 @@ description = "يعرض في الطرفية المجلدات التي تملأ �
 
 [app.topgrade]
 description = "يحدّث كل ما على جهازك بأمر واحد."
-notes = "حزمة ‎-bin من AUR."
 
 [app.nautilus]
 description = "مدير ملفات قليل الأزرار كبير الأيقونات."
@@ -720,7 +708,6 @@ description = "يحفظ نسخًا كثيرة من ملفاتك على قرص أ
 
 [app.kopia]
 description = "ينسخ ملفاتك مشفّرة إلى قرص أو سحابة."
-notes = "حزمة ‎-bin من AUR."
 
 [app.impression]
 description = "يكتب صورة نظام على قرص USB ببساطة شديدة."
@@ -733,18 +720,16 @@ description = "يتذكّر كل ما نسخته لتلصقه لاحقًا."
 
 [app.espanso]
 description = "اكتب كلمة قصيرة فيظهر مكانها نص كامل."
-notes = "نسخة Wayland من AUR؛ تحتاج المجموعة input أو صلاحية خاصة، راجع توثيق Espanso."
 
 [app.fcitx5]
 description = "يتيح لك الكتابة بالصينية واليابانية والكورية."
-notes = "أضف المحركات (fcitx5-chinese-addons وfcitx5-mozc وfcitx5-hangul) واختر Fcitx 5 من «لوحة المفاتيح الافتراضية» في إعدادات Plasma."
+notes = "لكل لغة جزء خاص: fcitx5-chinese-addons للصينية، وfcitx5-mozc لليابانية، وfcitx5-hangul للكورية."
 
 [app.orca]
 description = "يقرأ الشاشة بصوت مسموع لمن لا يراها."
 
 [app.1password]
 description = "يحفظ كلمات المرور لك ولعائلتك. مدفوع."
-notes = "حزمة AUR هي النسخة الرسمية؛ وتكامل المتصفح لا يعمل مع نسخة Flatpak."
 
 [app.authenticator]
 description = "يعرض رموز الدخول ذات الأرقام الستة."
@@ -754,7 +739,7 @@ description = "يعرض رموز الدخول ويحفظ منها نسخة آم�
 
 [app.yubico-authenticator]
 description = "يعرض رموز الدخول من مفتاح YubiKey ويضبطه."
-notes = "يحتاج تشغيل pcscd.service ليعمل YubiKey."
+notes = "يحتاج إلى خدمة: sudo systemctl enable --now pcscd"
 
 [app.cryptomator]
 description = "يقفل ملفاتك قبل أن تصل إلى السحابة."
@@ -767,11 +752,11 @@ description = "يرسل الملفات مباشرة إلى شخص ما دون ك
 
 [app.wireshark]
 description = "يعرض كل ما يمر عبر الشبكة."
-notes = "أضف مستخدمك إلى المجموعة wireshark لتلتقط دون صلاحيات الجذر."
+notes = "للتسجيل بلا صلاحيات المدير يجب أن تكون في مجموعة «wireshark»."
 
 [app.nordvpn]
 description = "يخفي مكانك، بحسابك في NordVPN."
-notes = "إعادة تحزيم من AUR لملف ‎.deb الرسمي؛ فعّل nordvpnd.service وأضف مستخدمك إلى المجموعة nordvpn."
+notes = "يعمل بعد تشغيل خدمته: sudo systemctl enable --now nordvpnd"
 
 [app.mozilla-vpn]
 description = "يخفي مكانك، من صانعي Firefox. مدفوع."
@@ -793,7 +778,7 @@ description = "ينزّل الملفات والتورنت في قائمة واح
 
 [app.free-download-manager]
 description = "ينزّل بسرعة ويكمل بعد الانقطاع، ويدعم التورنت أيضًا."
-notes = "برنامج مجاني مغلق المصدر. إضافته للمتصفح (من Chrome Web Store أو Firefox Add-ons) تحوّل التنزيلات إلى التطبيق."
+notes = "إضافته للمتصفح تسلّمه التنزيلات."
 
 [app.ab-download-manager]
 description = "يسرّع التنزيل ويتسلّمه من المتصفح."
@@ -818,18 +803,18 @@ description = "يُبقي مجلداتك متزامنة مع سحابة MEGA."
 
 [app.insync]
 description = "يُبقي Google Drive وOneDrive وDropbox في مجلد على جهازك."
-notes = "تجاري؛ مدفوع بعد فترة التجربة."
+notes = "مدفوع بعد فترة تجربة."
 
 [app.onedrive]
 description = "يُبقي مجلدًا متزامنًا مع OneDrive. يُضبط بالأوامر."
-notes = "بلا واجهة رسومية؛ شغّل onedrive مرة لتسجيل الدخول، ثم فعّل خدمة المستخدم."
+notes = "ليست له نافذة. اكتب onedrive مرة في الطرفية لتسجيل الدخول."
 
 [app.nicotine-plus]
 description = "يشارك الموسيقى مع الآخرين عبر شبكة Soulseek."
 
 [app.anydesk]
 description = "شاهد جهازًا آخر وتحكّم به، أو دع غيرك يساعدك."
-notes = "الوصول غير المراقَب إلى جلسة Wayland محدود."
+notes = "يجب عادةً أن يكون أحد أمام الجهاز ليسمح لغيره بالدخول."
 
 [app.deskflow]
 description = "فأرة ولوحة مفاتيح واحدة لعدة أجهزة على المكتب."
@@ -839,7 +824,7 @@ description = "يعرض هاتف Android هنا وتتحكم فيه."
 
 [app.winboat]
 description = "يشغّل برامج ويندوز في نوافذ بجانب برامجك."
-notes = "إصدار تجريبي؛ يحتاج Docker (أو Podman) وKVM. ينزّل صورة Windows عند أول تشغيل."
+notes = "ما زال نسخة أولية. يحتاج إلى Docker أو Podman، وينزّل نظام ويندوز كاملًا أول مرة."
 
 [app.kstars]
 description = "خريطة نجوم لهواة الفلك، ويحرّك التلسكوب أيضًا."
@@ -864,7 +849,7 @@ description = "إحصاء بالنقر، في جدول يشبه Excel."
 
 [app.rstudio]
 description = "اكتب بلغة R وشاهد البيانات والرسوم بجانبها."
-notes = "حزمة ‎-bin من AUR؛ ثبّت الحزمة r لبيئة تشغيل R."
+notes = "يحتاج إلى لغة R نفسها، وهي الحزمة r."
 
 [app.ktouch]
 description = "يعلّمك الكتابة دون النظر إلى المفاتيح."
@@ -900,7 +885,7 @@ description = "يبرمج معك في الطرفية بالنموذج الذي �
 
 [app.chatgpt-web]
 description = "ChatGPT في نافذة مستقلة، دون تنزيل كبير."
-notes = "هو الموقع يفتحه Brave. ولدى OpenAI أيضًا تطبيق لسطح المكتب على Linux، وهو ChatGPT في هذه القائمة."
+notes = "لدى OpenAI أيضًا تطبيق خاص به لنظام Linux: ‏ChatGPT، في هذه القائمة."
 
 [app.variety]
 description = "يبدّل الخلفية وحده بصور جديدة."
@@ -941,7 +926,6 @@ notes = "‏Copilot الموجود في ويندوز لا يُصنع لنظام 
 
 [app.perplexity-web]
 description = "يجيب عن الأسئلة من الإنترنت ويذكر مصادره."
-notes = "هو الموقع في نافذة مستقلة. أما برنامج Perplexity لنظام Linux فلا يوجد إلا في حزمة لم يقيّمها أحد بعد، فلا نعرضه هنا."
 
 [app.grok-web]
 description = "مساعد xAI في نافذة مستقلة."
@@ -952,7 +936,6 @@ notes = "تعمل نماذجه أيضًا على جهازك عبر LM Studio أ�
 
 [app.mistral-web]
 description = "المساعد الأوروبي الذي كان اسمه Le Chat."
-notes = "هو الموقع في نافذة مستقلة."
 
 [app.notebooklm-web]
 description = "اسأل عن مستنداتك ومحاضراتك أنت."
@@ -960,7 +943,6 @@ notes = "هو موقع Google في نافذة مستقلة. ما تضيفه يُ
 
 [app.lumo]
 description = "مساعد Proton الخاص: تُحفظ المحادثات مشفّرة."
-notes = "تفك حزمة AUR مثبّت Proton نفسه."
 
 [app.cherry-studio]
 description = "نافذة واحدة لخدمات ذكاء اصطناعي كثيرة ونماذج محلية."
@@ -974,7 +956,7 @@ description = "ذكاء Google يبرمج معك في الطرفية."
 
 [app.github-copilot-cli]
 description = "ذكاء GitHub يبرمج معك في الطرفية."
-notes = "يلزمه حساب GitHub فيه Copilot. أما في Visual Studio Code فإن Copilot إضافة."
+notes = "يحتاج إلى حساب GitHub فيه Copilot."
 
 [app.handy]
 description = "اضغط زرًّا وتكلّم، فيُكتب النص حيث أنت."
@@ -990,7 +972,7 @@ notes = "ليس من صنع Mojang. يشغّل نسخة Android، فيلزم أ�
 
 [app.geforce-now-web]
 description = "يشغّل ألعابك من خوادم NVIDIA على أي جهاز."
-notes = "هو الموقع في نافذة مستقلة، بدقة تصل إلى 1440p. يجب أن تكون الخدمة متاحة في بلدك. ولدى NVIDIA تطبيق لنظام Linux أيضًا لا توزّعه إلا من موقعها."
+notes = "يحتاج إلى حساب لدى NVIDIA، ويجب أن تكون الخدمة متاحة في بلدك."
 
 [app.xbox-cloud-web]
 description = "يشغّل ألعاب Game Pass من السحابة."
@@ -1103,7 +1085,7 @@ description = "ابنِ برامج C#‎ وF#‎ بأدوات Microsoft."
 
 [app.android-tools]
 description = "تواصل مع هاتف Android من الطرفية."
-notes = "يمكن للأداة fastboot أن تمحو الهاتف، فلا تستخدمها إلا مع دليل لطرازك."
+notes = "قد يمسح fastboot هاتفك: لا تستخدمه إلا مع دليل لطراز هاتفك."
 
 [app.codeblocks]
 description = "محرّر بسيط للغتي C وC++‎، معروف في المدارس والجامعات."

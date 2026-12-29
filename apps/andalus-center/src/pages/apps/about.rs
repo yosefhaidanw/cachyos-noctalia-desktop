@@ -60,6 +60,22 @@ pub fn first_row(st: &Rc<Studio>, id: &str, leave: impl Fn() + 'static) -> Optio
     Some(row.upcast())
 }
 
+/// The way to what opens its kind of files, where that is somebody's choice.
+pub fn job_button(st: &Rc<Studio>, ctx: &crate::engine::Ctx, a: &App, leave: impl Fn() + 'static) -> Option<gtk::Button> {
+    let role = a.role.clone().filter(|r| ctx.cat.role(r).is_some_and(|r| r.default_app))?;
+    let q = st.questions();
+    let job = q.jobs.iter().chain(&q.more).find(|j| j.role == role)?;
+    let d = quiet_button(&trf("a7.its_job", &[&job.name.get(lang())]));
+    let w = Rc::downgrade(st);
+    d.connect_clicked(move |_| {
+        leave();
+        if let Some(st) = w.upgrade() {
+            st.go_at("thing", Some(role.clone()));
+        }
+    });
+    Some(d)
+}
+
 /// Why an app has nothing to open.
 pub fn no_window(a: &App) -> &'static str {
     tr(match a.category.as_str() {
@@ -126,6 +142,10 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
             body.append(&Row::new(Sign::None, tr("a7.no_window"), no_window(a)));
         }
     }
+    // (what one needs to know is not looked for in a fold)
+    if !a.notes.is_empty() && by.is_none() {
+        body.append(&Row::new(Sign::None, tr("a7.know"), a.notes_in(lang())));
+    }
     if !a.caution.is_empty() {
         let r = Row::new(Sign::None, tr("a7.care"), "");
         r.what_is(a.caution_in(lang()), Level::Warn);
@@ -134,6 +154,18 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
     body.append(&Row::new(Sign::None, tr("a7.from"), source(here.unwrap_or(source_of(a)))));
     if a.proprietary {
         body.append(&Row::new(Sign::None, tr("a7.closed"), tr("a7.closed_d")));
+    }
+    if let (Some(_), None) = (here, by) {
+        let w = d.downgrade();
+        let job = job_button(st, &ctx, a, move || {
+            if let Some(d) = w.upgrade() {
+                d.force_close();
+            }
+        });
+        if let Some(j) = job {
+            j.set_halign(gtk::Align::Start);
+            body.append(&j);
+        }
     }
     // what may go with it: being the default, and taking the place of a similar one
     let mut asks = false;
@@ -162,9 +194,6 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
         let t = widgets::tech(&packages.join("\n"), &["k-tech"]);
         r.under(&t);
         more.add(&r);
-    }
-    if !a.notes.is_empty() && by.is_none() {
-        more.add(&Row::new(Sign::None, tr("a7.notes"), a.notes_in(lang())));
     }
     body.append(&more.row);
     b.append(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&body).build());

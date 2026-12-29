@@ -121,7 +121,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-notes = "Wayland screen-share works through the portal on recent versions."
+# packaging: Wayland screen-share works through the portal on recent versions.
 
 [[app]]
 id = "okular"
@@ -292,7 +292,7 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0"
-notes = "realtime-privileges lets it record without delay."
+# packaging: realtime-privileges lets it record without delay.
 
 [[app]]
 id = "parabolic"
@@ -337,7 +337,8 @@ packages.flatpak = "org.flameshot.Flameshot"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
-notes = "On Plasma Wayland it uses the screenshot portal; Spectacle (installed) covers most needs."
+# packaging: On Plasma Wayland it uses the screenshot portal; Spectacle (installed) covers most needs.
+notes = "The Spectacle that comes with the desktop does most of this too."
 
 [[app]]
 id = "protonup-qt"
@@ -395,7 +396,7 @@ packages.flatpak = "org.duckstation.DuckStation"
 recommended = false
 installed_on_reference = false
 license = "CC-BY-NC-ND-4.0"
-notes = "AUR package is stale; use Flatpak."
+# packaging: AUR package is stale; use Flatpak.
 
 [[app]]
 id = "ppsspp"
@@ -591,7 +592,8 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
-notes = "Use carefully as root. Pacman cache is better handled by paccache (pacman-contrib, installed)."
+# packaging: Use carefully as root. Pacman cache is better handled by paccache (pacman-contrib, installed).
+notes = "Look at the list before you clean: what is cleaned does not come back."
 
 [[app]]
 id = "kleopatra"
@@ -634,7 +636,8 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
-notes = "Advanced users: prompts for every new connection at first."
+# packaging: Advanced users: prompts for every new connection at first.
+notes = "At first it asks very often: every program is new to it."
 setup = [{ type = "service", unit = "opensnitchd.service", state = "enabled" }]
 
 [[app]]
@@ -719,7 +722,7 @@ recommended = false
 installed_on_reference = false
 license = "GPL-2.0"
 tags = ["remote desktop", "ريموت ديسكتوب", "تحكم عن بعد", "rdp", "vnc", "بعيد"]
-notes = "Plasma 6 also has built-in RDP server (System Settings > Remote Desktop, krdp)."
+# packaging: Plasma 6 also has built-in RDP server (System Settings > Remote Desktop, krdp).
 
 [[app]]
 id = "parsec"
@@ -737,7 +740,8 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["remote desktop", "ريموت ديسكتوب", "تحكم عن بعد", "بارسك", "stream", "بعيد", "بث", "ألعاب"]
-notes = "Linux can only be a client, not a host."
+# packaging: Linux can only be a client, not a host.
+notes = "From here you can join another PC, but nobody can join this one."
 
 [[app]]
 id = "alpaca"
@@ -753,7 +757,7 @@ requires = []
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
-notes = "Flatpak only (no repo/AUR package named 'alpaca')."
+# packaging: Flatpak only (no repo/AUR package named 'alpaca').
 
 [[app]]
 id = "lm-studio"
@@ -820,7 +824,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-notes = "Flathub build is community-maintained (unverified); the AUR package repackages Microsoft's .deb."
+# packaging: Flathub build is community-maintained (unverified); the AUR package repackages Microsoft's .deb.
 
 [[app]]
 id = "waterfox"
@@ -958,7 +962,8 @@ packages.flatpak = "com.getmailspring.Mailspring"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-only"
-notes = "Some features (read receipts, templates) need a Mailspring ID / paid plan."
+# packaging: Some features (read receipts, templates) need a Mailspring ID / paid plan.
+notes = "Some parts, like read receipts, need an account with Mailspring or cost money."
 
 [[app]]
 id = "proton-mail"
@@ -1110,7 +1115,8 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-notes = "Free version adds a watermark when editing; full features need a licence."
+# packaging: Free version adds a watermark when editing; full features need a licence.
+notes = "Without a licence it prints a mark over what you change."
 
 [[app]]
 id = "zathura"
@@ -1285,7 +1291,8 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-notes = "No Linux client; the web apps need a Microsoft account."
+# packaging: No Linux client; the web apps need a Microsoft account.
+notes = "It needs a Microsoft account."
 
 # ---------------------------------------------------------------------------
 # Notes, Tasks & Knowledge (added 2026-12-21: community-popular apps)
@@ -1331,7 +1338,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "LicenseRef-Any-Source-Available-1.0"
-notes = "Source-available, not OSI open source."
+# packaging: Source-available, not OSI open source.
 
 [[app]]
 id = "notesnook"
@@ -1458,7 +1465,8 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-notes = "The website, opened by Brave. Notion also has its own app for Linux, in this list."
+# packaging: The website, opened by Brave. Notion also has its own app for Linux, in this list.
+notes = "Notion also has an app of its own, in this list."
 
 # ---------------------------------------------------------------------------
 # Media Playback & Music (added 2026-12-21: community-popular apps)
@@ -1576,7 +1584,8 @@ packages.flatpak = "com.mastermindzh.tidal-hifi"
 recommended = false
 installed_on_reference = false
 license = "MIT"
-notes = "Unofficial wrapper around TIDAL's web player; needs a TIDAL subscription."
+# packaging: Unofficial wrapper around TIDAL's web player; needs a TIDAL subscription.
+notes = "Not made by TIDAL, and it needs a TIDAL subscription."
 
 [[app]]
 id = "shortwave"
@@ -1768,7 +1777,8 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["daw", "صوت"]
-notes = "Commercial (discounted licence for personal use); the evaluation is fully functional."
+# packaging: Commercial (discounted licence for personal use); the evaluation is fully functional.
+notes = "You can try all of it first; after that a licence is asked for."
 
 [[app]]
 id = "bitwig-studio"
@@ -1784,7 +1794,8 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["daw", "تصميم", "صوت"]
-notes = "Requires a paid licence; demo mode cannot save."
+# packaging: Requires a paid licence; demo mode cannot save.
+notes = "Without a licence it cannot save."
 
 [[app]]
 id = "yabridge"
@@ -1799,7 +1810,8 @@ recommended = false
 installed_on_reference = false
 license = "GPL-3.0-or-later"
 tags = ["vst", "daw", "wine", "صوت"]
-notes = "Needs Wine (wine-staging recommended); run `yabridgectl sync` after adding plugin folders."
+# packaging: Needs Wine (wine-staging recommended); run `yabridgectl sync` after adding plugin folders.
+notes = "It needs Wine. After adding plug-ins, type: yabridgectl sync"
 
 # ---------------------------------------------------------------------------
 # Graphics & Photo (added 2026-12-21: community-popular apps)
@@ -1907,7 +1919,8 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["pixel-art", "editor", "محرر", "رسوم متحركة"]
-notes = "Source-available; the AUR builds it from source (long compile). Prebuilt binaries are sold on Steam/itch."
+# packaging: Source-available; the AUR builds it from source (long compile). Prebuilt binaries are sold on Steam/itch.
+notes = "It is built on this PC, which takes long. Ready-made, it is sold on Steam."
 
 [[app]]
 id = "pixelorama"
@@ -1982,7 +1995,8 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["design", "ui", "تصميم"]
-notes = "No official Linux client; runs in Brave as a PWA. Local fonts need the Figma font helper (AUR figma-agent-linux)."
+# packaging: No official Linux client; runs in Brave as a PWA. Local fonts need the Figma font helper (AUR figma-agent-linux).
+notes = "Figma makes no app for Linux: this is the website in a window of its own."
 
 [[app]]
 id = "penpot-web"
@@ -1997,7 +2011,7 @@ recommended = false
 installed_on_reference = false
 license = "MPL-2.0"
 tags = ["design", "ui", "figma-alternative", "تصميم"]
-notes = "Can also be self-hosted."
+# packaging: Can also be self-hosted.
 
 # ---------------------------------------------------------------------------
 # CAD, 3D Printing & Electronics (added 2026-12-21: community-popular apps)
@@ -2093,7 +2107,8 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["minecraft"]
-notes = "Needs a Microsoft account that owns Minecraft. Prism Launcher is the popular open-source alternative."
+# packaging: Needs a Microsoft account that owns Minecraft. Prism Launcher is the popular open-source alternative.
+notes = "It needs a Microsoft account that owns Minecraft."
 
 [[app]]
 id = "modrinth"
@@ -2214,7 +2229,8 @@ packages.aur = ["vkbasalt"]
 recommended = false
 installed_on_reference = false
 license = "Zlib"
-notes = "Enable per game with ENABLE_VKBASALT=1; GOverlay can configure it."
+# packaging: Enable per game with ENABLE_VKBASALT=1; GOverlay can configure it.
+notes = "You switch it on for each game; GOverlay sets it up."
 
 # ---------------------------------------------------------------------------
 # Emulators (added 2026-12-21: community-popular apps)
@@ -2315,7 +2331,8 @@ packages.flatpak = "net.shadps4.shadPS4"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-only"
-notes = "Experimental; game compatibility is limited."
+# packaging: Experimental; game compatibility is limited.
+notes = "Only a part of the games run."
 
 [[app]]
 id = "snes9x"
@@ -2469,7 +2486,8 @@ packages.aur = ["input-remapper-git"]
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-or-later"
-notes = "AUR -git package (no stable package in the repos); enable input-remapper.service after install."
+# packaging: AUR -git package (no stable package in the repos); enable input-remapper.service after install.
+notes = "It works after its service is started: sudo systemctl enable --now input-remapper"
 
 [[app]]
 id = "openrazer"
@@ -2483,7 +2501,8 @@ recommended = false
 installed_on_reference = false
 license = "GPL-3.0-or-later"
 tags = ["razer"]
-notes = "Polychromatic (AUR) pulls the OpenRazer daemon and DKMS driver from the repos. Add your user to the 'plugdev' group, then reboot."
+# packaging: Polychromatic (AUR) pulls the OpenRazer daemon and DKMS driver from the repos. Add your user to the 'plugdev' group, then reboot.
+notes = "You must belong to the group 'plugdev'; then restart the PC once."
 
 [[app]]
 id = "ckb-next"
@@ -2614,7 +2633,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-notes = "Flathub build is community-maintained (unverified). Distributed under the Android Studio terms."
+# packaging: Flathub build is community-maintained (unverified). Distributed under the Android Studio terms.
 
 [[app]]
 id = "qtcreator"
@@ -2742,7 +2761,7 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["gamedev", "editor", "محرر"]
-notes = "Flathub build is unofficial; the AUR package repackages Unity's .deb."
+# packaging: Flathub build is unofficial; the AUR package repackages Unity's .deb.
 
 [[app]]
 id = "github-desktop"
@@ -2772,7 +2791,8 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["git"]
-notes = "Free for public repos; private repos need a paid plan."
+# packaging: Free for public repos; private repos need a paid plan.
+notes = "Free for public projects; for private ones it costs money."
 
 [[app]]
 id = "postman"
@@ -2973,7 +2993,8 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-notes = "Proprietary; account sign-in optional."
+# packaging: Proprietary; account sign-in optional.
+notes = "You can use it without an account."
 
 [[app]]
 id = "zsh"
@@ -2987,7 +3008,7 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = true
 license = "LicenseRef-Zsh"
-notes = "Does not change your login shell; run chsh yourself if you want it."
+# packaging: Does not change your login shell; run chsh yourself if you want it.
 
 [[app]]
 id = "tmux"
@@ -3067,7 +3088,7 @@ packages.aur = ["topgrade-bin"]
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-or-later"
-notes = "AUR -bin package."
+# packaging: AUR -bin package.
 
 # ---------------------------------------------------------------------------
 # Desktop Defaults (added 2026-12-21: community-popular apps)
@@ -3300,7 +3321,7 @@ recommended = false
 installed_on_reference = false
 license = "Apache-2.0"
 tags = ["backup", "احتياطي"]
-notes = "AUR -bin package."
+# packaging: AUR -bin package.
 
 [[app]]
 id = "impression"
@@ -3357,7 +3378,7 @@ packages.aur = ["espanso-wayland"]
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-only"
-notes = "Wayland build from the AUR; needs the 'input' group or a capability, see the Espanso docs."
+# packaging: Wayland build from the AUR; needs the 'input' group or a capability, see the Espanso docs.
 
 [[app]]
 id = "fcitx5"
@@ -3371,7 +3392,8 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "LGPL-2.1-or-later"
-notes = "Add engines (fcitx5-chinese-addons, fcitx5-mozc, fcitx5-hangul) and pick Fcitx 5 under Virtual Keyboard in Plasma settings."
+# packaging: Add engines (fcitx5-chinese-addons, fcitx5-mozc, fcitx5-hangul) and pick Fcitx 5 under Virtual Keyboard in Plasma settings.
+notes = "Each language comes as a part of its own: fcitx5-chinese-addons, fcitx5-mozc (Japanese), fcitx5-hangul (Korean)."
 
 [[app]]
 id = "orca"
@@ -3403,7 +3425,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-notes = "The AUR package is the official build; browser integration does not work with the Flatpak."
+# packaging: The AUR package is the official build; browser integration does not work with the Flatpak.
 
 [[app]]
 id = "authenticator"
@@ -3447,7 +3469,8 @@ recommended = false
 installed_on_reference = false
 license = "Apache-2.0"
 tags = ["2fa"]
-notes = "Needs pcscd.service running for the YubiKey."
+# packaging: Needs pcscd.service running for the YubiKey.
+notes = "It needs a service: sudo systemctl enable --now pcscd"
 
 [[app]]
 id = "cryptomator"
@@ -3503,7 +3526,8 @@ recommended = false
 installed_on_reference = false
 license = "GPL-2.0-or-later"
 tags = ["network"]
-notes = "Add your user to the 'wireshark' group to capture without root."
+# packaging: Add your user to the 'wireshark' group to capture without root.
+notes = "To record without administrator rights, you must belong to the group \"wireshark\"."
 
 [[app]]
 id = "nordvpn"
@@ -3517,7 +3541,8 @@ recommended = false
 installed_on_reference = false
 license = "GPL-3.0-only"
 tags = ["vpn"]
-notes = "AUR repackage of the official .deb; enable nordvpnd.service and add your user to the 'nordvpn' group."
+# packaging: AUR repackage of the official .deb; enable nordvpnd.service and add your user to the 'nordvpn' group.
+notes = "It works after its service is started: sudo systemctl enable --now nordvpnd"
 
 [[app]]
 id = "mozilla-vpn"
@@ -3722,7 +3747,8 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["cloud", "sync", "مزامنة"]
-notes = "Commercial; paid after the trial."
+# packaging: Commercial; paid after the trial.
+notes = "It costs money after a trial."
 
 [[app]]
 id = "onedrive"
@@ -3736,7 +3762,8 @@ recommended = false
 installed_on_reference = false
 license = "GPL-3.0-only"
 tags = ["cloud", "sync", "مزامنة"]
-notes = "No GUI; run `onedrive` once to sign in, then enable the user service."
+# packaging: No GUI; run `onedrive` once to sign in, then enable the user service.
+notes = "It has no window. Type onedrive once in a terminal to sign in."
 
 [[app]]
 id = "nicotine-plus"
@@ -3770,7 +3797,8 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["remote desktop", "ريموت ديسكتوب", "تحكم عن بعد", "support", "اني ديسك", "دعم عن بعد", "بعيد"]
-notes = "Unattended access to a Wayland session is limited."
+# packaging: Unattended access to a Wayland session is limited.
+notes = "Usually somebody must be at this PC to let others in."
 
 [[app]]
 id = "deskflow"
@@ -3815,7 +3843,8 @@ packages.aur = ["winboat-bin"]
 recommended = false
 installed_on_reference = false
 license = "MIT"
-notes = "Beta; needs Docker (or Podman) and KVM. Downloads a Windows image on first run."
+# packaging: Beta; needs Docker (or Podman) and KVM. Downloads a Windows image on first run.
+notes = "Still a first version. It needs Docker or Podman, and loads a whole Windows the first time."
 
 # ---------------------------------------------------------------------------
 # Education & Science (added 2026-12-21: community-popular apps)
@@ -3931,7 +3960,8 @@ recommended = false
 installed_on_reference = false
 license = "AGPL-3.0-only"
 tags = ["statistics", "editor", "محرر", "طرفية"]
-notes = "AUR -bin package; install the 'r' package for the R runtime."
+# packaging: AUR -bin package; install the 'r' package for the R runtime.
+notes = "It needs the language R itself: the package r."
 
 [[app]]
 id = "ktouch"
@@ -4096,7 +4126,8 @@ proprietary = true
 license = "proprietary"
 overlaps = ["chatgpt"]
 tags = ["openai", "gpt", "شات جي بي تي", "ذكاء اصطناعي"]
-notes = "The website, opened by Brave. OpenAI also has a desktop app for Linux: ChatGPT, in this list."
+# packaging: The website, opened by Brave. OpenAI also has a desktop app for Linux: ChatGPT, in this list.
+notes = "OpenAI also has an app of its own for Linux: ChatGPT, in this list."
 
 # ---------------------------------------------------------------------------
 # Theming (added 2026-12-21: community-popular apps)
@@ -4274,7 +4305,7 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["search", "بيربلكسيتي", "بحث", "ذكاء اصطناعي"]
-notes = "The website in a window of its own. Perplexity's Linux program is only in a package that nobody has rated yet, so it is not offered here."
+# packaging: The website in a window of its own. Perplexity's Linux program is only in a package that nobody has rated yet, so it is not offered here.
 
 [[app]]
 id = "grok-web"
@@ -4324,7 +4355,7 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["le chat", "lechat", "mistral", "ميسترال", "ذكاء اصطناعي"]
-notes = "The website in a window of its own."
+# packaging: The website in a window of its own.
 
 [[app]]
 id = "notebooklm-web"
@@ -4357,7 +4388,7 @@ recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
 tags = ["proton", "privacy", "خصوصية", "بروتون"]
-notes = "The AUR package unpacks Proton's own installer."
+# packaging: The AUR package unpacks Proton's own installer.
 
 [[app]]
 id = "cherry-studio"
@@ -4424,7 +4455,8 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["github", "copilot", "microsoft", "agent", "كوبايلوت", "برمجة"]
-notes = "It needs a GitHub account with Copilot. In Visual Studio Code, Copilot is an extension."
+# packaging: It needs a GitHub account with Copilot. In Visual Studio Code, Copilot is an extension.
+notes = "It needs a GitHub account with Copilot."
 
 [[app]]
 id = "handy"
@@ -4487,7 +4519,8 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["nvidia", "gfn", "cloud", "جيفورس ناو", "سحابي"]
-notes = "The website in a window of its own, up to 1440p. Your country must be covered. NVIDIA also has a Linux app of its own, which it hands out only from its website."
+# packaging: The website in a window of its own, up to 1440p. Your country must be covered. NVIDIA also has a Linux app of its own, which it hands out only from its website.
+notes = "It needs an account with NVIDIA, and your country must be covered."
 
 [[app]]
 id = "xbox-cloud-web"
@@ -4997,6 +5030,7 @@ recommended = false
 installed_on_reference = false
 license = "Apache-2.0"
 tags = ["adb", "fastboot", "android", "اندرويد", "هاتف"]
+# packaging: fastboot can erase a phone: use it only with a guide for your own model.
 notes = "fastboot can erase a phone: use it only with a guide for your own model."
 
 [[app]]
