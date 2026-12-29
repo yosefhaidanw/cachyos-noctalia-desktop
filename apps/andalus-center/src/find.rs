@@ -1138,6 +1138,18 @@ mod tests {
         Hit { title: t.into(), names: t.into(), kind: String::new(), words: w.into(), page: page.into(), at: Some(String::new()), sign: Sign::Place }
     }
 
+    /// A row's text that was renamed, or a part that is gone, would lead nowhere.
+    #[test]
+    fn rows_found_by_name_are_there() {
+        for (part, key, _) in super::ROWS {
+            assert!(crate::order::by_id(part).is_some(), "{part}");
+            assert!(crate::i18n::try_tr(key).is_some(), "{key}");
+        }
+        for (id, key) in crate::order::SHOWN_AS {
+            assert!(crate::i18n::try_tr(key).is_some(), "{id}: {key}");
+        }
+    }
+
     #[test]
     fn remote_control_is_found_by_the_words_people_use() {
         let cat = andalus_core::catalog::Catalog::load().unwrap();
