@@ -43,6 +43,9 @@ pub struct Program {
     /// a page of the app instead of an app, or the one that sets the app up
     #[serde(default)]
     pub open: Option<String>,
+    /// `say` has a catch to know before one installs it
+    #[serde(default)]
+    pub care: bool,
     pub say: L,
 }
 
@@ -186,6 +189,9 @@ mod tests {
         let g = Guide::load().unwrap();
         let cat = crate::catalog::Catalog::load().unwrap();
         assert!(g.programs.len() >= 60, "{}", g.programs.len());
+        // the mark is for a real catch: on most rows it would say nothing
+        let care = g.programs.iter().filter(|p| p.care).count();
+        assert!(care > 0 && care * 3 < g.programs.len(), "{care}");
         for p in &g.programs {
             for a in &p.apps {
                 assert!(cat.app(a).is_some(), "{}: '{a}' is not in the catalog", p.id);

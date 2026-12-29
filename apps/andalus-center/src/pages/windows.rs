@@ -180,8 +180,11 @@ impl Ui {
         let sign = app.map_or(Sign::Glyph(if p.open.is_some() { "shield" } else { "game" }), |a| Sign::Pic(pic(&self.ctx, a)));
         let row = Row::new(sign, name, "").at(&p.id);
         match app {
-            Some(_) if same => row.set_what(fit_word(p.fit)),
+            Some(_) if same && !p.care => row.set_what(fit_word(p.fit)),
+            // (the catch stands behind the row: it says so, until one has the program)
+            Some(a) if p.care && !self.ctx.installed.contains_key(&a.id) => row.what_is(&format!("{} · {}", app_name(a), tr("wn.care")), Level::Warn),
             Some(a) => row.set_what(&format!("{} · {}", app_name(a), fit_word(p.fit))),
+            None if p.open.is_some() && p.care => row.what_is(tr("wn.care"), Level::Warn),
             None if p.open.is_some() => row.set_what(tr("or.eac")),
             None => row.what_is(fit_word(p.fit), Level::Warn),
         }

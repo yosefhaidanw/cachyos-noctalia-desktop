@@ -91,8 +91,16 @@ pub fn open_program(st: &Rc<Studio>, id: &str) {
     }
 }
 
+/// (Pictures: ANDALUS_CENTER_FAKE_FAIL=1, what these pages read cannot be read.)
+pub fn fake_fail() -> bool {
+    std::env::var_os("ANDALUS_CENTER_FAKE_FAIL").is_some()
+}
+
 /// The programs on this PC, read off the window's thread.
 pub async fn programs(ctx: &Ctx) -> Vec<Program> {
+    if fake_fail() {
+        return vec![];
+    }
     let (sys, cat, l) = (ctx.sys.clone(), ctx.cat.clone(), lang());
     engine::bg(move || installed::list(&installed::Places::now(), &sys, &cat, l)).await
 }

@@ -167,7 +167,7 @@ impl Ui {
     /// Everything that starts, read and shown anew.
     async fn load(self: &Rc<Self>) {
         let l = lang();
-        let (all, total) = engine::bg(move || (startup::read(l), live::memory_size())).await;
+        let (all, total) = engine::bg(move || (if super::apps::fake_fail() { Err("start-up list: Input/output error".into()) } else { startup::read(l) }, live::memory_size())).await;
         let Some(st) = self.st.upgrade() else { return };
         self.total.set(total);
         self.rows.borrow_mut().clear();

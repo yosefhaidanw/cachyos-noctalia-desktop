@@ -293,7 +293,7 @@ pub fn build(st: &Rc<Studio>, at: &str) -> gtk::Widget {
         let (cat, sys) = (ctx.cat.clone(), ctx.sys.clone());
         let fake = std::env::var_os("ANDALUS_CENTER_FAKE_INSTALLED").is_some();
         let roles: Vec<String> = jobs.iter().map(|j| j.role.clone()).collect();
-        let (c, at) = (ctx.clone(), at.clone());
+        let (c, at, w, h) = (ctx.clone(), at.clone(), Rc::downgrade(st), head.clone());
         page.wide(&when_read(
             st,
             8,
@@ -301,10 +301,17 @@ pub fn build(st: &Rc<Studio>, at: &str) -> gtk::Widget {
                 let roles: Vec<_> = roles.iter().filter_map(|r| cat.role(r)).collect();
                 let world = World::now();
                 let one = |r| if fake { Does::pretended(&cat, &sys, r) } else { tour::does(&cat, &sys, &world, r) };
-                Some((roles.iter().map(|r| one(r)).collect::<Vec<_>>(), roles.iter().map(|r| tour::all(&cat, &sys, r)).collect::<Vec<_>>()))
+                (!super::fake_fail()).then(|| (roles.iter().map(|r| one(r)).collect::<Vec<_>>(), roles.iter().map(|r| tour::all(&cat, &sys, r)).collect::<Vec<_>>()))
             },
             move |st, b, (now, here)| fill(st, &c, b, head, jobs, now, here, &at),
-            || failed(tr("a7.def_fail"), "", "", None),
+            move || {
+                h.say(tr("a7.def_t0"), "");
+                failed(tr("a7.def_fail"), "", "", Some(Box::new(move || {
+                    if let Some(st) = w.upgrade() {
+                        st.rebuild();
+                    }
+                })))
+            },
         ));
         page.last(&links(tr("a7.also"), &[link_row(st, Sign::None, tr("a7.def_kde"), "", To::Kde("kcm_filetypes"))]));
         st.keep(Rc::new(page));

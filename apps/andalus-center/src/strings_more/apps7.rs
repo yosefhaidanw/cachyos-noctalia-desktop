@@ -11,6 +11,9 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("a7.out_stay", "Your files and their settings stay.", "تبقى ملفاتك وإعداداتها."),
     ("a7.then", "{}: {} takes over.", "{}: يفتحها {} بعد ذلك."),
     ("a7.then_none", "{}: no program is left for this.", "{}: لن يفتحها شيء على جهازك بعد ذلك."),
+    ("a7.offline", "No internet: you can choose now and install later.", "لا إنترنت: اختر الآن وثبّت لاحقًا."),
+    ("a7.all_here", "You have everything we would suggest.", "لديك كل ما كنا سنقترحه."),
+    ("a7.its_job", "What opens: {}", "ما الذي يفتح: {}"),
     ("a7.keep", "Keep it", "أبقِه"),
     ("a7.stay", "Your files and its settings stay.", "تبقى ملفاتك وإعداداته."),
     // it can only go with a set of packages that asks for it: {} the program, {} the set

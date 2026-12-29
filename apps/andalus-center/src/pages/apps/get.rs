@@ -65,6 +65,7 @@ struct Ui {
     /// what is shown now was found
     found: Cell<bool>,
     wishes: Vec<Wish>,
+    net: RefCell<Option<gtk::glib::SignalHandlerId>>,
 }
 
 fn section_name(i: usize) -> &'static str {
@@ -117,6 +118,12 @@ fn by_guide(cat: &Catalog, g: Option<&Guide>, words: &mut [(String, String)]) {
             words[*i].1 += &format!(" {} {}", p.name, p.find);
         }
     }
+}
+
+/// No way to the internet at all: choosing works all the same.
+/// (Pictures: ANDALUS_CENTER_FAKE_OFFLINE=1.)
+fn offline() -> bool {
+    std::env::var_os("ANDALUS_CENTER_FAKE_OFFLINE").is_some() || !gtk::gio::NetworkMonitor::default().is_network_available()
 }
 
 fn grid(wide: f64, least: f64) -> Shelf {
@@ -212,9 +219,21 @@ impl Ui {
 
     // ------------------------------------------------------------------------ the first view
 
+    fn say(&self) {
+        let d = if offline() {
+            tr("a7.offline").to_string()
+        } else if self.missing(BASICS).is_empty() && self.wishes.is_empty() {
+            tr("a7.all_here").to_string()
+        } else {
+            trf("a7.get_d", &[&self.ctx.cat.apps.len()])
+        };
+        self.head.say(tr("a7.get_t"), &d);
+    }
+
     fn front(self: &Rc<Self>) {
-        self.head.say(tr("a7.get_t"), &trf("a7.get_d", &[&self.ctx.cat.apps.len()]));
         let new = self.new_pc();
+        let left = self.missing(BASICS);
+        self.say();
         if new {
             self.page.wide(&self.sets());
         } else if !self.wishes.is_empty() {
@@ -231,7 +250,6 @@ impl Ui {
         b.append(&s);
         self.page.wide(&b);
 
-        let left = self.missing(BASICS);
         if !left.is_empty() {
             let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
             let all = (left.len() > OFTEN).then(|| {
@@ -626,7 +644,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let names = guide.as_ref().map(known).unwrap_or_default();
         by_guide(&ctx.cat, guide.as_ref(), &mut words);
         words.extend(ctx.cat.launchers.iter().map(|l| (l.name.clone(), l.tags.join(" "))));
-        let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), ends, head, page, field, known: names, guide, words, view: Cell::new(View::Front), found: Cell::new(false), wishes });
+        let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), ends, head, page, field, known: names, guide, words, view: Cell::new(View::Front), found: Cell::new(false), wishes, net: RefCell::default() });
         holder.append(&ui.page.widget());
         st.search.replace(Some(ui.field.clone()));
         let u = Rc::downgrade(&ui);
@@ -644,6 +662,14 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             }
             _ => false,
         });
+        // (the line follows when the network comes or goes)
+        let u = Rc::downgrade(&ui);
+        let hear = gtk::gio::NetworkMonitor::default().connect_network_changed(move |_, _| {
+            if let Some(u) = u.upgrade().filter(|u| u.view.get() == View::Front && !u.found.get()) {
+                u.say();
+            }
+        });
+        ui.net.replace(Some(hear));
         let e = Rc::downgrade(&ui.ends);
         st.waits(move || {
             if let Some(e) = e.upgrade() {
@@ -703,6 +729,9 @@ fn open_all(w: &gtk::Widget) {
 
 impl Drop for Ui {
     fn drop(&mut self) {
+        if let Some(n) = self.net.take() {
+            gtk::gio::NetworkMonitor::default().disconnect(n);
+        }
         // the page is gone: the icon lookups it needed are made again when asked
         widgets::release_icon_lookups();
     }
