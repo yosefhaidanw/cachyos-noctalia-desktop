@@ -190,8 +190,6 @@ fn preflight(sys: &System, hw: &Hardware, helper: bool) -> Vec<PreCheck> {
         }
         None => v.push(PreCheck { key: "pre.disk", level: Level::Warn, detail: String::new() }),
     }
-    let locked = std::path::Path::new("/var/lib/pacman/db.lck").exists();
-    v.push(PreCheck { key: "pre.lock", level: if locked { Level::Warn } else { Level::Ok }, detail: if locked { "/var/lib/pacman/db.lck".into() } else { String::new() } });
     let fs = output("findmnt", &["-no", "FSTYPE", "/"], 5).unwrap_or_default().trim().to_string();
     let snapper = sys.installed("snapper");
     let snap_pac = sys.installed("snap-pac");

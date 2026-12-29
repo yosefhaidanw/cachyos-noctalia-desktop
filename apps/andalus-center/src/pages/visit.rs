@@ -664,12 +664,17 @@ impl Visit {
                 if a.confirm.is_none() && !a.destructive && a.kind == Kind::Script {
                     return self.run(st, id, t, a, vec![], back);
                 }
-                let (w, id, a2) = (Rc::downgrade(self), id.to_string(), a.clone());
-                tools::question(st, &a, items, move |picked| {
-                    if let Some((v, st)) = w.upgrade().and_then(|v| Some((v.clone(), v.page()?.st.upgrade()?))) {
-                        v.run(&st, &id, t.clone(), a2.clone(), picked, back.clone());
-                    }
-                });
+                let packages = a.kind != Kind::Script || super::unlock::fix_needs(&t, &a.id);
+                let (w, id) = (Rc::downgrade(self), id.to_string());
+                let go = move |st: &Rc<Studio>| {
+                    let (w, id, t, a2, back) = (w.clone(), id.clone(), t.clone(), a.clone(), back.clone());
+                    tools::question(st, &a, items.clone(), move |picked| {
+                        if let Some((v, st)) = w.upgrade().and_then(|v| Some((v.clone(), v.page()?.st.upgrade()?))) {
+                            v.run(&st, &id, t.clone(), a2.clone(), picked, back.clone());
+                        }
+                    });
+                };
+                if packages { super::unlock::when_free(st, go) } else { go(st) }
             }
         }
     }

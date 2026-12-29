@@ -234,9 +234,81 @@ need_boot_space() {
     fi
     return 0
 }
-need_no_lock() {
-    if [ -e "$ROOT/var/lib/pacman/db.lck" ]; then say fail lock_busy; return 1; fi
+# Do these arguments of pacman, or of a program that takes the same ones, change packages or the
+# lists? $1: 1 when it does so without an operation too (paru)
+changes_packages() {
+    local alone=$1 a all=; shift
+    for a in "$@"; do
+        case $a in
+            --) break ;;
+            --sync) all+=S ;; --upgrade) all+=U ;; --remove) all+=R ;; --database) all+=D ;; --query) all+=Q ;;
+            --files) all+=F ;; --deptest) all+=T ;; --version) all+=V ;; --help) all+=h ;; --refresh) all+=y ;;
+            --search|--info|--list|--groups|--print|--print-format*) all+=p ;;
+            --*) ;;
+            -*) all+=${a#-} ;;
+        esac
+    done
+    case $all in
+        *[QTVhGP]*) return 1 ;;
+        *y*) return 0 ;;
+        *S*) [[ $all != *[silgp]* ]] ;;
+        *R*) [[ $all != *p* ]] ;;
+        *[UD]*) return 0 ;;
+        *F*) return 1 ;;
+        *) [ "$alone" = 1 ] ;;
+    esac
+}
+# pacman's lock. LOCK_IS: none, work (LOCK_BY: the program, when it is known), fresh (young, and
+# nobody known works) or left (an update was cut off, or the PC went back to a snapshot that was
+# taken during one). When in doubt it is at work. The same rule as andalus-core/src/lock.rs.
+lock_state() {
+    local f=$ROOT/var/lib/pacman/db.lck made now boot d name k v rest root maybe= args
+    LOCK_IS=none; LOCK_BY=; LOCK_AGE=0
+    [ -e "$f" ] || return 0
+    made=$(stat -c %Y "$f" 2>/dev/null); now=$(date +%s)
+    if [ -z "$made" ]; then [ -e "$f" ] && LOCK_IS=work; return 0; fi
+    LOCK_AGE=$((now - made))
+    boot=$(sed -n 's/^btime //p' "$ROOT/proc/stat" 2>/dev/null)
+    for d in "$ROOT"/proc/[0-9]*; do
+        { read -r name < "$d/comm"; } 2>/dev/null || continue
+        case $name in
+            pacman)
+                root=
+                while read -r k v rest; do [ "$k" = Uid: ] && { [ "${rest%%[[:space:]]*}" = 0 ] && root=1; break; }; done 2>/dev/null < "$d/status"
+                { mapfile -d '' -t args < "$d/cmdline"; } 2>/dev/null
+                [ -n "$root" ] && changes_packages 0 "${args[@]:1}" && { LOCK_BY=pacman; break; }
+                ;;
+            paru|yay|pikaur|aura|trizen)
+                { mapfile -d '' -t args < "$d/cmdline"; } 2>/dev/null
+                changes_packages 1 "${args[@]:1}" && maybe=$name
+                ;;
+            makepkg|pamac|pamac-daemon|octopi-helper|packagekitd) maybe=$name ;;
+        esac
+    done
+    # a program that has the lock open (as the user only your own can be seen, as root all)
+    if [ -z "$LOCK_BY" ]; then
+        d=$(find "$ROOT"/proc/[0-9]*/fd -lname "$f" -print -quit 2>/dev/null)
+        [ -n "$d" ] && { LOCK_BY=$(cat "${d%/fd/*}/comm" 2>/dev/null); LOCK_BY=${LOCK_BY:-pacman}; }
+    fi
+    if [ ! -e "$f" ]; then LOCK_BY=
+    elif [ -n "$LOCK_BY" ]; then LOCK_IS=work
+    elif [ "$made" -gt "$now" ]; then LOCK_IS=fresh
+    # from before the PC started: whoever made it is gone, however young it is
+    elif [ -n "$boot" ] && [ "$made" -lt "$boot" ] && [ "$boot" -le "$now" ]; then LOCK_IS=left
+    elif [ -n "$maybe" ]; then LOCK_IS=work; LOCK_BY=$maybe
+    elif [ "$LOCK_AGE" -lt 600 ]; then LOCK_IS=fresh
+    else LOCK_IS=left
+    fi
     return 0
+}
+need_no_lock() {
+    lock_state
+    case $LOCK_IS in
+        none) return 0 ;;
+        left) say fail lock_left ;;
+        *) say fail lock_busy ;;
+    esac
+    return 1
 }
 # before a full update from a script: it may bring a kernel and build boot images
 need_update_ready() { need_no_lock && need_power && need_boot_mounted && need_boot_space 0 tight; }

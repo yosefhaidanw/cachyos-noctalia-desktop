@@ -13,6 +13,7 @@ use crate::studio::Studio;
 use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
 use andalus_core::guard::{self, Stop};
+use andalus_core::lock::Lock;
 use andalus_core::news::{From, Item};
 use andalus_core::sysupdates::{self, SystemUpdate};
 use andalus_core::times;
@@ -95,8 +96,8 @@ struct Known {
     /// a snapshot is taken before each
     snapshot: bool,
     stop: Option<Stop>,
-    /// a program that changes packages is at work
-    busy: bool,
+    /// pacman's: a program that changes packages is at work, or it was left behind
+    lock: Lock,
 }
 
 /// (Files, and `df`: not on the window's thread.)
@@ -112,7 +113,7 @@ fn read() -> Known {
         Known {
             pending: known(),
             snapshot: sysupdates::back(&env).before_each,
-            busy: updates::busy(&env),
+            lock: super::unlock::now(),
             after: after.join().unwrap_or_default(),
             before: before.join().unwrap_or_default(),
             stop: stop.join().unwrap_or_default(),
@@ -150,6 +151,8 @@ enum Does {
     Check,
     Update,
     Restart,
+    /// the lock that was left behind, with its question
+    Unlock,
     /// nothing is to be done
     Nothing,
 }
@@ -179,6 +182,12 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             (Does::Check, _) => p.press(),
             (Does::Update, _) => p.update(),
             (Does::Restart, Some(st)) => crate::restart::ask(&st),
+            // (then it checks by itself, if one is still here)
+            (Does::Unlock, Some(st)) => super::unlock::remove(&st, |_| {
+                if let Some(p) = OPEN.with(|o| o.borrow().upgrade()).filter(|_| !Page::asking()) {
+                    p.press();
+                }
+            }),
             _ => {}
         }
     });
@@ -199,9 +208,15 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let w = Rc::downgrade(&p);
     glib::timeout_add_seconds_local(3, move || {
         let Some(p) = w.upgrade() else { return glib::ControlFlow::Break };
-        let was = p.known.borrow().as_ref().map(|k| k.busy);
-        if !made_up() && was.is_some_and(|b| b != updates::busy(&Env::here())) {
-            p.read();
+        if let Some(was) = p.known.borrow().as_ref().map(|k| k.lock).filter(|_| !made_up()) {
+            let w = w.clone();
+            glib::spawn_future_local(async move {
+                if engine::bg(super::unlock::now).await != was {
+                    if let Some(p) = w.upgrade() {
+                        p.read();
+                    }
+                }
+            });
         }
         glib::ControlFlow::Continue
     });
@@ -241,7 +256,7 @@ impl Page {
             let mark = {
                 use std::hash::{Hash, Hasher};
                 let mut h = std::hash::DefaultHasher::new();
-                (updates::mark(&Env::here()), k.busy, k.before.first().map(|u| u.done), format!("{:?}{:?}", k.after, k.stop)).hash(&mut h);
+                (updates::mark(&Env::here()), k.lock, k.before.first().map(|u| u.done), format!("{:?}{:?}", k.after, k.stop)).hash(&mut h);
                 h.finish().max(1)
             };
             p.known.replace(Some(k));
@@ -298,13 +313,14 @@ impl Page {
         self.main.set_label(tr(match f.does {
             Does::Check => "ut.u_check",
             Does::Restart => "ut.restart",
+            Does::Unlock => "ut.u_unlock",
             _ => "ut.u_go",
         }));
         self.main.set_visible(f.does != Does::Nothing);
         self.main.set_sensitive(!asking);
         self.main.set_tooltip_text((f.does == Does::Update).then(|| tr("upd.go_d")));
         self.check.set_label(tr(if asking { "upd.stop" } else { "ut.u_again" }));
-        self.check.set_visible(asking || (f.does != Does::Check && !k.busy));
+        self.check.set_visible(asking || (!matches!(f.does, Does::Check | Does::Unlock) && k.lock != Lock::AtWork));
         let at = k.pending.saved.lists_at;
         self.when.set_text(&if at > 0 { trf("upd.at_alone", &[&dashboard::ago(times::now() - at)]) } else { String::new() });
         self.when.set_visible(at > 0 && !asking);
@@ -325,7 +341,7 @@ impl Page {
         let ready = !p.list.is_empty();
 
         // while it runs there is only what helps meanwhile
-        if k.busy {
+        if k.lock == Lock::AtWork {
             let g = group(tr("ut.u_while"), "");
             g.add(&terminal());
             g.add(&Row::new(Sign::Glyph("clock"), tr("ut.u_long"), &how_long(sysupdates::usual(&k.before))));
@@ -335,7 +351,9 @@ impl Page {
         }
 
         // what stands in the way, then the button
-        let way = in_the_way(&st, k);
+        // (a lock comes before all of it, and is the only thing to be done)
+        let locked = k.lock == Lock::LeftOver;
+        let way = if locked { vec![] } else { in_the_way(&st, k) };
         if !way.is_empty() {
             let g = group("", "");
             way.iter().for_each(|r| g.add(r));
@@ -351,11 +369,13 @@ impl Page {
         self.page.wide(&acts);
 
         if ready {
-            let g = group(tr("ut.u_before"), "");
-            g.add(&Row::new(Sign::Glyph("clock"), tr("ut.u_long"), &how_long(sysupdates::usual(&k.before))));
-            g.add(&terminal());
-            g.add(&way_back(&st, k.snapshot));
-            self.page.put(&g.root);
+            if !locked {
+                let g = group(tr("ut.u_before"), "");
+                g.add(&Row::new(Sign::Glyph("clock"), tr("ut.u_long"), &how_long(sysupdates::usual(&k.before))));
+                g.add(&terminal());
+                g.add(&way_back(&st, k.snapshot));
+                self.page.put(&g.root);
+            }
 
             let g = group(tr("ut.u_in"), "");
             for kind in [Kind::Graphics, Kind::Kernel, Kind::Desktop, Kind::Apps, Kind::Rest] {
@@ -415,10 +435,11 @@ fn run_update(st: &Rc<Studio>, packages: bool, flatpak: bool) {
         st.toast(tr("upd.opened"));
         return;
     }
-    match crate::runner::open_in_terminal(&script(packages, flatpak)) {
+    let go = move |st: &Rc<Studio>| match crate::runner::open_in_terminal(&script(packages, flatpak)) {
         Ok(()) => st.toast(tr("upd.opened")),
         Err(e) => st.toast(&e),
-    }
+    };
+    if packages { super::unlock::when_free(st, go) } else { go(st) }
 }
 
 /// Update everything there is, from another page: in the same terminal, which asks before it begins.
@@ -453,8 +474,10 @@ fn face(k: &Known, now: i64) -> Face {
     let p = &k.pending;
     let f = |title: String, sub: String, does| Face { title, sub, does };
     let at = p.saved.lists_at;
-    if k.busy {
-        return f(tr("ut.u_busy").into(), tr("ut.u_busy_d").into(), Does::Nothing);
+    match k.lock {
+        Lock::AtWork => return f(tr("ut.u_busy").into(), tr("ut.u_busy_d").into(), Does::Nothing),
+        Lock::LeftOver => return f(tr("ut.u_lock").into(), tr("ut.u_lock_d").into(), Does::Unlock),
+        Lock::None => {}
     }
     if !p.list.is_empty() {
         let mut sub = vec![p.size.map_or(tr("upd.size_na").to_string(), |b| trf("upd.size", &[&amount(b)]))];
@@ -812,6 +835,7 @@ fn files_dialog(st: &Rc<Studio>, files: &[Changed]) {
     l.set_margin_top(8);
     l.set_margin_bottom(8);
     let sc = gtk::ScrolledWindow::builder().child(&l).propagate_natural_height(true).max_content_height(170).hscrollbar_policy(gtk::PolicyType::Never).build();
+    widgets::show_there_is_more(&sc, &l, 170);
     let f = gtk::Frame::new(None);
     f.add_css_class("log-frame");
     f.set_child(Some(&sc));
@@ -887,8 +911,9 @@ fn sample() -> (Pending, After) {
 
 fn invented() -> Known {
     let (pending, after) = sample();
-    let mut k = Known { pending, after, before: history::system_updates(), snapshot: true, ..Default::default() };
-    // =none, never, old, done, restart, busy, bad, failed, left: the other states of the page
+    let mut k = Known { pending, after, before: history::system_updates(), snapshot: true, lock: super::unlock::now(), ..Default::default() };
+    // =none, never, old, done, restart, busy, bad, failed, left: the other states of the page (and
+    // ANDALUS_CENTER_FAKE_LOCK=left)
     let now = times::now();
     match std::env::var("ANDALUS_CENTER_UPD_STATE").unwrap_or_default().as_str() {
         "none" => (k.pending.list, k.pending.news, k.after) = (vec![], vec![], After::default()),
@@ -900,7 +925,7 @@ fn invented() -> Known {
             k.before[0].at = now - 400;
         }
         "restart" => (k.pending.list, k.pending.news) = (vec![], vec![]),
-        "busy" => k.busy = true,
+        "busy" => k.lock = Lock::AtWork,
         // (the first check got no answer at all)
         "failed" => {
             (k.pending, k.after) = (Pending::default(), After::default());
@@ -959,9 +984,11 @@ mod tests {
         (l.pending.saved.asked, l.pending.saved.lists_at, l.pending.saved.repo) = (now, now, Said::Ok);
         assert_eq!(face(&l, now).sub, tr("ut.u_now_out"));
         // while it runs there is nothing to press
-        k.busy = true;
+        k.lock = Lock::AtWork;
         assert_eq!(face(&k, now).does, Does::Nothing);
-        k.busy = false;
+        k.lock = Lock::LeftOver;
+        assert_eq!((face(&k, now).title.as_str(), face(&k, now).does), (tr("ut.u_lock"), Does::Unlock));
+        k.lock = Lock::None;
         // done a moment ago: said, with what is left to do
         k.pending.list.clear();
         k.before[0].done = now - 120;

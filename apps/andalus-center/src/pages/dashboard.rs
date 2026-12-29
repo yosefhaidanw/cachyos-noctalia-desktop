@@ -64,6 +64,8 @@ pub enum Act {
     Safety,
     Review,
     Setup,
+    /// pacman's lock was left behind: its repair, with the usual question
+    Unlock,
     /// KDE's own question whether to restart
     Restart,
     /// the tool for services that failed, in Fixes: what each says, and what can be done
@@ -430,6 +432,7 @@ impl Board {
             Act::Safety => tr("page.safety"),
             Act::Review => tr("dash.review"),
             Act::Setup => tr("dash.start_setup"),
+            Act::Unlock => tr("ut.u_unlock"),
             Act::Restart => tr("dash6.restart_go"),
             Act::Services => tr("h7.repair"),
             Act::Temp => tr("dash6.temp_go"),
@@ -456,6 +459,14 @@ impl Board {
             Act::Safety => st.go("safety"),
             Act::Setup => st.open_tour(),
             Act::Temp => st.go_at("troubleshoot", Some("temp-files".into())),
+            Act::Unlock => {
+                let w = Rc::downgrade(self);
+                super::unlock::remove(&st, move |_| {
+                    if let Some(b) = w.upgrade() {
+                        b.load_updates();
+                    }
+                });
+            }
             Act::Restart => crate::restart::ask(&st),
             Act::Room => st.go("space"),
             Act::Drivers => st.go_at(crate::order::THING, Some("drivers".into())),
@@ -591,7 +602,8 @@ impl Board {
         let Some(st) = self.st.upgrade() else { return };
         let b = self.clone();
         st.spawn(async move {
-            let p = engine::bg(super::updates::known).await;
+            let (p, lock) = engine::bg(|| (super::updates::known(), super::unlock::now())).await;
+            b.set("0-lock", (lock == andalus_core::lock::Lock::LeftOver).then(|| Check::new(Level::Warn, tr("ul.left"), tr("ul.home_d")).act(Act::Unlock)));
             let (l, t, d) = super::updates::in_short(&p, andalus_core::times::now());
             b.set("1-updates", Some(Check::new(l, &t, &d).act(Act::Updates)));
             b.render();

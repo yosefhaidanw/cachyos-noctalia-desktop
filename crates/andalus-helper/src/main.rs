@@ -286,10 +286,13 @@ fn pacman_free() -> Result<(), String> {
     if cfg!(test) {
         return Ok(());
     }
-    if Path::new("/var/lib/pacman/db.lck").exists() {
-        return Err("pacman is busy (another update is running, or /var/lib/pacman/db.lck is left over)".into());
+    // (said, never removed here: that is a repair of its own, with a question)
+    use andalus_core::lock::{self, Lock};
+    match lock::lock() {
+        Lock::None => Ok(()),
+        Lock::AtWork => Err(lock::AT_WORK.into()),
+        Lock::LeftOver => Err(lock::LEFT_OVER.into()),
     }
-    Ok(())
 }
 
 fn ufw_args<'a>(verb: &'a [&'a str], ports: &'a str, proto: &'a str, from: &'a str) -> Vec<(&'a str, Vec<&'a str>)> {

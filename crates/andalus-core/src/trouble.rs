@@ -739,6 +739,70 @@ mod tests {
         assert!(offers(&f));
     }
 
+    /// The scripts and the core say the same about pacman's lock.
+    #[test]
+    fn a_lock_is_removed_only_when_nothing_is_at_work() {
+        use crate::lock::{lock_in, Lock};
+        let f = Fake::new("pacman-lock");
+        let now = std::time::SystemTime::now();
+        let ago = |s: u64| now - std::time::Duration::from_secs(s);
+        let secs = |t: std::time::SystemTime| t.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        let file = f.root.join("var/lib/pacman/db.lck");
+        f.write("proc/stat", &format!("cpu 1\nbtime {}\n", secs(ago(7200))));
+        let check = || f.run("pacman-lock.sh", &["check"], &[]).1;
+        assert_eq!((check().statuses[0].key.as_str(), lock_in(&f.root)), ("lock_none", Lock::None));
+        // (seconds old, program, its user, what it was told; what it is)
+        let long = 3600;
+        let all: &[(u64, &str, u32, &str, &str)] = &[
+            (60, "", 0, "", "lock_fresh"),
+            (long, "", 0, "", "lock_stale"),
+            (7260, "", 0, "", "lock_stale"),
+            (7260, "packagekitd", 0, "", "lock_stale"),
+            (7260, "pacman", 0, "-Syu", "lock_in_use"),
+            (long, "pacman", 1000, "-Q", "lock_stale"),
+            (long, "pacman", 1000, "-Sy --dbpath /x", "lock_stale"),
+            (long, "pacman", 0, "-Qkq", "lock_stale"),
+            (long, "pacman", 0, "-S --search x", "lock_stale"),
+            (long, "pacman", 0, "-S --needed x", "lock_in_use"),
+            (long, "pacman", 0, "--noconfirm -Rns x", "lock_in_use"),
+            (long, "paru", 1000, "-Qua", "lock_stale"),
+            (long, "paru", 1000, "", "lock_in_use"),
+            (long, "packagekitd", 0, "", "lock_in_use"),
+            (long, "bash", 0, "", "lock_stale"),
+        ];
+        for (age, comm, uid, args, want) in all {
+            f.write("var/lib/pacman/db.lck", "");
+            std::fs::File::options().write(true).open(&file).unwrap().set_modified(ago(*age)).unwrap();
+            let _ = std::fs::remove_dir_all(f.root.join("proc/77"));
+            if !comm.is_empty() {
+                f.write("proc/77/comm", &format!("{comm}\n"));
+                f.write("proc/77/status", &format!("Name:\t{comm}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\nGid:\t0\t0\t0\t0\n"));
+                f.write("proc/77/cmdline", &std::iter::once(*comm).chain(args.split_whitespace()).map(|a| format!("{a}\0")).collect::<String>());
+            }
+            let what = format!("{comm} {args} as {uid}, {age} s");
+            let r = check();
+            assert_eq!(r.statuses[0].key, *want, "{what}");
+            let left = *want == "lock_stale";
+            assert_eq!(lock_in(&f.root), if left { Lock::LeftOver } else { Lock::AtWork }, "{what}");
+            assert_eq!(r.offers.len(), usize::from(left), "{what}");
+            // what needs the packages says which of the two it is
+            let (c, r) = f.run("boot.sh", &["rebuild"], &[]);
+            assert_eq!((c, r.statuses.last().unwrap().key.as_str()), (1, if left { "lock_left" } else { "lock_busy" }), "{what}");
+            let (c, r) = f.run("pacman-lock.sh", &["remove-lock"], &[]);
+            assert_eq!((c, file.exists(), r.statuses[0].key.as_str()), if left { (0, false, "lock_removed") } else { (1, true, *want) }, "{what}");
+        }
+        // from the future: the clock was changed, and nothing is known
+        std::fs::write(&file, "").unwrap();
+        std::fs::File::options().write(true).open(&file).unwrap().set_modified(now + std::time::Duration::from_secs(9000)).unwrap();
+        std::fs::remove_dir_all(f.root.join("proc/77")).unwrap();
+        assert_eq!((check().statuses[0].key.as_str(), lock_in(&f.root)), ("lock_fresh", Lock::AtWork));
+        // a program that has it open
+        f.write("proc/78/comm", "shelly\n");
+        std::fs::create_dir_all(f.root.join("proc/78/fd")).unwrap();
+        std::os::unix::fs::symlink(&file, f.root.join("proc/78/fd/3")).unwrap();
+        assert_eq!((check().statuses[0].args.clone(), lock_in(&f.root)), (vec!["shelly".to_string()], Lock::AtWork));
+    }
+
     #[test]
     fn a_rebuild_that_leaves_a_kernel_out_is_no_success() {
         let f = Fake::new("left-out");

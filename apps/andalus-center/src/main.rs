@@ -21,7 +21,8 @@
 //! ANDALUS_CENTER_FAKE_UNMET=<look options> makes the Done page of such a simulated run check these.
 //! ANDALUS_CENTER_FAKE_APPLY=1 makes the Apply page play a simulated event stream instead of
 //! calling pkexec, paru or the user steps; the value may also contain `fail` (one step fails),
-//! `slow` (about real-world pacing) and `aur` (adds an AUR step), e.g. `slow-aur-fail`.
+//! `slow` (about real-world pacing), `aur` (adds an AUR step) and `refuse` (no password), e.g.
+//! `slow-aur-fail`. ANDALUS_CENTER_FAKE_LOCK=left|work: pacman's lock is there.
 //! ANDALUS_CENTER_SHOT_AT=<ms> takes the --screenshot at that moment (mid-run);
 //! ANDALUS_CENTER_SHOT_SCROLL=<px> scrolls the page down first.
 //! ANDALUS_CENTER_SHOT_PRESS=review (the bar's button) or find:<text> (a search; open:<text> also presses

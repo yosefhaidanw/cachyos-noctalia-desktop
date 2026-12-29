@@ -273,6 +273,8 @@ fn apply_profile(prof: Profile, args: &[String]) -> Result<(), String> {
         println!("\nSystem changes (you will be asked for your password once{again})…");
         match apply::run_root(&w.job, show_event) {
             Ok((_, f)) => failures += f,
+            // (no means all of it: the user's own part is not done behind it)
+            Err(e) if e == apply::NOT_GIVEN => return Err("the password was not given: nothing was changed".into()),
             Err(e) => {
                 eprintln!("andalus: {e}");
                 failures += 1;
@@ -525,6 +527,7 @@ fn undo_run(run: &str, yes: bool) -> Result<bool, String> {
     if !u.job.ops.is_empty() {
         match apply::run_root(&u.job, show_event) {
             Ok((_, f)) => failures += f,
+            Err(e) if e == apply::NOT_GIVEN => return Err(format!("the password was not given: nothing of run {run} was undone")),
             Err(e) => {
                 eprintln!("andalus: {e}");
                 failures += 1;

@@ -333,9 +333,9 @@ id = "pacman-lock"
 group = "updates"
 icon = "studio-system-lock-screen-symbolic"
 name = { en = "\"Unable to lock database\"", ar = "«تعذّر قفل قاعدة البيانات»" }
-desc = { en = "A lock left by an interrupted update", ar = "قفل تركه تحديث انقطع" }
+desc = { en = "A lock left by an interrupted update or a snapshot", ar = "قفل تركه تحديث انقطع أو لقطة" }
 action = [
-  { id = "remove-lock", root = true, on_offer = true, destructive = true, name = { en = "Remove the lock", ar = "إزالة القفل" }, desc = { en = "Only when no update is running", ar = "فقط عندما لا يعمل أي تحديث" }, confirm = { en = "The left-over lock file is deleted. It is checked once more that no package manager uses it. Afterwards run \"Update everything\" before you restart the PC: the update was cut off.", ar = "يُحذف ملف القفل المتبقي بعد التأكد مرة أخرى من أن لا مدير حزم يستعمله. بعدها شغّل «تحديث كل شيء» قبل إعادة تشغيل الحاسوب، لأن التحديث انقطع." } },
+  { id = "remove-lock", root = true, on_offer = true, destructive = true, name = { en = "Remove the lock", ar = "إزالة القفل" }, desc = { en = "Only when no update is running", ar = "فقط عندما لا يعمل أي تحديث" }, confirm = { en = "Nothing can be installed or removed while it is there. The left-over lock file is deleted, after one more check that no package manager uses it. If an update was cut off, finish it before you restart the PC.", ar = "لا يمكن تثبيت شيء ولا إزالته ما دام موجودًا. يُحذف ملف القفل المتبقي بعد التأكد مرة أخرى من أن لا مدير حزم يستعمله. إن كان تحديث قد انقطع فأكمله قبل إعادة تشغيل الحاسوب." } },
 ]
 
 [[tool]]
@@ -686,11 +686,12 @@ pkg_broken_foreign = { en = "The broken packages come from the AUR; rebuild them
 # lock
 lock_none = { en = "The package database is not locked.", ar = "قاعدة بيانات الحزم غير مقفلة." }
 lock_in_use = { en = "{} is running: wait for it to finish.", ar = "{} يعمل: انتظر حتى ينتهي." }
-lock_stale = { en = "A lock is left over from an update that was cut off.", ar = "بقي قفل من تحديث انقطع." }
+lock_stale = { en = "Nothing can be installed: a lock is left over from an update that was cut off, or from a snapshot.", ar = "لا يمكن تثبيت شيء: بقي قفل من تحديث انقطع أو من لقطة." }
 lock_fresh = { en = "The lock is less than ten minutes old: an update may still be running. Try again later.", ar = "عمر القفل أقل من عشر دقائق: قد يكون تحديث ما زال يعمل. حاول لاحقًا." }
-lock_removed = { en = "The lock was removed. Finish the update (\"Update everything\") before you restart the PC.", ar = "أُزيل القفل. أكمل التحديث («تحديث كل شيء») قبل إعادة تشغيل الحاسوب." }
+lock_removed = { en = "The lock was removed. If an update was cut off, finish it before you restart the PC.", ar = "أُزيل القفل. إن كان تحديث قد انقطع فأكمله قبل إعادة تشغيل الحاسوب." }
 lock_not_removed = { en = "The lock could not be removed; see Details.", ar = "تعذّرت إزالة القفل؛ انظر التفاصيل." }
-lock_busy = { en = "The package database is locked; see \"Unable to lock database\".", ar = "قاعدة بيانات الحزم مقفلة؛ انظر «تعذّر قفل قاعدة البيانات»." }
+lock_busy = { en = "Packages are being changed right now. Wait until that is done.", ar = "يجري الآن تغيير الحزم. انتظر حتى ينتهي ذلك." }
+lock_left = { en = "A left-over lock stops every change of packages. Remove it first, under \"An update fails\".", ar = "قفل متبقٍ يمنع كل تغيير في الحزم. أزِله أولًا من «فشل التحديث»." }
 # keys
 key_missing = { en = "{} is not installed.", ar = "{} غير مثبّتة." }
 key_newer = { en = "{} {} is available.", ar = "يتوفّر {} {}." }
@@ -829,7 +830,6 @@ stutter_held = { en = "The PC holds itself back: {}.", ar = "الحاسوب يب
 stutter_rate = { en = "{} shows {} Hz, but can do {} Hz.", ar = "تعرض {} بتردد {} هرتز، وتستطيع {} هرتز." }
 stutter_restart = { en = "A new driver is installed but the old one still runs. Restart the PC.", ar = "ثُبّت تعريف جديد لكن القديم ما زال يعمل. أعد تشغيل الحاسوب." }
 stutter_none = { en = "Power, screen and drivers are as games need them.", ar = "الطاقة والشاشة والتعريفات كما تحتاجها الألعاب." }
-try_locked = { en = "An update is running, or one was cut off.", ar = "هناك تحديث يعمل الآن أو تحديث انقطع." }
 try_keys = { en = "The signatures of the packages are not known here: the keys are too old.", ar = "توقيعات الحزم غير معروفة هنا: المفاتيح قديمة." }
 try_mirror = { en = "The server for updates does not deliver. Another one will.", ar = "خادم التحديثات لا يستجيب كما يجب. خادم آخر سيفعل." }
 try_offline = { en = "The server for updates cannot be reached: no internet?", ar = "تعذّر الوصول إلى خادم التحديثات: هل يوجد إنترنت؟" }

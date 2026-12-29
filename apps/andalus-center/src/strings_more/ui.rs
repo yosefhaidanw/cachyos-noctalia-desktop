@@ -44,6 +44,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ap.web_by_brave", "Brave installs it as its own app the first time it starts", "يثبّته Brave كتطبيق خاص به عند تشغيله أول مرة"),
     ("ap.took", "Took {}", "استغرق {}"),
     ("ap.attention", "Needs attention", "يحتاج إلى انتباه"),
+    ("ap.attention_none", "Nothing was changed. The log below has the details; you can run the same choices again later.", "لم يتغيّر شيء. التفاصيل في السجل أدناه، ويمكنك تشغيل الاختيارات نفسها لاحقًا."),
     ("ap.attention_d", "Everything else was applied. The log below has the details; you can run the same choices again later.", "طُبّق كل ما عدا ذلك. التفاصيل في السجل أدناه، ويمكنك تشغيل الاختيارات نفسها لاحقًا."),
     ("ap.dur_s", "{} s", "{} ثانية"),
     ("ap.dur_ms", "{} min {} s", "{} دقيقة و{} ثانية"),

@@ -348,6 +348,8 @@ fn way(b: &Back, btrfs: bool, last: Option<(u32, i64)>) -> Way {
     if b.menu == Menu::Limine {
         steps[1] = format!("{} {}", steps[1], quoted(tr("ut.w_open")));
     }
+    // (snap-pac takes the snapshot while pacman holds its lock: it comes back too, whichever way)
+    steps.push(quoted(tr("ut.w_lock")));
     let know = all(&[if b.home_apart { "ut.w_files" } else { "ut.w_files_too" }, "ut.w_kernel"]);
     Way { first: tr(if b.menu == Menu::None { "ut.w_first_app" } else { "ut.w_first" }).into(), steps, know }
 }
@@ -398,7 +400,7 @@ mod tests {
     fn the_way_back_is_that_of_this_pc() {
         let b = |menu| Back { before_each: true, menu, home_apart: true };
         let l = way(&b(Menu::Limine), true, Some((478, 1_798_139_455)));
-        assert!(l.steps.len() == 4 && l.steps[1].contains("478") && l.steps[2].contains("Restore now"));
+        assert!(l.steps.len() == 5 && l.steps[1].contains("478") && l.steps[2].contains("Restore now"));
         assert!(way(&b(Menu::Grub), true, None).steps[2].contains("Browse/Restore"));
         // no snapshot: no steps that cannot be followed
         assert!(way(&Back::default(), true, None).steps.is_empty());
