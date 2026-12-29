@@ -50,6 +50,7 @@ pub mod settings;
 pub mod shop;
 pub mod sleep;
 pub mod blue;
+pub mod printers;
 pub mod sound;
 pub mod space;
 pub mod startup;

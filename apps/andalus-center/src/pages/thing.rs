@@ -14,7 +14,7 @@ use std::rc::Rc;
 
 /// The parts whose repairs are shown on their own page, not only linked.
 pub fn repairs_here(p: &Part) -> bool {
-    p.page == order::THING && matches!(p.id, "printers" | "net")
+    p.page == order::THING && p.id == "net"
 }
 
 /// The doors to KDE's pages, those that are there on this PC.
@@ -45,6 +45,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     match p.id {
         "sound" => return super::sound::build(st),
         "bluetooth" => return super::blue::build(st),
+        "printers" => return super::printers::build(st),
         _ => {}
     }
     let top = gtk::Box::new(gtk::Orientation::Vertical, 0);
