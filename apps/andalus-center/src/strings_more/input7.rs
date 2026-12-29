@@ -71,7 +71,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("in.stays_on", "It is the only one that can be on", "لا يمكن إطفاؤها الآن"),
     ("in.it_is", "This one", "هذه"),
     ("in.make_main", "Make it the main one", "اجعلها الرئيسية"),
-    ("in.main_done", "This is the main screen now", "هذه هي الشاشة الرئيسية الآن"),
+    ("in.main_done", "Main screen: {}", "الشاشة الرئيسية: {}"),
     ("in.arrange", "Arrange", "الترتيب"),
     ("in.mixed", "These screens have different sizes set. That is fine; only some older programs look blurry on one of them.", "لكل شاشة حجم مختلف. لا بأس بذلك، لكن بعض البرامج القديمة قد تبدو ضبابية على إحداها."),
     ("in.twins", "Two of these screens are exactly alike. We tell them apart by their sockets: keep each cable where it is.", "شاشتان هنا متطابقتان تمامًا. نميّزهما بالمنفذ، فأبقِ كل كابل في مكانه."),

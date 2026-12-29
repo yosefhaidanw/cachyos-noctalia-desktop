@@ -12,10 +12,11 @@
 //! small for a finger ("keys: …").
 //! `ANDALUS_CENTER_SHOT_CHECK=still` chooses things on the page (in every tab, at the top and scrolled
 //! down; a button that turns the page to choosing several is pressed first), takes them back, discards them, and says what moved or changed its size ("moved: …"): nothing may.
+//! `=drawings` opens every part and says which words in its drawings lie on each other or run out.
 //! `=sun` films what `ANDALUS_CENTER_FILM` says (see `suncheck`); `=suntime` and `=sunpages` say what
 //! the change of day and night takes, here and on every page.
 use crate::studio::Studio;
-use gtk::{gdk, glib, graphene, prelude::*};
+use gtk::{gdk, glib, graphene, gsk, prelude::*};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -149,13 +150,14 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
         if scrolled.get().is_some_and(|t| now.duration_since(t) < Duration::from_millis(1200)) {
             return glib::ControlFlow::Continue;
         }
-        if due && std::env::var("ANDALUS_CENTER_SHOT_CHECK").is_ok_and(|v| ["still", "find", "sun", "suntime", "sunpages", "film"].contains(&v.as_str())) {
+        if due && std::env::var("ANDALUS_CENTER_SHOT_CHECK").is_ok_and(|v| ["still", "find", "drawings", "sun", "suntime", "sunpages", "film"].contains(&v.as_str())) {
             let (st, path) = (st.clone(), path.clone());
             glib::spawn_future_local(async move {
                 match std::env::var("ANDALUS_CENTER_SHOT_CHECK").as_deref() {
                     Ok("sun") => crate::suncheck::film(&st, &path).await,
                     Ok("sunpages") => crate::suncheck::pages(&st).await,
                     Ok("suntime") => crate::suncheck::times(&st).await,
+                    Ok("drawings") => drawings(&st).await,
                     Ok("find") => crate::find::audit(&st).await,
                     Ok("film") => film(&st, &path).await,
                     _ => still(&st).await,
@@ -395,7 +397,181 @@ fn layout(win: &gtk::Widget) -> Vec<String> {
             }
         }
     }
+    drawn_words(win, &mut (0, 0), &mut out);
     out
+}
+
+/// What a drawing consists of, as far as its words are concerned.
+enum Drawn {
+    Word(graphene::Rect),
+    /// paint that hides what is under it
+    Cover(graphene::Rect),
+    /// a picture in cairo: how much of what is under it each of its points hides
+    Paint(graphene::Rect, Rc<Alpha>),
+}
+
+struct Alpha {
+    w: usize,
+    h: usize,
+    stride: usize,
+    data: Vec<u8>,
+}
+
+impl Alpha {
+    fn of(n: &gsk::RenderNode) -> Option<Alpha> {
+        use gtk::cairo;
+        let b = n.bounds();
+        let (w, h) = (b.width().ceil() as i32, b.height().ceil() as i32);
+        let mut s = cairo::ImageSurface::create(cairo::Format::ARgb32, w.max(1), h.max(1)).ok()?;
+        {
+            let cr = cairo::Context::new(&s).ok()?;
+            cr.translate(f64::from(-b.x()), f64::from(-b.y()));
+            n.draw(&cr);
+        }
+        s.flush();
+        let stride = s.stride() as usize;
+        let data = s.data().ok()?.to_vec();
+        Some(Alpha { w: w.max(1) as usize, h: h.max(1) as usize, stride, data })
+    }
+
+    /// At a part of its width and height.
+    fn hides(&self, x: f32, y: f32) -> bool {
+        let (x, y) = (((x * self.w as f32) as usize).min(self.w - 1), ((y * self.h as f32) as usize).min(self.h - 1));
+        let i = y * self.stride + x * 4;
+        u32::from_ne_bytes([self.data[i], self.data[i + 1], self.data[i + 2], self.data[i + 3]]) >> 24 > 230
+    }
+}
+
+impl Drawn {
+    fn hides(&self, x: f32, y: f32) -> bool {
+        match self {
+            Drawn::Word(_) => false,
+            Drawn::Cover(r) => r.contains_point(&graphene::Point::new(x, y)),
+            Drawn::Paint(r, a) => r.contains_point(&graphene::Point::new(x, y)) && a.hides((x - r.x()) / r.width(), (y - r.y()) / r.height()),
+        }
+    }
+}
+
+/// The words and the opaque paint of a drawing, in the order they are painted.
+fn drawn(n: &gsk::RenderNode, t: &gsk::Transform, faint: bool, out: &mut Vec<Drawn>) {
+    let at = |r: &graphene::Rect| t.transform_bounds(r);
+    let solid = |c: &gdk::RGBA| !faint && c.alpha() > 0.9;
+    if let Some(c) = n.downcast_ref::<gsk::ContainerNode>() {
+        (0..c.n_children()).for_each(|i| drawn(&c.child(i), t, faint, out));
+    } else if let Some(x) = n.downcast_ref::<gsk::TransformNode>() {
+        drawn(&x.child(), &t.clone().transform(Some(&x.transform())), faint, out);
+    } else if let Some(x) = n.downcast_ref::<gsk::OpacityNode>() {
+        if x.opacity() > 0.02 {
+            drawn(&x.child(), t, faint || x.opacity() < 0.9, out);
+        }
+    } else if let Some(x) = n.downcast_ref::<gsk::TextNode>() {
+        if x.color().alpha() > 0.05 {
+            out.push(Drawn::Word(at(&x.bounds())));
+        }
+    } else if n.is::<gsk::CairoNode>() {
+        if !faint {
+            out.extend(Alpha::of(n).map(|a| Drawn::Paint(at(&n.bounds()), Rc::new(a))));
+        }
+    } else if let Some(x) = n.downcast_ref::<gsk::ColorNode>() {
+        if solid(&x.color()) {
+            out.push(Drawn::Cover(at(&x.bounds())));
+        }
+    } else if let Some(x) = n.downcast_ref::<gsk::FillNode>() {
+        if x.child().downcast_ref::<gsk::ColorNode>().is_some_and(|c| solid(&c.color())) {
+            out.push(Drawn::Cover(at(&x.bounds())));
+        }
+    } else {
+        // what is cut out of its child: of its words what is left, of its paint too
+        let (child, edge) = if let Some(x) = n.downcast_ref::<gsk::ClipNode>() {
+            (x.child(), Some(x.clip()))
+        } else if let Some(x) = n.downcast_ref::<gsk::RoundedClipNode>() {
+            (x.child(), Some(*x.clip().bounds()))
+        } else if let Some(x) = n.downcast_ref::<gsk::ShadowNode>() {
+            (x.child(), None)
+        } else if let Some(x) = n.downcast_ref::<gsk::DebugNode>() {
+            (x.child(), None)
+        } else {
+            return;
+        };
+        let mut inner = vec![];
+        drawn(&child, t, faint, &mut inner);
+        let edge = edge.map(|e| at(&e));
+        out.extend(inner.into_iter().filter_map(|d| {
+            let cut = |r: graphene::Rect| edge.map_or(Some(r), |e| e.intersection(&r));
+            Some(match d {
+                // (its corners are cut at most)
+                Drawn::Paint(r, a) => Drawn::Paint(r, a),
+                Drawn::Word(r) => Drawn::Word(cut(r)?),
+                Drawn::Cover(r) => Drawn::Cover(cut(r)?),
+            })
+        }));
+    }
+}
+
+/// Words of a drawing that lie on each other, and those that run out of it.
+fn collisions(all: &[Drawn], w: f32, h: f32) -> Vec<String> {
+    let at = |r: &graphene::Rect| format!("{:.0},{:.0} {:.0}x{:.0}", r.x(), r.y(), r.width(), r.height());
+    let mut out = vec![];
+    for (i, a) in all.iter().enumerate() {
+        let Drawn::Word(a) = a else { continue };
+        if a.x() < -1.5 || a.y() < -1.5 || a.x() + a.width() > w + 1.5 || a.y() + a.height() > h + 1.5 {
+            out.push(format!("a word runs out of it ({} of {w:.0}x{h:.0})", at(a)));
+        }
+        for (j, b) in all.iter().enumerate().skip(i + 1) {
+            let Drawn::Word(b) = b else { continue };
+            let Some(x) = a.intersection(b).filter(|x| x.width() > 2.0 && x.height() > 2.0) else { continue };
+            // (a window lies on the one behind it)
+            let under = |p: (f32, f32)| all[i + 1..j].iter().any(|c| c.hides(x.x() + x.width() * p.0, x.y() + x.height() * p.1));
+            // (its parts may be painted one by one)
+            let hidden = [(0.1, 0.1), (0.9, 0.1), (0.5, 0.5), (0.1, 0.9), (0.9, 0.9), (0.3, 0.5), (0.7, 0.5)].into_iter().all(under);
+            if !hidden {
+                out.push(format!("words on each other ({} and {})", at(a), at(b)));
+            }
+        }
+    }
+    out
+}
+
+/// The same for every drawing on the page, seen or scrolled away: how many there are and have words,
+/// and what is wrong.
+fn drawn_words(w: &gtk::Widget, seen: &mut (usize, usize), out: &mut Vec<String>) {
+    if !w.is_mapped() {
+        return;
+    }
+    if matches!(w.css_name().as_str(), "pic" | "canvas" | "stage" | "chart") && w.width() > 0 && w.height() > 0 {
+        let (width, height) = (f64::from(w.width()), f64::from(w.height()));
+        let sn = gtk::Snapshot::new();
+        gtk::WidgetPaintable::new(Some(w)).snapshot(&sn, width, height);
+        let mut all = vec![];
+        if let Some(n) = sn.to_node() {
+            drawn(&n, &gsk::Transform::new(), false, &mut all);
+        }
+        seen.0 += 1;
+        seen.1 += usize::from(all.iter().any(|d| matches!(d, Drawn::Word(_))));
+        let place = w.compute_bounds(&w.root().map_or_else(|| w.clone(), |r| r.upcast())).map_or(String::new(), |b| format!("{:.0},{:.0}", b.x(), b.y()));
+        out.extend(collisions(&all, width as f32, height as f32).into_iter().map(|t| format!("in the drawing at {place} ({}): {t}", w.css_name())));
+        return;
+    }
+    let mut c = w.first_child();
+    while let Some(x) = c {
+        c = x.next_sibling();
+        drawn_words(&x, seen, out);
+    }
+}
+
+/// `drawings`: the words in the drawings of every part.
+async fn drawings(st: &Rc<Studio>) {
+    let mut seen = (0, 0);
+    let mut wrong = 0;
+    for (_, p) in crate::order::all() {
+        st.go_to(p);
+        glib::timeout_future(Duration::from_millis(2500)).await;
+        let mut out = vec![];
+        drawn_words(st.win.upcast_ref(), &mut seen, &mut out);
+        wrong += out.len();
+        out.iter().for_each(|l| eprintln!("drawings: {}: {l}", p.id));
+    }
+    eprintln!("drawings: {} looked at, {} with words, {wrong} wrong", seen.0, seen.1);
 }
 
 /// Where each text and icon on the screen is, its colour with everything that fades it, its size.
@@ -779,4 +955,20 @@ async fn still(st: &Rc<Studio>) {
         }
     }
     eprintln!("still: {tabs} tabs, {picks} times chosen, {looks} comparisons of up to {seen} widgets, {wrong} moved");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn words_of_a_drawing_may_not_lie_on_each_other() {
+        let r = |x: f32, y: f32, w: f32| graphene::Rect::new(x, y, w, 12.0);
+        let word = |x, y, w| Drawn::Word(r(x, y, w));
+        assert!(collisions(&[word(0.0, 0.0, 40.0), word(41.0, 0.0, 40.0)], 100.0, 50.0).is_empty());
+        assert_eq!(collisions(&[word(0.0, 0.0, 40.0), word(30.0, 4.0, 40.0)], 100.0, 50.0).len(), 1);
+        // (a window lies over the first)
+        assert!(collisions(&[word(0.0, 0.0, 40.0), Drawn::Cover(graphene::Rect::new(20.0, 0.0, 80.0, 50.0)), word(30.0, 4.0, 40.0)], 100.0, 50.0).is_empty());
+        assert_eq!(collisions(&[word(70.0, 0.0, 40.0)], 100.0, 50.0).len(), 1);
+    }
 }

@@ -782,13 +782,14 @@ impl Page {
         if self.asking.replace(true) {
             return;
         }
+        let done = trf("in.main_done", &[&self.now.borrow().screen(&key).map(called).unwrap_or_default()]);
         let st2 = st.clone();
         st.spawn(async move {
             let r = engine::bg(move || screenguard::main_now(&key)).await;
             let Some(p) = me.upgrade() else { return };
             p.asking.set(false);
             match r {
-                Ok(run) => st2.toast_with(tr("in.main_done"), tr("kb.undo"), move |st| {
+                Ok(run) => st2.toast_with(&done, tr("kb.undo"), move |st| {
                     let (run, me, st2) = (run.clone(), me.clone(), st.clone());
                     st.spawn(async move {
                         let ok = engine::bg(move || screenguard::undo_now(&run)).await;
