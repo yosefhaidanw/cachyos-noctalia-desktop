@@ -20,6 +20,8 @@ fn with(text: &str, classes: &[&str]) -> gtk::Button {
     for c in classes {
         b.add_css_class(c);
     }
+    // (GTK ties the name to the word on it, and a fuller name given later would not be heard)
+    b.reset_relation(gtk::AccessibleRelation::LabelledBy);
     b
 }
 

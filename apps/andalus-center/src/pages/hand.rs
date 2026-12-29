@@ -38,14 +38,14 @@ const fn door(id: &'static str, icon: &'static str, state: Option<(Ask, &'static
     Door { id, icon, state }
 }
 
-// (network, night light, phone, screens and start: with their pages)
+// (night light, screens and start: with their pages)
 static DOORS: [Door; 9] = [
     door("sound", "speaker", Some((glance::sound, "h7.unknown"))),
-    door("net", "net", None),
+    door("net", "net", Some((glance::net, "h7.unknown"))),
     door("bluetooth", "headset", Some((glance::bluetooth, "h7.no_bluetooth"))),
     door("night", "moon", None),
     door("mine", "mouse", Some((glance::mine, "h7.nothing_connected"))),
-    door("phone", "phone", None),
+    door("phone", "phone", Some((glance::phone, "h7.no_phone"))),
     door("screens", "look", None),
     door("printers", "print", Some((glance::printers, "h7.no_printer"))),
     door("startup", "bolt", None),
@@ -89,7 +89,8 @@ fn part(id: &str) -> Option<&'static Part> {
 type Tell = Box<dyn Fn(&Rc<Studio>, bool)>;
 
 fn one(st: &Rc<Studio>, d: &'static Door, p: &'static Part) -> (gtk::Button, gtk::Box, Tell) {
-    let name = tr(p.name);
+    // (the phone's whole name would leave no room for which phone, and how full it is)
+    let name = tr(if d.id == "phone" { "h7.phone" } else { p.name });
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     line.append(&Glyph::new(d.icon, 20));
     let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -101,6 +102,8 @@ fn one(st: &Rc<Studio>, d: &'static Door, p: &'static Part) -> (gtk::Button, gtk
     let state = (d.state.is_some() || fake.is_some()).then(|| {
         let l = short("", "hand-state");
         l.set_hexpand(true);
+        // (a number stands at the end: a long name gives way before it)
+        l.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
         words.append(&l);
         l
     });

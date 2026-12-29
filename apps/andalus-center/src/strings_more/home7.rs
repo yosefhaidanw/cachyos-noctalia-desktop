@@ -36,6 +36,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("h7.no_bluetooth", "Not found", "غير موجود"),
     ("h7.nothing_connected", "Nothing connected", "لا شيء متصل"),
     ("h7.no_printer", "No printer yet", "لا طابعة بعد"),
+    ("h7.phone", "Phone", "الهاتف"),
+    ("h7.no_phone", "Not connected", "غير متصل"),
     // lately
     ("h7.two", "{} · {}", "{} · {}"),
     ("h7.updated", "The system was updated", "حُدّث النظام"),

@@ -1,7 +1,6 @@
-//! Strings of Devices > My devices (pages/gear.rs). (key, English, Arabic).
+//! Strings of Devices > Connected now (pages/gear.rs). (key, English, Arabic).
 pub const STRINGS: &[(&str, &str, &str)] = &[
-    ("dev.mine", "My devices", "أجهزتي"),
-    ("gr.sub", "What is connected now, its battery, and the app made for it", "ما هو متصل الآن، وبطاريته، والتطبيق المناسب له"),
+    ("dev.mine", "Connected now", "المتصل الآن"),
     // what it is
     ("gr.k_mouse", "Mouse", "فأرة"),
     ("gr.k_keyboard", "Keyboard", "لوحة مفاتيح"),
@@ -13,7 +12,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("gr.k_tablet", "Drawing tablet", "لوح رسم"),
     ("gr.k_receiver", "Wireless receiver", "مستقبِل لاسلكي"),
     // how it is connected
-    ("gr.link", "Connection", "طريقة الاتصال"),
     ("gr.l_cable", "Cable", "سلك"),
     ("gr.l_receiver", "Receiver", "مستقبِل"),
     ("gr.l_bluetooth", "Bluetooth", "بلوتوث"),
@@ -27,6 +25,14 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("gr.l_ps2_d", "The round port of older PCs", "المنفذ الدائري في الحواسيب القديمة"),
     ("gr.l_inside_d", "Part of this PC", "جزء من هذا الحاسوب"),
     // its battery
+    ("gr.is_at", "{} is at {}", "\u{200f}بطارية {} عند {}"),
+    ("gr.is_low", "The battery of {} is low", "بطارية {} منخفضة"),
+    ("gr.charge", "Charge it soon", "اشحنها قريبًا"),
+    ("gr.fine", "All batteries are fine", "كل البطاريات جيدة"),
+    ("gr.fine_one", "The battery is fine", "البطارية جيدة"),
+    ("gr.batteries", "Batteries", "البطاريات"),
+    ("gr.silent", "Without a battery to show", "أجهزة لا تعرض بطارية"),
+    ("gr.here", "What is connected", "ما هو متصل"),
     ("gr.battery", "Battery", "البطارية"),
     ("gr.b_charging", "Charging", "تُشحن الآن"),
     ("gr.b_full", "Full", "ممتلئة"),
@@ -39,11 +45,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("gr.b_away_d", "Move it or switch it on, and its battery shows", "حرّكه أو شغّله فتظهر بطاريته"),
     ("gr.b_silent", "The system does not know its battery", "لا يعرف النظام حالة بطاريته"),
     // the app
-    ("gr.app", "An app for it", "تطبيق مناسب له"),
-    ("gr.works", "Nothing needed", "لا يحتاج إلى شيء"),
     ("gr.works_d", "It works as it is.", "يعمل الجهاز كما هو."),
-    ("gr.works_too", "It works without this app too.", "والجهاز يعمل من دونه أيضًا."),
-    ("gr.unlisted", "No app in our list names this model, so we suggest none.", "لا يذكر أي تطبيق في قائمتنا هذا الطراز، فلا نقترح شيئًا."),
     ("gr.behind", "Something is paired with this receiver and works, but the receiver does not say what it is.", "هناك جهاز مقترن بهذا المستقبِل ويعمل، لكن المستقبِل لا يذكر ما هو."),
     ("gr.c_mouse", "Changes what its buttons do, and its speed", "يغيّر عمل أزرار الفأرة وسرعتها"),
     ("gr.c_voice_battery", "Lets you hear your own voice in it, and shows its battery", "يُسمعك صوتك في السماعة، ويعرض بطاريتها"),
@@ -52,6 +54,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("gr.c_lights", "Changes its lights", "يغيّر إضاءة الجهاز"),
     ("gr.c_settings", "Shows its battery and the settings it has", "يعرض بطارية الجهاز وما فيه من إعدادات"),
     ("gr.c_keys", "Makes its buttons act as keys, for games that know no controller", "يجعل أزرار اليد تعمل كمفاتيح، للألعاب التي لا تعرف يد التحكّم"),
+    ("gr.v_install", "Install", "تثبيت"),
+    ("gr.v_open", "Open", "فتح"),
     ("gr.install", "Install {}", "تثبيت {}"),
     ("gr.open", "Open {}", "فتح {}"),
     ("gr.no_window", "It has no window: you type its command in a terminal.", "ليس له نافذة: يُكتب أمره في الطرفية."),
@@ -62,12 +66,16 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("gr.point", "Speed and scrolling", "السرعة والتمرير"),
     ("gr.keys", "Languages and keys", "اللغات والأزرار"),
     ("gr.pen", "Pen and buttons", "القلم والأزرار"),
-    ("gr.pair", "Connect a Bluetooth device", "ربط جهاز بلوتوث"),
+    ("gr.sound", "Volume and microphone", "مستوى الصوت والميكروفون"),
+    ("gr.pair", "Connect something by Bluetooth", "وصل جهاز بالبلوتوث"),
+    ("gr.pair_d", "Headphones, controllers, a mouse or keyboard", "سماعة أو يد تحكّم أو فأرة أو لوحة مفاتيح"),
     ("gr.in_kde", "In KDE's settings", "في إعدادات KDE"),
     // nothing there
     ("gr.none", "Nothing is connected", "لا شيء متصل"),
-    ("gr.none_d", "Plug in a mouse, keyboard, headset or controller, and it appears here by itself.", "صِل فأرة أو لوحة مفاتيح أو سماعة أو يد تحكّم، وستظهر هنا وحدها."),
+    ("gr.none_t", "Plug something in", "صِل جهازًا"),
+    ("gr.none_d", "A mouse, keyboard, headset or controller appears here by itself.", "تظهر الفأرة ولوحة المفاتيح والسماعة ويد التحكّم هنا وحدها."),
     ("gr.unread", "The list of devices cannot be read here", "لا يمكن قراءة قائمة الأجهزة هنا"),
-    ("gr.unread_d", "This happens inside a container. Your devices work all the same.", "يحدث هذا داخل حاوية معزولة. أجهزتك تعمل رغم ذلك."),
+    ("gr.unread_t", "Your devices work all the same", "أجهزتك تعمل رغم ذلك"),
+    ("gr.unread_d", "This happens when Andalus Center runs inside a container.", "يحدث هذا حين يعمل مركز الأندلس داخل حاوية معزولة."),
     ("gr.find_battery", "Battery of mouse, headset and controller", "بطارية الفأرة والسماعة ويد التحكّم"),
 ];

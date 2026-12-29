@@ -52,7 +52,7 @@ button.k-face:focus-visible { outline-offset: -3px; }
 krow.open > .k-chev { transform: rotate(90deg); }
 krow.open > .k-chev:dir(rtl) { transform: rotate(-90deg); }
 .k-fold-in { padding: .3rem 0 .2rem 0; }
-krow .k-fold-in > krow { padding-left: 0; padding-right: 0; }
+krow .k-fold-in > krow, krow .k-fold-in > box > krow { padding-left: 0; padding-right: 0; }
 krow.k-fold > .k-words > box > .k-name { font-weight: 600; }
 
 /* it waits for the review */

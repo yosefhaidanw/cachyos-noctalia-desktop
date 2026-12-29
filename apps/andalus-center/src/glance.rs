@@ -6,7 +6,8 @@
 //! became another. None: there is nothing to tell (no Bluetooth here, no printer, not read yet). Nothing
 //! is started for it: a BlueZ or CUPS that does not run is not asked.
 use crate::bluez::{self, Blue, Radio, State};
-use crate::i18n::{percent, tr, trf, trn};
+use crate::i18n::{tr, trf, trn};
+use crate::pages::machine::percent;
 use crate::pages::gear;
 use crate::studio::Studio;
 use andalus_core::audio::{self, Audio, Place};
@@ -126,7 +127,7 @@ pub fn place(p: Place) -> &'static str {
 
 fn say_sound(a: Option<&Audio>) -> Short {
     let Some(d) = a?.out() else { return Some((tr("gl7.no_sound").into(), true)) };
-    let how = if d.muted { tr("so.muted").to_string() } else { percent((d.volume.level() * 100.0).round() as u32) };
+    let how = if d.muted { tr("so.muted").to_string() } else { percent(d.volume.level() * 100.0) };
     Some((trf("gl7.sound", &[&sound_name(d), &how]), !d.there))
 }
 
@@ -147,19 +148,27 @@ fn say_bluetooth(s: &State) -> Short {
 }
 
 fn say_mine(v: &[Device]) -> Short {
-    let v: Vec<&Device> = v.iter().filter(|d| d.link != Link::Inside).collect();
-    // the emptiest of those that need charging, and are not at it
-    let need = |d: &&&Device| match d.battery {
-        Some(Battery::Has { charge: Charge::Charging | Charge::Full, .. }) | Some(Battery::Away) | None => None,
-        Some(Battery::Has { left: Left::Percent(p), .. }) => (p <= LOW).then_some(p),
-        Some(Battery::Has { left: Left::Level(Level::Critical), .. }) => Some(5),
-        Some(Battery::Has { left: Left::Level(Level::Low), .. }) => Some(LOW),
-        Some(_) => None,
-    };
-    if let Some((_, d)) = v.iter().filter_map(|d| Some((need(&d)?, d))).min_by_key(|x| x.0) {
+    if let Some(d) = emptiest(v) {
         return Some((trf("gl7.sound", &[&gear::name(d), &d.battery.map(gear::battery_line).unwrap_or_default()]), true));
     }
-    (!v.is_empty()).then(|| (trn("gl7.connected", v.len(), &[]), false))
+    let n = v.iter().filter(|d| d.link != Link::Inside).count();
+    (n > 0).then(|| (trn("gl7.connected", n, &[]), false))
+}
+
+/// How full its battery is, when it asks to be charged and is not at it.
+pub fn needs_charge(d: &Device) -> Option<u8> {
+    match d.battery? {
+        Battery::Has { charge: Charge::Charging | Charge::Full, .. } => None,
+        Battery::Has { left: Left::Percent(p), .. } => (p <= LOW).then_some(p),
+        Battery::Has { left: Left::Level(Level::Critical), .. } => Some(5),
+        Battery::Has { left: Left::Level(Level::Low), .. } => Some(LOW),
+        _ => None,
+    }
+}
+
+/// Of those that need charging the emptiest.
+pub fn emptiest(v: &[Device]) -> Option<&Device> {
+    v.iter().filter(|d| d.link != Link::Inside).filter_map(|d| Some((needs_charge(d)?, d))).min_by_key(|x| x.0).map(|x| x.1)
 }
 
 fn say_printers(v: &[Printer]) -> Short {
@@ -194,7 +203,8 @@ mod tests {
             (d.name, d.link, d.battery) = ("Mouse X".into(), link, Some(Battery::Has { left: Left::Percent(p), charge }));
             d
         };
-        assert_eq!(said(say_mine(&[mouse(60, Charge::Discharging, Link::Receiver), mouse(12, Charge::Discharging, Link::Receiver)])), ("Mouse X, 12%".into(), true));
+        let (low, look) = said(say_mine(&[mouse(60, Charge::Discharging, Link::Receiver), mouse(12, Charge::Discharging, Link::Receiver)]));
+        assert_eq!((crate::widgets::plain(&low).replace('\u{a0}', " "), look), ("Mouse X, 12 %".into(), true));
         assert_eq!(said(say_mine(&[mouse(12, Charge::Charging, Link::Receiver)])), ("1 connected".into(), false));
         assert_eq!(say_mine(&[mouse(80, Charge::Full, Link::Inside)]), None);
         let p = |name: &str, stopped, jobs, usual| Printer { id: name.into(), name: name.into(), stopped, usual, jobs };

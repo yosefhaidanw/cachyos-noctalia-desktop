@@ -1,0 +1,22 @@
+/* Sound, Bluetooth, printers, what is connected (pages/sound.rs, blue.rs, printers.rs, gear.rs). */
+.so-dial { padding: .5rem 1rem .9rem 1rem; }
+.so-side { border-spacing: 1.2rem; }
+/* a program: its slider begins where its name does */
+krow.so-program > krow { padding: .1rem 0 0 0; min-height: 2rem; }
+krow.so-program > krow .k-tile { min-width: 1.9rem; min-height: 1.9rem; }
+button.k-btn.so-on { background: linear-gradient(color-mix(in srgb, var(--act) 86%, white), var(--act)); color: var(--act-ink); }
+levelbar.so-level { margin: .5rem 0 .2rem 0; }
+levelbar.so-level trough { min-height: .5rem; border-radius: .3rem; background: color-mix(in srgb, var(--well) 88%, transparent); box-shadow: inset 0 .14rem .28rem -.05rem var(--in), 0 1px 0 var(--rim); }
+levelbar.so-level block { min-height: .5rem; border-radius: .3rem; border: none; background: none; }
+levelbar.so-level block.filled { background: var(--act); }
+/* how a device is made ready */
+.bl-guide { border-spacing: .7rem; padding: .3rem 0 .5rem 0; }
+.bl-how { font-size: 1.02rem; line-height: 1.5; color: var(--ink); margin-top: .15rem; }
+.bl-number { font-size: 2.6rem; font-weight: 700; letter-spacing: .12em; margin: .4rem 0; font-feature-settings: "tnum"; }
+.bl-turn { border-spacing: .7rem; }
+/* how much is left: the number first, its water beside it */
+.gr-tank { border-spacing: .9rem; }
+.gr-left { font-size: 1.7rem; font-weight: 700; font-feature-settings: "tnum"; }
+.gr-tank basin { min-width: 5rem; min-height: 3.2rem; border-radius: .4rem; }
+.gr-about { border-spacing: .35rem; padding: .1rem 0 .5rem 0; }
+.gr-about krow { padding-left: 0; padding-right: 0; }

@@ -990,6 +990,8 @@ impl Studio {
             match page {
                 "dashboard" => sh.ground.set_light(0.78, Some(crate::pages::home::court)),
                 "perf" => sh.ground.set_light(0.74, Some(crate::pages::perf::court)),
+                // (a page of the kit, as those beside it)
+                "devices" if self.part.get().is_some_and(|p| p.id == "mine") => sh.ground.set_light(0.96, None),
                 "devices" => sh.ground.set_light(0.8, Some(crate::pages::devices::court)),
                 "history" => sh.ground.set_light(0.8, Some(crate::pages::history::court)),
                 "review" | "apply" | "done" | "status" | "updates" | "safety" | "profiles" | "sensors" | "startup" | "space" | "report" if !wizard => sh.ground.set_light(0.8, Some(crate::pages::beside_court)),
@@ -1352,7 +1354,7 @@ impl Studio {
         let Some(sh) = shell.as_ref() else { return };
         let part = self.part.get().filter(|p| !p.fix.is_empty() && is_center(&self.page.borrow()));
         let head = self.head_wrong.borrow().upgrade();
-        sh.wrong.set_visible(head.is_none() && part.is_some_and(|p| !crate::pages::thing::repairs_here(p)));
+        sh.wrong.set_visible(head.is_none() && part.is_some());
         if let Some(b) = head {
             b.set_visible(part.is_some());
         }

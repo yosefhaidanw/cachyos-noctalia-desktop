@@ -490,7 +490,8 @@ pub fn radio_rows(name: &str, choices: &[(&str, &str, &str)], now: &str) -> Choi
     b.update_property(&[gtk::accessible::Property::Label(name)]);
     let s = Told::new(now.to_string());
     let mut all: HashMap<String, (gtk::CheckButton, gtk::Label, String)> = HashMap::new();
-    let mut first: Option<gtk::CheckButton> = None;
+    // (never shown: a button alone in its group would be drawn as a tick)
+    let first = gtk::CheckButton::new();
     for (id, name, what) in choices {
         let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
         v.append(&label(name, &["k-name"]));
@@ -499,8 +500,7 @@ pub fn radio_rows(name: &str, choices: &[(&str, &str, &str)], now: &str) -> Choi
         v.append(&w);
         let c = gtk::CheckButton::builder().child(&v).build();
         c.add_css_class("k-radio");
-        c.set_group(first.as_ref());
-        first.get_or_insert_with(|| c.clone());
+        c.set_group(Some(&first));
         c.set_active(*id == now);
         c.update_property(&[gtk::accessible::Property::Label(name), gtk::accessible::Property::Description(what)]);
         let (s2, id2) = (s.clone(), id.to_string());
@@ -520,7 +520,7 @@ pub fn radio_rows(name: &str, choices: &[(&str, &str, &str)], now: &str) -> Choi
         put: Rc::new(move |id| match all.get(id) {
             Some((c, ..)) => c.set_active(true),
             // (what is set elsewhere is none of these)
-            None => all.values().for_each(|c| c.0.set_active(false)),
+            None => first.set_active(true),
         }),
         enable: Rc::new(move |id, on, why| {
             if let Some((c, l, what)) = a2.get(id) {
@@ -555,7 +555,8 @@ pub fn list_row(name: &str, what: &str, choices: Vec<(String, String)>, now: &st
     Choice { row: Some(row), ..c }
 }
 
-fn list(choices: Vec<(String, String)>, now: &str) -> Choice {
+/// The list alone, for a row that has more in it.
+pub fn list(choices: Vec<(String, String)>, now: &str) -> Choice {
     let model = gtk::StringList::new(&choices.iter().map(|c| c.1.as_str()).collect::<Vec<_>>());
     let d = gtk::DropDown::new(Some(model.clone()), gtk::Expression::NONE);
     d.add_css_class("k-list");
@@ -582,6 +583,7 @@ fn list(choices: Vec<(String, String)>, now: &str) -> Choice {
     });
     put(now);
     d.connect_selected_notify(move |d| {
+        list_says(d);
         let v = i2.borrow().get(d.selected() as usize).cloned();
         if let Some(v) = v {
             s2.has(v);
@@ -589,6 +591,23 @@ fn list(choices: Vec<(String, String)>, now: &str) -> Choice {
     });
     let d3 = d.clone();
     Choice { root: d.upcast(), row: None, put, enable: Rc::new(move |_, on, _| d3.set_sensitive(on)), count: Rc::new(|_, _| {}), s }
+}
+
+/// What the list is for, said with the choice it shows (its button has the focus and takes the name
+/// of the list).
+pub fn list_is(list: &gtk::Widget, name: &str) {
+    let Some(d) = list.downcast_ref::<gtk::DropDown>() else { return };
+    // (GTK names it after the choice alone; the widget's own name keeps ours for the next choice)
+    d.reset_relation(gtk::AccessibleRelation::LabelledBy);
+    d.set_widget_name(name);
+    list_says(d);
+}
+
+fn list_says(d: &gtk::DropDown) {
+    let (name, now) = (d.widget_name(), d.selected_item().and_downcast::<gtk::StringObject>().map(|s| s.string()).unwrap_or_default());
+    if name != "GtkDropDown" {
+        d.update_property(&[gtk::accessible::Property::Label(&crate::widgets::plain(&format!("{name}: {now}")))]);
+    }
 }
 
 /// As wide as its longest word, in the letters it has here: nothing beside it moves when another is

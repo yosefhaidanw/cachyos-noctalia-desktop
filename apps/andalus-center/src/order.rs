@@ -103,11 +103,11 @@ pub static PLACES: [Place; 10] = [
         parts: &[
             part("screens", "dev.screens", "devices", "screens").fix(&["black-flicker", "screen-wrong", "second-screen"]),
             part("night", "ev.night", "devices", "rest-night").fix(&["screen-wrong"]),
-            part("sound", "or.sound", THING, "sound").kde(&["kcm_pulseaudio"]).fix(&["no-sound", "crackle", "mic", "bt-sound"]),
+            part("sound", "or.sound", THING, "sound").tweaks(&["headset-sound"]).kde(&["kcm_pulseaudio"]).fix(&["no-sound", "crackle", "mic", "bt-sound"]),
             part("keyboard", "dev.keyboard", "devices", "keyboard").fix(&["keyboard"]),
             part("mouse", "ev.mouse_tab", "devices", "mouse").fix(&["mouse", "keyboard"]),
             part("bluetooth", "or.bluetooth", THING, "bluetooth").tweaks(&["bluetooth"]).kde(&["kcm_bluetooth"]).fix(&["bt-pair", "bt-sound", "controller"]),
-            part("printers", "or.printers", THING, "printers").kde(&["kcm_printer_manager"]).fix(&["printer"]),
+            part("printers", "or.printers", THING, "printers").tweaks(&["printing"]).kde(&["kcm_printer_manager"]).fix(&["printer"]),
             part("mine", "dev.mine", "devices", "mine").fix(&["mouse", "keyboard"]),
         ],
     },
