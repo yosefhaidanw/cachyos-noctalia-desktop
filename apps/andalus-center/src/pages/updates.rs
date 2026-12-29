@@ -350,32 +350,27 @@ impl Page {
             self.page.put(&g.root);
         }
 
-        let g = group(tr("upd.after"), "");
-        for r in left_over(&st, k, ready) {
-            g.add(&r);
-        }
-        if let Some(u) = k.before.first() {
-            let r = Row::new(Sign::Glyph("up"), &trn("ut.h_system", u.packages, &[]), &format!("{} · {}", widgets::date(&u.at.to_string()), trf("ut.u_took", &[&crate::apply_view::duration_words(u.took.max(1) as u64)]))).at("last-update");
-            let (w, id) = (Rc::downgrade(&st), u.at.to_string());
-            r.leads(move || {
-                if let Some(st) = w.upgrade() {
-                    st.go_at("history", Some(id.clone()));
-                }
-            });
-            g.add(&r);
-        } else {
-            g.add(&Row::new(Sign::Glyph("up"), tr("upd.last"), tr("upd.last_na")));
-        }
-        if !ready {
-            let r = way_back(&st, k.snapshot);
-            if let Some(n) = k.before.first().and_then(|u| u.snapshot) {
-                r.set_what(&trf("ut.h_snap", &[&n]));
+        // (nothing waits and nothing is left to do: then the last one is all there is to say)
+        let left = left_over(&st, k, ready);
+        let g = group(if ready || !left.is_empty() { tr("upd.after") } else { "" }, "");
+        left.iter().for_each(|r| g.add(r));
+        let r = match k.before.first() {
+            Some(u) => {
+                let r = Row::new(Sign::Glyph("up"), tr("upd.last"), &format!("{} · {}", widgets::date(&u.at.to_string()), trn("p6.n_packages", u.packages, &[]))).at("last-update");
+                let (w, id) = (Rc::downgrade(&st), u.at.to_string());
+                r.leads(move || {
+                    if let Some(st) = w.upgrade() {
+                        st.go_at("history", Some(id.clone()));
+                    }
+                });
+                r
             }
-            g.add(&r);
-        }
+            None => Row::new(Sign::Glyph("up"), tr("upd.last"), tr("upd.last_na")),
+        };
+        g.add(&r);
         self.page.put(&g.root);
 
-        let news: Vec<_> = p.news.iter().filter(|(i, n)| p.fresh(i) && !marked(i, n)).take(NEWS).collect();
+        let news: Vec<_> = p.news.iter().filter(|(i, n)| ready && p.fresh(i) && !marked(i, n)).take(NEWS).collect();
         if !news.is_empty() {
             let g = group(tr("upd.news"), "");
             news.into_iter().for_each(|(i, n)| g.add(&news_row(&st, i, n)));
@@ -558,7 +553,7 @@ fn in_the_way(st: &Rc<Studio>, k: &Known) -> Vec<Row> {
             Stop::Boot { free, .. } => (trf("ut.u_boot", &[&amount(*free)]), tr("ut.u_boot_d").into(), Some("space")),
         };
         let r = Row::new(Sign::Glyph("warn"), &t, "");
-        r.what_is(&backups::rtl(&d), Level::Info);
+        r.what_is(&d, Level::Info);
         if let Some(page) = to {
             let w = Rc::downgrade(st);
             r.leads(move || {
@@ -597,7 +592,7 @@ fn no_answer(who: &[String], said: Said, lists_at: i64) -> Row {
     if who.iter().any(|w| w == tr("upd.repos")) && lists_at > 0 {
         sub = format!("{sub} {}", trf("upd.lists_of", &[&dashboard::ago(times::now() - lists_at)])).trim().into();
     }
-    Row::new(Sign::Glyph("globe"), &backups::rtl(&trf(t, &[&who.join(tr("dash7.sep"))])), &sub)
+    Row::new(Sign::Glyph("globe"), &trf(t, &[&who.join(tr("dash7.sep"))]), &sub)
 }
 
 /// What this terminal asks, line by line, before one meets it.
@@ -608,7 +603,7 @@ fn terminal() -> Row {
         let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
         b.add_css_class("upd-ask");
         b.append(&widgets::tech(says, &["was-key"]));
-        b.append(&label(&backups::rtl(tr(means)), &["k-what"]));
+        b.append(&label(&widgets::rtl(tr(means)), &["k-what"]));
         v.append(&b);
     }
     r.opens(&v);
@@ -643,7 +638,7 @@ fn left_over(st: &Rc<Studio>, k: &Known, ready: bool) -> Vec<Row> {
             v.push(Row::new(Sign::Glyph("window"), tr("upd.a_out"), &trf("upd.a_out_d", &[&names(&a.desktop)])));
         }
         if !a.apps.is_empty() {
-            v.push(Row::new(Sign::Glyph("apps"), tr("upd.a_apps"), &backups::rtl(&names(&a.apps))));
+            v.push(Row::new(Sign::Glyph("apps"), tr("upd.a_apps"), &names(&a.apps)));
         }
     }
     if !a.changed.is_empty() {
@@ -715,7 +710,7 @@ fn news_row(st: &Rc<Studio>, i: &Item, names: &[String]) -> Row {
         sub.push(tr("upd.act").into());
     }
     let title = if first { trf("ut.u_first", &[&ltr(&title)]) } else { title };
-    let r = Row::new(Sign::Glyph(if first { "warn" } else { "info" }), &title, &backups::rtl(&sub.join(" · ")));
+    let r = Row::new(Sign::Glyph(if first { "warn" } else { "info" }), &title, &sub.join(" · "));
     let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
     b.append(&label(&widgets::plain(&i.text), &["k-what"]));
     let url = if i.link.is_empty() { From::page(i.from).to_string() } else { i.link.clone() };
@@ -856,7 +851,7 @@ fn invented() -> Known {
     // =none, never, old, done, restart, busy, bad: the other states of the page
     let now = times::now();
     match std::env::var("ANDALUS_CENTER_UPD_STATE").unwrap_or_default().as_str() {
-        "none" => (k.pending.list, k.pending.news, k.after.restart) = (vec![], vec![], None),
+        "none" => (k.pending.list, k.pending.news, k.after) = (vec![], vec![], After::default()),
         "never" => k = Known { snapshot: true, before: k.before, ..Default::default() },
         "old" => k.pending.saved.lists_at = now - 9 * 86_400,
         "done" => {

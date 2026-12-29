@@ -306,12 +306,12 @@ impl Row {
     }
 
     pub fn set_name(&self, s: &str) {
-        self.imp().name.set_text(s);
+        self.imp().name.set_text(&widgets::rtl(s));
         self.tell();
     }
 
     pub fn name(&self) -> String {
-        self.imp().name.text().into()
+        self.imp().name.text().trim_start_matches('\u{200f}').into()
     }
 
     /// The sentence under the name; "" takes it away.
@@ -326,7 +326,7 @@ impl Row {
 
     fn say(&self, s: &str) {
         let l = &self.imp().what;
-        l.set_text(s);
+        l.set_text(&widgets::rtl(s));
         l.set_visible(!s.is_empty());
         self.tell();
     }

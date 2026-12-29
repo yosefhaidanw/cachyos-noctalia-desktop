@@ -52,6 +52,8 @@ struct Run {
     did: Vec<Thing>,
     entries: Vec<Entry>,
     undone: bool,
+    /// everything in it is an option of the look
+    look: bool,
     /// installing something brought the whole system up to date
     with: Option<SystemUpdate>,
     /// other options of the same choice that were tried just before
@@ -83,6 +85,20 @@ impl Item {
         match self {
             Item::Run(r) => did::line(&r.did),
             Item::System(u) => trn("ut.h_system", u.packages, &[]),
+        }
+    }
+
+    /// Of what kind it is, as a sign.
+    fn sign(&self) -> &'static str {
+        match self {
+            Item::System(_) => "up",
+            Item::Run(r) if r.look => "look",
+            Item::Run(r) => match r.did.first().map(|t| &t.what) {
+                Some(What::Installed(_) | What::Removed(_)) => "apps",
+                Some(What::Undo) => "undo",
+                Some(What::Other) if r.entries.iter().any(|e| e.kind == "packages") => "apps",
+                _ => "tune",
+            },
         }
     }
 
@@ -147,7 +163,9 @@ fn read(tweaks: &[Tweak]) -> Vec<Item> {
         .into_iter()
         .map(|id| {
             let entries = andalus_core::told::entries(&journal, &id);
-            Run { undone: undone.contains(&id), did: names.of(&id, &entries), entries, id, ..Run::default() }
+            let did = names.of(&id, &entries);
+            let look = !did.is_empty() && did.iter().all(|t| t.setting().and_then(|s| tweaks.iter().find(|t| t.id == s)).is_some_and(|t| t.category == "look"));
+            Run { undone: undone.contains(&id), did, look, entries, id, ..Run::default() }
         })
         .collect();
     runs.sort_by_key(|r| std::cmp::Reverse(r.id.parse::<i64>().unwrap_or(0)));
@@ -338,9 +356,6 @@ impl Page {
                 day = d;
             }
             self.line(i);
-            if let Item::Run(r) = i {
-                self.tries(r, want.as_deref());
-            }
         }
         self.older.set_visible(v.len() > most);
         // beside the list there is always one; under a line only the one that was pressed
@@ -350,19 +365,12 @@ impl Page {
         });
     }
 
-    fn line(self: &Rc<Self>, i: &Item) -> gtk::Box {
+    fn line(self: &Rc<Self>, i: &Item) {
         let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let undone = matches!(i, Item::Run(r) if r.undone);
-        if matches!(i, Item::System(_)) {
-            let g = crate::glyph::Glyph::new("up", 16);
-            g.add_css_class("when-sign");
-            b.append(&g);
-        } else {
-            let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            dot.add_css_class("dot");
-            dot.set_valign(gtk::Align::Center);
-            b.append(&dot);
-        }
+        let g = crate::glyph::Glyph::new(i.sign(), 18);
+        g.add_css_class("when-sign");
+        b.append(&g);
         let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
         v.set_hexpand(true);
         v.set_valign(gtk::Align::Center);
@@ -375,6 +383,13 @@ impl Page {
             v.append(&label(&trn("ut.h_with", u.packages, &[]), &["need-sub"]));
         }
         b.append(&v);
+        if let Item::Run(r) = i {
+            if !r.tried.is_empty() {
+                let l = label(&trn("ut.h_tried", r.tried.len(), &[]), &["need-sub", "when-at"]);
+                l.set_wrap(false);
+                b.append(&l);
+            }
+        }
         if undone {
             let u = label(tr("hist.undone"), &["card-word", "quiet"]);
             u.set_wrap(false);
@@ -406,27 +421,37 @@ impl Page {
         all.append(&place);
         self.list.append(&all);
         self.lines.borrow_mut().push(Line { id: i.id(), button, place });
-        all
     }
 
-    /// The options that were tried just before this one, folded.
-    fn tries(self: &Rc<Self>, r: &Run, want: Option<&str>) {
-        if r.tried.is_empty() {
-            return;
+    /// What was tried just before it, folded; from one of them a way back to where it stands.
+    fn tries(self: &Rc<Self>, r: &Run, at: Option<&str>) {
+        let go = |row: &Row, id: &str| {
+            let (w, id) = (Rc::downgrade(self), id.to_string());
+            row.leads(move || {
+                let w = w.clone();
+                let id = id.clone();
+                // (what is pressed goes away with it)
+                glib::idle_add_local_once(move || {
+                    if let Some(p) = w.upgrade() {
+                        p.choose(Some(id));
+                    }
+                });
+            });
+        };
+        if let Some(i) = at.filter(|a| *a != r.id).and_then(|a| self.item(a)) {
+            let row = Row::new(Sign::None, tr("ut.h_after"), &i.name());
+            go(&row, &i.id());
+            self.room.append(&row);
         }
-        let more = quiet_button(&trn("ut.h_tried", r.tried.len(), &[]));
-        more.set_halign(gtk::Align::Start);
-        more.add_css_class("when-more");
-        self.list.append(&more);
-        let rows: Vec<gtk::Box> = r.tried.iter().map(|t| self.line(&Item::Run(t.clone()))).collect();
-        let open = r.tried.iter().any(|t| Some(t.id.as_str()) == want);
-        let set = move |on: bool| rows.iter().for_each(|b| b.set_visible(on));
-        set(open);
-        let on = Cell::new(open);
-        more.connect_clicked(move |_| {
-            on.set(!on.get());
-            set(on.get());
-        });
+        if !r.tried.is_empty() {
+            let f = fold(tr("ut.h_before"), "");
+            for t in &r.tried {
+                let row = Row::new(Sign::None, &did::line(&t.did), &widgets::date(&t.id));
+                go(&row, &t.id);
+                f.add(&row);
+            }
+            self.room.append(&f.row);
+        }
     }
 
     fn item(&self, id: &str) -> Option<Item> {
@@ -450,8 +475,10 @@ impl Page {
         self.turn.set(self.turn.get().wrapping_add(1));
         self.take_room();
         let narrow = self.narrow.get();
+        // (a try stands in the line of what it was tried before)
+        let at = id.as_deref().and_then(|id| self.all.borrow().iter().find(|i| i.holds(id)).map(Item::id));
         for l in self.lines.borrow().iter() {
-            let this = Some(&l.id) == id.as_ref();
+            let this = Some(&l.id) == at.as_ref();
             l.button.set_active(this);
             l.place.set_visible(this && narrow);
             if this && narrow {
@@ -465,7 +492,10 @@ impl Page {
         let (Some(i), Some(st)) = (id.and_then(|id| self.item(&id)), self.st.upgrade()) else { return };
         self.bring_into_view();
         match &i {
-            Item::Run(r) => self.show_run(&st, r),
+            Item::Run(r) => {
+                self.show_run(&st, r);
+                self.tries(r, at.as_deref());
+            }
             Item::System(u) => {
                 self.head(&i.name(), &widgets::date(&u.at.to_string()));
                 self.room.append(&fact_row(tr("ut.h_took"), &crate::apply_view::duration_words(u.took.max(1) as u64)).row);
@@ -492,7 +522,9 @@ impl Page {
 
     /// (Under its line the name has just been said.)
     fn head(&self, title: &str, sub: &str) {
-        if !self.narrow.get() {
+        let id = self.chosen.borrow().clone();
+        let own = self.lines.borrow().iter().any(|l| Some(&l.id) == id.as_ref());
+        if !self.narrow.get() || !own {
             self.room.append(&super::home::heading(title));
             self.room.append(&label(sub, &["basket-sub"]));
         }
@@ -667,10 +699,13 @@ impl Page {
                 (_, Way::None) => {}
             }
         }
-        if !w.whole || (alone && own) {
+        // (a part of it was undone or changed since: "all 3" would no longer be true, and a last one has its own button)
+        let left = w.each.iter().filter(|x| matches!(x, Way::Undo { .. })).count();
+        let part = rows.iter().all(|r| r.0.setting().is_some()) && left < rows.len();
+        if !w.whole || (alone && own) || (!alone && part && left < 2) {
             return;
         }
-        let b = button(&if alone { tr(if w.simple { "hist.undo" } else { "hist.undo_btn" }).to_string() } else { trn("ut.h_undo_all", rows.len(), &[]) });
+        let b = button(&if alone { tr(if w.simple { "hist.undo" } else { "hist.undo_btn" }).to_string() } else if part { tr("ut.h_undo_left").to_string() } else { trn("ut.h_undo_all", rows.len(), &[]) });
         let (s, run, simple) = (Rc::downgrade(&st), run.to_string(), alone && w.simple);
         let ids: Vec<String> = rows.iter().filter_map(|r| r.0.setting()).map(String::from).collect();
         b.connect_clicked(move |b| {

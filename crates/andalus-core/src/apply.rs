@@ -1012,6 +1012,8 @@ pub struct Undo {
     pub job: Job,
     pub user: Vec<Entry>,
     pub not_undone: Vec<crate::l10n::Text>,
+    /// those of [`Undo::not_undone`] that were changed since (`undo_changed`): to name them
+    pub changed: Vec<Entry>,
 }
 
 /// A run's journal entries, one per changed thing: the first holds the state from before the run
@@ -1119,6 +1121,7 @@ pub(crate) fn plan_undo_of(run: &str, entries: Vec<Entry>) -> Undo {
     let mut ops = vec![];
     let mut user = vec![];
     let mut not = vec![];
+    let mut changed = vec![];
     let left = journal::left(run);
     for e in entries.iter().rev() {
         match journal::standing(e, &left) {
@@ -1128,7 +1131,10 @@ pub(crate) fn plan_undo_of(run: &str, entries: Vec<Entry>) -> Undo {
             Standing::Changed => {
                 not.push(match (e.kind.as_str(), &e.before) {
                     ("user_file", Some(_)) => t!("undo_changed_file", "{} was changed since, so it stays as it is now (the copy from before: {})", &e.key, backup_path(run, &e.key).display().to_string()),
-                    _ => t!("undo_changed", "{} was changed since, so it stays as it is now", thing(e)),
+                    _ => {
+                        changed.push(e.clone());
+                        t!("undo_changed", "{} was changed since, so it stays as it is now", thing(e))
+                    }
                 });
                 continue;
             }
@@ -1193,7 +1199,7 @@ pub(crate) fn plan_undo_of(run: &str, entries: Vec<Entry>) -> Undo {
     if !ops.is_empty() {
         ops.insert(0, RootOp::Snapshot { description: format!("andalus: before undo of {run}") });
     }
-    Undo { job: Job { run: new_run, ops }, user, not_undone: not }
+    Undo { job: Job { run: new_run, ops }, user, not_undone: not, changed }
 }
 
 /// Undo one user-side journal entry.

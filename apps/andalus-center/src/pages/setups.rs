@@ -84,6 +84,38 @@ fn counted(ctx: &Ctx, p: &Profile) -> String {
     holds(apps.len(), p.tweaks.len(), p.look.is_some())
 }
 
+/// The sign of a setup or a pack: three of its apps; one that only sets something keeps the sign.
+/// Both take the same room, so the names stand under each other.
+pub(super) fn faces<'a>(ctx: &Ctx, apps: impl Iterator<Item = &'a String>, glyph: &'static str) -> Sign {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    b.add_css_class("k-tile");
+    let of: Vec<_> = apps.filter_map(|id| ctx.cat.app(id)).take(3).collect();
+    let size = crate::theme::rem(1.45);
+    if of.is_empty() {
+        let g = crate::glyph::Glyph::new(glyph, 20);
+        g.set_hexpand(true);
+        g.set_halign(gtk::Align::Center);
+        b.append(&g);
+    } else {
+        let inner = gtk::Box::new(gtk::Orientation::Horizontal, crate::theme::rem(0.2));
+        inner.set_hexpand(true);
+        inner.set_halign(gtk::Align::Center);
+        of.iter().for_each(|a| inner.append(&crate::widgets::app_icon_soon(a, ctx.cat.stand_in(a), size)));
+        b.append(&inner);
+    }
+    b.set_size_request(crate::theme::rem(5.6), -1);
+    Sign::Pic(b.upcast())
+}
+
+/// The apps people know a ready setup by.
+fn known_by(id: &str) -> &'static [&'static str] {
+    match id {
+        "andalus" => &["brave", "ghostty", "discord"],
+        "gamer" => &["steam", "heroic", "lutris"],
+        _ => &[],
+    }
+}
+
 /// The ready ones, the complete one first: (id, name, what it is). The record of the PC this was
 /// made on says nothing to anybody else; the command line still has it.
 const READY: [(&str, &str, &str); 3] = [("andalus", "ut.s_andalus", "ut.s_andalus_d"), ("gamer", "ut.s_gamer", "ut.s_gamer_d"), ("minimal", "ut.s_minimal", "ut.s_minimal_d")];
@@ -141,8 +173,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         p.put(&g.root);
 
         let g = group(tr("ut.s_ready"), tr("ut.s_ready_d"));
-        let line = |name: String, what: String, p: Profile| {
-            let r = Row::new(Sign::Glyph("prof"), &name, &super::backups::rtl(&what));
+        let line = |sign: Sign, name: String, what: String, p: Profile| {
+            let r = Row::new(sign, &name, &what);
             let w = Rc::downgrade(st);
             r.leads(move || {
                 if let Some(st) = w.upgrade() {
@@ -154,11 +186,12 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let all = Profile::builtin();
         for (id, name, what) in READY {
             if let Some((_, p)) = all.iter().find(|x| x.0 == id) {
-                g.add(&line(tr(name).into(), format!("{}\n{}", tr(what), counted(ctx, p)), p.clone()));
+                let apps: Vec<String> = known_by(id).iter().map(|a| a.to_string()).collect();
+                g.add(&line(faces(ctx, apps.iter(), "tune"), tr(name).into(), format!("{}\n{}", tr(what), counted(ctx, p)), p.clone()));
             }
         }
         if let Some(l) = crate::config::last_profile() {
-            g.add(&line(tr("prof.last").to_string(), counted(ctx, &l), l));
+            g.add(&line(faces(ctx, l.apps.iter(), "clock"), tr("prof.last").to_string(), counted(ctx, &l), l));
         }
         packs::shelf(st, ctx, &g);
         p.put(&g.root);
@@ -180,6 +213,8 @@ mod tests {
         for (id, name, _) in READY {
             assert!(all.iter().any(|x| x.0 == id), "{id}");
             assert!(!tr(name).is_empty());
+            let cat = andalus_core::catalog::Catalog::load().unwrap();
+            assert!(known_by(id).iter().all(|a| cat.app(a).is_some()), "{id}");
         }
         // (a new one in data/profiles is either shown or left out on purpose)
         assert_eq!(all.iter().filter(|x| x.0 != "reference").count(), READY.len());

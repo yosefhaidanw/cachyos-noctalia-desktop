@@ -7,6 +7,7 @@ use crate::studio::{Pending, Studio};
 use crate::widgets;
 use adw::prelude::*;
 use andalus_core::apply;
+use andalus_core::journal::Entry;
 use std::rc::Rc;
 
 pub(crate) fn kind_name(k: &str) -> &'static str {
@@ -88,36 +89,63 @@ pub(crate) struct Asked {
     /// only this setting: its id and name
     one: Option<(String, String)>,
     undo: apply::Undo,
+    /// what goes back, by the names people know
+    names: Vec<String>,
+    /// what was changed since and stays, by name
+    stays: Vec<String>,
+}
+
+/// These say more by where they go back to than by a name.
+fn by_value(kind: &str) -> bool {
+    matches!(kind, "screens" | "autostart" | "autostart_unit" | "kshortcut")
+}
+
+fn named(names: &did::Names, of: &[Entry]) -> Vec<String> {
+    let plain: Vec<_> = of.iter().filter(|e| !by_value(&e.kind)).cloned().collect();
+    // (no run of that name: the names come from the entries that go back, not from all of the run)
+    if plain.is_empty() { vec![] } else { names.of("", &plain).into_iter().map(|t| t.name).collect() }
 }
 
 /// Only `id` out of `run`, or why not. Not on the UI thread.
 pub(crate) fn one_undo(run: &str, id: &str) -> Result<Asked, String> {
     let names = did::Names::read();
     let undo = andalus_core::part::plan_undo(run, id).map_err(|r| did::why(&r, &names))?;
-    Ok(Asked { run: run.into(), one: Some((id.into(), names.setting(id, id))), undo })
+    Ok(Asked { run: run.into(), one: Some((id.into(), names.setting(id, id))), names: named(&names, &undo.user), stays: named(&names, &undo.changed), undo })
 }
 
 pub(crate) fn confirm_undo(st: &Rc<Studio>, run: String) {
     let st2 = st.clone();
     st.spawn(async move {
-        let u = engine::bg(move || Asked { undo: apply::plan_undo(&run), run, one: None }).await;
+        let u = engine::bg(move || {
+            let undo = apply::plan_undo(&run);
+            let names = did::Names::read();
+            Asked { names: named(&names, &undo.user), stays: named(&names, &undo.changed), undo, run, one: None }
+        })
+        .await;
         ask_undo(&st2, u);
     });
 }
 
 pub(crate) fn ask_undo(st: &Rc<Studio>, asked: Asked) {
-    let Asked { run, one, undo: u } = asked;
+    let Asked { run, one, undo: u, names, stays } = asked;
     // one paragraph per line, each in the UI's direction: in Arabic a line starts with a
     // right-to-left mark (else a line whose first letter is Latin turns left to right), the
     // arrow points the reading way and keys / values are isolated left-to-right fragments
     let (start, arrow) = if crate::i18n::is_arabic() { ("\u{200f}• ", "←") } else { ("• ", "→") };
     let mut lines: Vec<String> = u.job.ops.iter().map(|o| format!("{start}{}", crate::i18n::tx(&o.text()))).collect();
-    lines.extend(u.user.iter().map(|e| format!("{start}{} {} {arrow} {}", kind_name(&e.kind), widgets::ltr(&key_text(&e.kind, &e.key)), undo_to(&e.kind, e.before.as_deref()))));
+    if one.is_none() && !names.is_empty() {
+        lines.insert(0, widgets::rtl(&trf("ut.back_to", &[&names.join(tr("dash7.sep"))])));
+    }
+    lines.extend(u.user.iter().filter(|e| by_value(&e.kind)).map(|e| format!("{start}{} {} {arrow} {}", kind_name(&e.kind), widgets::ltr(&key_text(&e.kind, &e.key)), undo_to(&e.kind, e.before.as_deref()))));
     let nothing = u.job.ops.is_empty() && u.user.is_empty();
     let mut body = if nothing { tr("hist.undo_nothing").to_string() } else { lines.join("\n") };
-    if !u.not_undone.is_empty() {
+    if !stays.is_empty() {
+        body.push_str(&format!("\n\n{}", widgets::rtl(&trf("ut.stay_since", &[&stays.join(tr("dash7.sep"))]))));
+    }
+    let not: Vec<_> = u.not_undone.iter().filter(|n| stays.is_empty() || n.key != "undo_changed").collect();
+    if !not.is_empty() {
         let dot = if crate::i18n::is_arabic() { "\u{200f}· " } else { "· " };
-        body.push_str(&format!("\n\n{}\n{}", tr("hist.undo_stays"), u.not_undone.iter().map(|n| format!("{dot}{}", crate::i18n::tx(n))).collect::<Vec<_>>().join("\n")));
+        body.push_str(&format!("\n\n{}\n{}", tr("hist.undo_stays"), not.iter().map(|n| format!("{dot}{}", crate::i18n::tx(n))).collect::<Vec<_>>().join("\n")));
     }
     if !u.job.ops.is_empty() {
         body.push_str(&format!("\n\n{}", tr("rev.confirm_pw")));
@@ -129,7 +157,7 @@ pub(crate) fn ask_undo(st: &Rc<Studio>, asked: Asked) {
         }
         None => trf("hist.undo_title", &[&widgets::date_in(&run)]),
     };
-    let d = adw::AlertDialog::new(Some(&title), Some(&body));
+    let d = adw::AlertDialog::new(Some(&title), Some(body.trim_start()));
     d.add_response("cancel", tr("common.cancel"));
     if !nothing {
         d.add_response("undo", tr("hist.undo"));

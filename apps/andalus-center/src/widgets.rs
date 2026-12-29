@@ -884,6 +884,24 @@ pub fn plain(text: &str) -> String {
     text.chars().filter(|c| !matches!(c, '\u{2066}'..='\u{2069}' | '\u{200e}' | '\u{200f}' | '\u{2060}')).collect()
 }
 
+/// Arabic lines that begin with a Latin name ("Snapper: آخرها أمس") still run from right to left.
+/// Lines without Arabic in them stay as they are.
+pub fn rtl(s: &str) -> String {
+    if crate::i18n::is_arabic() { rtl_lines(s) } else { s.into() }
+}
+
+fn rtl_lines(s: &str) -> String {
+    let arabic = |c: &char| ('\u{0600}'..='\u{06ff}').contains(c) || ('\u{0750}'..='\u{077f}').contains(c);
+    s.split('\n').map(|l| if l.contains(|c| arabic(&c)) && !l.starts_with('\u{200f}') { format!("\u{200f}{l}") } else { l.to_string() }).collect::<Vec<_>>().join("\n")
+}
+
+#[cfg(test)]
+#[test]
+fn only_arabic_lines_are_turned() {
+    assert_eq!(rtl_lines("Snapper: آخرها أمس\nRestart…"), "\u{200f}Snapper: آخرها أمس\nRestart…");
+    assert_eq!(rtl_lines(&rtl_lines("مرحبا")), "\u{200f}مرحبا");
+}
+
 /// Technical text on its own: a label that is always left to right (a path, package names), on
 /// the reading side of the line. Long text breaks between characters inside it, never with an
 /// added hyphen.

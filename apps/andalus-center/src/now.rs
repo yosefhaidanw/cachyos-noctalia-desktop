@@ -425,7 +425,8 @@ fn kept(ctx: &Ctx, r: &Refusal) -> String {
 fn because(st: &Rc<Studio>, title: &str, why: &str, history: bool) {
     let d = adw::AlertDialog::new(Some(title), Some(why));
     d.add_response("close", tr("common.close"));
-    if history {
+    // (no way to where the person is already)
+    if history && *st.page.borrow() != "history" {
         d.add_response("history", tr("tk.history"));
     }
     d.set_close_response("close");

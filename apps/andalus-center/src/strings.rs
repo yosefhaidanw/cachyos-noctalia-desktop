@@ -263,7 +263,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("hist.before_none", "did not exist before", "لم يكن موجودًا من قبل"),
     ("hist.undo_btn", "Undo…", "تراجع…"),
     ("hist.undo", "Undo", "تراجع"),
-    ("hist.undo_title", "Undo the run of {}?", "التراجع عن تشغيل {}؟"),
+    ("hist.undo_title", "Undo the changes of {}?", "التراجع عن تغييرات {}؟"),
     ("hist.undo_nothing", "Nothing in this run can be undone automatically.", "لا شيء في هذا التشغيل يمكن التراجع عنه تلقائيًا."),
     ("hist.undo_stays", "These stay as they are:", "تبقى هذه كما هي:"),
     ("hist.k_service", "Service", "خدمة"),
