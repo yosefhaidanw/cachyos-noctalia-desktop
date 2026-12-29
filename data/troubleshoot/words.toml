@@ -18,7 +18,7 @@ schema = 1
 fault = true
 weight = 1.5
 en = ["no", "not", "cant", "cannot", "wont", "dont", "doesnt", "doesn", "didnt", "isnt", "arent", "never", "nothing", "nobody", "unable", "fail*", "refus*", "stop*", "without", "broke*", "break*", "dead", "died", "problem*", "issue*", "trouble*", "error*", "invalid", "corrupt*", "bug*", "suddenly", "wrong", "stuck", "impossible"]
-ar = ["لا", "ما", "لم", "لن", "ليس", "ليست", "بدون", "دون", "غير", "~توقف", "وقف", "وقفت", "واقف", "واقفه", "~تعطل", "معطل", "عطل", "عطلان", "خلل", "خطا", "مشكله", "مشاكل", "~فشل", "تعذر"]
+ar = ["لا", "ما", "لم", "لن", "ليس", "ليست", "بدون", "دون", "غير", "~توقف", "وقف", "وقفت", "واقف", "واقفه", "~تعطل", "معطل", "عطل", "عطلان", "خلل", "خطا", "مشكله", "مشاكل", "~فشل", "تعذر", "~وقف"]
 gulf = ["مافي", "مافيه", "ماكو", "مو", "مب", "محد", "خربان", "خرب", "خربانه", "مقطوع", "عيا", "معيي"]
 egy = ["مفيش", "مش", "مافيش", "بايظ", "بايظه", "خربان", "واقف"]
 lev = ["مافي", "مو", "مش", "خربان", "بطل", "واقف"]
@@ -31,8 +31,8 @@ ar = ["~عمل", "~شتغل", "~شغل", "شغال", "شغاله", "~خدم", "�
 
 [meaning.slow]
 fault = true
-en = ["slow*", "massive", "sluggish", "takes forever", "forever", "crawl*", "performance", "spikes", "ping", "horrendous", "slower"]
-ar = ["~بطيي", "بطي", "بطء", "بطييه", "ثقيل", "ثقيله", "تقيل", "تقيله", "ضعيف", "ضعيفه", "بطيء", "بطيءه", "~بطء"]
+en = ["slow*", "massive", "sluggish", "takes forever", "forever", "crawl*", "performance", "spikes", "ping", "horrendous", "slower", "snail*", "drags", "takes ages"]
+ar = ["~بطيي", "بطي", "بطء", "بطييه", "ثقيل", "ثقيله", "تقيل", "تقيله", "ضعيف", "ضعيفه", "بطيء", "بطيءه", "~بطء", "~تاخر", "سلحفاه"]
 
 [meaning.long]          # how long one waits; "takes 5 minutes" is found by itself, and is slow as well
 fault = true
@@ -42,8 +42,8 @@ ar = ["وقت طويل", "وقت كبير", "~طول", "طويل", "طويله",
 [meaning.cut]           # it comes and goes
 fault = true
 broken = true
-en = ["disconnect*", "drops", "dropping", "dropped", "cuts", "cutting", "unstable", "intermittent*"]
-ar = ["~قطع", "تقطيع", "~فصل", "متقطع", "متقطعه", "انقطاع"]
+en = ["disconnect*", "drops", "dropping", "dropped", "cuts", "cutting", "unstable", "intermittent*", "comes and goes", "come and go", "keeps dropping", "keeps losing"]
+ar = ["~قطع", "تقطيع", "~فصل", "متقطع", "متقطعه", "انقطاع", "يروح ويجي", "يجي ويروح"]
 gulf = ["طايح", "طاح", "~طيح", "طافي", "~طفا", "ضارب", "ماسك", "خرط"]
 egy = ["واقع", "وقع", "بيقع"]
 lev = ["وقع", "بيوقع", "طافي", "~طفا"]
@@ -59,14 +59,14 @@ ar = ["~قطع", "تقطيع", "متقطعه", "لاق", "لاغ", "~لق", "~ه
 fault = true
 broken = true
 weight = 2.5
-en = ["freez*", "froze*", "hang", "hangs", "hanging", "hung", "lockup*", "locks up", "lock up", "locked up", "locking", "unresponsive", "panic*", "reset*", "crash*", "ring", "unusable"]
-ar = ["~جمد", "~علق", "تعليق", "~هنق", "~هنج", "~بلوك", "متجمد", "معلق", "~كرش", "~يستجيب"]
+en = ["freez*", "froze*", "hang", "hangs", "hanging", "hung", "lockup*", "locks up", "lock up", "locked up", "locking", "unresponsive", "panic*", "reset*", "crash*", "ring", "unusable", "everything stops", "everything stopped", "nothing moves", "nothing reacts", "stands still", "no move", "no moves", "not responding"]
+ar = ["~جمد", "~علق", "تعليق", "~هنق", "~هنج", "~بلوك", "متجمد", "معلق", "~كرش", "~يستجيب", "no ~تحرك", "كل شي وقف", "كل شيء توقف", "كلشي وقف", "محجر", "no ~رد", "no يرد"]
 
 [meaning.restart]
 fault = true
 broken = true
 weight = 1.5
-en = ["restart*", "reboot*", "yes shuts", "yes turns off", "yes switches off", "yes powers off", "yes turned off", "yes shuts down"]
+en = ["restart*", "reboot*", "yes shuts", "yes turns off", "yes switches off", "yes powers off", "yes turned off", "yes shuts down", "itself off", "off by itself", "off on its own"]
 ar = ["~ريستارت", "~رستارت", "يعيد التشغيل", "اعاده التشغيل", "~رستر", "yes ~طفي", "yes ~طفا", "yes ~نطفي", "~عاود"]
 
 [meaning.itself]
@@ -78,8 +78,8 @@ ar = ["نفسه", "نفسها", "لحاله", "لحالها", "لحالو", "ل�
 fault = true
 broken = true
 weight = 2.5
-en = ["close*", "closing", "crash*", "quit*", "exits", "disappears"]
-ar = ["~غلق", "~سكر", "~قفل", "~كراش", "~كرش", "~انهار", "~نهار", "yes ~طلع"]
+en = ["close*", "closing", "crash*", "quit*", "exits", "disappears", "back to the desktop", "back to desktop", "to the desktop", "kicks me out", "throws me out", "goes away", "vanish*"]
+ar = ["~غلق", "~سكر", "~قفل", "~كراش", "~كرش", "~انهار", "~نهار", "yes ~طلع", "لسطح المكتب", "لديسكتوب", "~طرد", "~خرج"]
 
 [meaning.opens]
 weight = 1
@@ -89,14 +89,33 @@ mag = ["تحل", "يحل", "كيحل", "كيحلش", "كتحل", "تتحل", "~�
 
 [meaning.sound]
 thing = true
-en = ["sound*", "audio", "hear", "speaker*", "comes out"]
-ar = ["صوت", "حس", "صوتي", "اصوات", "صوة", "~سمع", "سبيكر", "سبيكرات", "ساوند"]
+en = ["sound*", "audio", "hear", "speaker*", "comes out", "volume", "noise"]
+ar = ["صوت", "حس", "صوتي", "اصوات", "صوة", "~سمع", "سبيكر", "سبيكرات", "ساوند", "مكبر", "مكبرات"]
 
 [meaning.headset]
 thing = true
 weight = 1.5
 en = ["headphone*", "headset*", "earphone*", "earbud*", "airpod*", "buds", "headfones"]
 ar = ["سماعه", "سماعات", "سماعتي", "هيدست", "هيدسيت", "هدست", "ايربودز", "~كاسك"]
+
+[meaning.silent]        # says "no sound" in one word
+fault = true
+broken = true
+weight = 3
+en = ["silent", "silence", "mute*", "no volume"]
+ar = ["~سكت", "صامت", "ساكت", "خرس"]
+
+[meaning.instead]       # the sound is there, in the wrong place
+fault = true
+broken = true
+weight = 2
+en = ["instead", "wrong speaker*", "wrong device", "wrong output"]
+ar = ["بدل", "بدال", "عوض", "مكان ما"]
+
+[meaning.voice]         # one's own, which others should hear
+weight = 2.5
+en = ["my voice"]
+ar = ["صوتي"]
 
 [meaning.mic]
 thing = true
@@ -108,19 +127,19 @@ ar = ["مايك", "مايكروفون", "ميكروفون", "ميكرفون", "�
 thing = true
 fault = true
 weight = 3
-en = ["crackl*", "popping", "pops", "static", "distort*", "buzz*", "scratchy", "robotic"]
-ar = ["~خشخش", "خشخشه", "طقطقه", "~طقطق", "~شوش", "مشوش", "تشويش", "~وشوش"]
+en = ["crackl*", "popping", "pops", "static", "distort*", "buzz*", "scratchy", "robotic", "old radio", "cracks"]
+ar = ["~خشخش", "خشخشه", "طقطقه", "~طقطق", "~شوش", "مشوش", "تشويش", "~وشوش", "مكسر", "مبحوح", "مخربش", "راديو"]
 
 [meaning.internet]
 thing = true
-en = ["page", "pages", "internet", "net", "network*", "online", "connection", "website*", "webpage*", "ethernet", "lan", "sites"]
-ar = ["صفحه", "صفحات", "انترنت", "انتر نت", "نت", "نتي", "شبكه", "اتصال", "مواقع", "موقع", "~كونيكسيون", "~كونكسيون", "كونيكسون", "~كونكشن"]
+en = ["page", "pages", "internet", "net", "network*", "online", "connection", "website*", "webpage*", "ethernet", "lan", "sites", "browse", "browsing", "site", "netflix", "youtube", "google", "facebook", "twitch"]
+ar = ["صفحه", "صفحات", "انترنت", "انتر نت", "نت", "نتي", "شبكه", "اتصال", "مواقع", "موقع", "~كونيكسيون", "~كونكسيون", "كونيكسون", "~كونكشن", "~تصفح", "نتفلكس", "يوتيوب", "جوجل", "قوقل"]
 
 [meaning.wifi]
 thing = true
 weight = 2.5
-en = ["wifi", "wi fi", "wireless", "wlan"]
-ar = ["واي فاي", "وايفاي", "ويفي", "وي فاي", "راوتر"]
+en = ["wifi", "wi fi", "wireless", "wlan", "home network", "network name"]
+ar = ["واي فاي", "وايفاي", "ويفي", "وي فاي", "راوتر", "روتر", "وايرلس", "شبكه البيت", "اسم الشبكه"]
 
 [meaning.download]
 en = ["download*", "speed*", "upload*", "ping"]
@@ -151,8 +170,8 @@ ar = ["تحديث", "تحديثات", "تحديت", "~حدث", "ابديت", "ا
 
 [meaning.after]
 weight = 1.5
-en = ["after", "since", "recent*", "new", "last"]
-ar = ["بعد", "منذ", "من ساعه ما", "من وقت ما", "من وقت", "من يوم", "اخر"]
+en = ["after", "since", "recent*", "new", "last", "before the update", "before updating"]
+ar = ["بعد", "منذ", "من ساعه ما", "من وقت ما", "من وقت", "من يوم", "اخر", "قبل التحديث", "قبل ما احدث"]
 
 [meaning.install]
 en = ["install*"]
@@ -161,8 +180,8 @@ ar = ["~ثبت", "تثبيت", "~نصب", "تنصيب", "~انستل", "~نزل"
 [meaning.wake]
 thing = true
 weight = 3
-en = ["wak*", "woke*", "suspend*", "sleep*", "resum*", "hibernat*", "lid"]
-ar = ["سكون", "نوم", "سليب", "~صحي", "~صحا", "~ستيقظ", "استيقاظ", "~فيق", "~فاق", "اسبات", "~نام", "غطاء", "غطا", "غلق", "اسكره", "اسكرو", "سكرته", "~قفلته"]
+en = ["wak*", "woke*", "suspend*", "sleep*", "resum*", "hibernat*", "lid", "nap", "napping", "came back to it", "left it alone"]
+ar = ["سكون", "نوم", "سليب", "~صحي", "~صحا", "~ستيقظ", "استيقاظ", "~فيق", "~فاق", "اسبات", "~نام", "غطاء", "غطا", "غلق", "اسكره", "اسكرو", "سكرته", "~قفلته", "رجعت له", "رجعتله", "رجعت لقيته"]
 
 [meaning.screen]
 en = ["tv", "television", "projector", "screen*", "monitor*", "display*", "text"]
@@ -172,14 +191,14 @@ ar = ["تلفزيون", "تلفاز", "بروجكتر", "شاشه", "شاشات"
 fault = true
 broken = true
 weight = 2.6
-en = ["black*", "blank", "flicker*", "glitch*", "artefact*", "artifact*", "tear*", "flash*"]
-ar = ["سوداء", "سودا", "اسود", "سوده", "~رمش", "~ومض", "وميض", "~رجف", "~رعش", "yes ~طفي", "yes ~طفا", "~سود", "~غمض", "كحله"]
+en = ["black*", "blank", "flicker*", "glitch*", "artefact*", "artifact*", "tear*", "flash*", "dark", "blink*", "no picture", "no image"]
+ar = ["سوداء", "سودا", "اسود", "سوده", "~رمش", "~ومض", "وميض", "~رجف", "~رعش", "yes ~طفي", "yes ~طفا", "~سود", "~غمض", "كحله", "مظلمه", "~رفرف", "بلا صوره"]
 
 [meaning.blurry]
 thing = true
 weight = 2.6
-en = ["blur*", "fuzzy", "unclear", "tiny", "resolution", "hz", "144hz", "165hz", "120hz", "60hz", "refresh", "scal*", "hdr", "vrr"]
-ar = ["ضبابي", "ضبابيه", "مغبش", "مغبشه", "مغوش", "مغوشه", "واضح", "واضحه", "دقه", "تردد", "هرتز", "بكسل", "~زغلل"]
+en = ["blur*", "fuzzy", "unclear", "tiny", "resolution", "hz", "144hz", "165hz", "120hz", "60hz", "refresh", "scal*", "hdr", "vrr", "small", "huge", "cant read", "fill the screen", "fill the whole screen", "black bars", "too big", "cut off at", "fit the screen"]
+ar = ["ضبابي", "ضبابيه", "مغبش", "مغبشه", "مغوش", "مغوشه", "واضح", "واضحه", "دقه", "تردد", "هرتز", "بكسل", "~زغلل", "صغير", "صغيره", "زغير", "ضخم"]
 
 [meaning.second]
 weight = 2.5
@@ -211,8 +230,8 @@ ar = ["ستيم", "الستيم", "هيرويك"]
 [meaning.pad]
 thing = true
 weight = 3.5
-en = ["controller*", "gamepad*", "joystick*", "dualsense", "dualshock", "pad", "xbox"]
-ar = ["يد", "يدي", "يده", "ذراع", "دراع", "كنترولر", "كونترولر", "جويستيك", "جيستيك", "مانيت", "قبضه"]
+en = ["controller*", "gamepad*", "joystick*", "dualsense", "dualshock", "pad", "xbox", "playstation", "ps4", "ps5", "drift"]
+ar = ["يد", "يدي", "يده", "ذراع", "دراع", "كنترولر", "كونترولر", "جويستيك", "جيستيك", "مانيت", "قبضه", "بلايستيشن", "يد بلايستيشن"]
 
 [meaning.pc]
 weight = 1
@@ -238,8 +257,8 @@ en = ["app", "apps", "program*", "application*", "software", "firefox", "chrome"
 ar = ["برنامج", "برامج", "تطبيق", "تطبيقات", "متصفح", "فايرفوكس", "ديسكورد", "كروم", "ابليكيشن"]
 
 [meaning.disk]
-en = ["disk", "space", "storage", "drive", "ssd", "hdd", "hard", "partition"]
-ar = ["قرص", "مساحه", "هارد", "تخزين", "ديسك", "دسك"]
+en = ["disk", "space", "storage", "drive", "ssd", "hdd", "hard", "partition", "room"]
+ar = ["قرص", "مساحه", "هارد", "تخزين", "ديسك", "دسك", "مكان"]
 
 [meaning.full]
 fault = true
@@ -247,39 +266,39 @@ en = ["full", "left", "taking", "out of", "ungodly"]
 ar = ["ممتلي", "ممتلءه", "مليان", "ملان", "~متلي", "~تملي", "~ملا", "كافيه", "كفايه", "~خلصت", "~عمر", "~امتلا"]
 
 [meaning.clock]
-en = ["clock", "time", "date", "hours"]
+en = ["clock", "time", "date", "hours", "timezone", "hour"]
 ar = ["ساعه", "وقت", "تاريخ"]
 
 [meaning.wrong]
 fault = true
 broken = true
-en = ["wrong", "incorrect", "off", "behind", "ahead"]
+en = ["wrong", "incorrect", "off", "behind", "ahead", "yesterday*"]
 ar = ["غلط", "خطا", "صحيح", "صحيحه", "متاخره", "متقدمه", "~غلط", "مضبوط", "مضبوطه", "مظبوط", "مظبوطه"]
 
 [meaning.battery]
 thing = true
 weight = 3
-en = ["battery", "batery", "dies after", "charger", "charging"]
+en = ["battery", "batery", "dies after", "charger", "charging", "empty after", "runs empty"]
 ar = ["بطاريه", "بطاري", "باتري", "بتاريه", "شحن", "~شحن"]
 
 [meaning.fan]
 thing = true
 weight = 3
-en = ["fan", "fans"]
-ar = ["مروحه", "مراوح", "فان", "مراوحه", "فونتيلاتور"]
+en = ["fan", "fans", "noisy", "jet engine"]
+ar = ["مروحه", "مراوح", "فان", "مراوحه", "فونتيلاتور", "طياره", "هدير"]
 
 [meaning.hot]
 thing = true
 fault = true
 weight = 3
-en = ["hot", "heat*", "overheat*", "warm", "burning"]
-ar = ["حار", "حاره", "حراره", "~سخن", "سخونه", "سخان", "يحمي", "تحمي", "بيحمي", "كيحمي", "حامي"]
+en = ["hot", "heat*", "overheat*", "warm", "burning", "boiling", "burns", "oven"]
+ar = ["حار", "حاره", "حراره", "~سخن", "سخونه", "سخان", "يحمي", "تحمي", "بيحمي", "كيحمي", "حامي", "نار", "فرن", "~غلي"]
 
 [meaning.boot]
 thing = true
 weight = 2.5
-en = ["boot*", "startup", "grub", "limine", "emergency", "login", "logo", "splash", "unbootable", "turn on"]
-ar = ["~قلع", "اقلاع", "بوت", "~شعل", "طواري", "شعار", "لوجو"]
+en = ["boot*", "startup", "grub", "limine", "emergency", "login", "logo", "splash", "unbootable", "turn on", "turn it on", "switch it on", "power it on", "switch on", "power on", "power button", "press the button", "straight into", "straight to", "directly into", "start up"]
+ar = ["~قلع", "اقلاع", "بوت", "~شعل", "طواري", "شعار", "لوجو", "اشغله", "لما اشغل", "اول ما اشغل", "على طول"]
 
 [meaning.menu]
 en = ["menu", "grub", "limine", "dual"]
@@ -314,20 +333,20 @@ ar = ["حروف", "حرف", "خط", "خطوط", "كتابه", "عربي", "عر�
 thing = true
 fault = true
 weight = 3
-en = ["squares", "boxes", "rectangles", "gibberish"]
-ar = ["مربعات", "مربع", "طلاسم", "~تقطعه"]
+en = ["squares", "boxes", "rectangles", "gibberish", "question marks", "symbols"]
+ar = ["مربعات", "مربع", "طلاسم", "~تقطعه", "علامات استفهام"]
 
 [meaning.keyboard]
 thing = true
 weight = 3
-en = ["keyboard*", "keys", "typing", "types", "shortcut*", "letters"]
+en = ["keyboard*", "keys", "typing", "types", "shortcut*", "letters", "keypad", "key", "letter"]
 ar = ["كيبورد", "كيبوردي", "لوحه مفاتيح", "لوحه المفاتيح", "مفاتيح", "اختصار", "اختصارات", "ازرار", "~كلافي", "كلافيي"]
 
 [meaning.mouse]
 thing = true
 weight = 3
-en = ["mouse", "touchpad", "trackpad", "cursor", "pointer", "scroll*"]
-ar = ["ماوس", "فاره", "لمس", "تاتش", "تاتشباد", "موشر", "سوري", "الفاره"]
+en = ["mouse", "touchpad", "trackpad", "cursor", "pointer", "scroll*", "two fingers", "click", "clicks"]
+ar = ["ماوس", "فاره", "لمس", "تاتش", "تاتشباد", "موشر", "سوري", "الفاره", "~سكرول", "اصبعين"]
 
 [meaning.jumpy]
 fault = true
@@ -337,5 +356,5 @@ ar = ["~قفز", "سريع", "سريعه", "~نط"]
 [meaning.printer]
 thing = true
 weight = 3
-en = ["print*", "scanner*"]
-ar = ["طابعه", "طابعتي", "~طبع", "برنتر", "برينتر", "~امبريمانت", "ليمبريمانت", "سكانر"]
+en = ["print*", "scanner*", "paper", "ink"]
+ar = ["طابعه", "طابعتي", "~طبع", "برنتر", "برينتر", "~امبريمانت", "ليمبريمانت", "سكانر", "ورق", "حبر"]

@@ -517,11 +517,11 @@ audio_unmute_failed = { en = "Sound could not be unmuted; see Details.", ar = "�
 audio_state_failed = { en = "The remembered sound settings could not be moved; see Details.", ar = "تعذّر نقل إعدادات الصوت المحفوظة؛ انظر التفاصيل." }
 audio_state_none = { en = "Nothing remembered to forget.", ar = "لا توجد إعدادات محفوظة لنسيانها." }
 audio_state_reset = { en = "Remembered sound settings were moved to {}.", ar = "نُقلت إعدادات الصوت المحفوظة إلى {}." }
-crackle_hint = { en = "Default buffers. If sound crackles or cuts out, use larger ones.", ar = "الذاكرة بحجمها الافتراضي. إن تقطّع الصوت أو طقطق فاستعمل حجمًا أكبر." }
-crackle_raised = { en = "Larger audio buffers are in use.", ar = "الذاكرة الصوتية الأكبر مستعملة." }
-crackle_now_raised = { en = "Larger buffers are on; sound was restarted.", ar = "فُعّلت الذاكرة الأكبر وأُعيد تشغيل الصوت." }
+crackle_hint = { en = "Sound has little time to spare. If it crackles, give it more.", ar = "للصوت مهلة قصيرة. إن خشخش فامنحه مهلة أطول." }
+crackle_raised = { en = "Sound has more time to spare.", ar = "للصوت مهلة أطول الآن." }
+crackle_now_raised = { en = "Sound has more time now and was restarted.", ar = "للصوت مهلة أطول الآن، وأُعيد تشغيله." }
 crackle_failed = { en = "The setting could not be saved; see Details.", ar = "تعذّر حفظ الإعداد؛ انظر التفاصيل." }
-crackle_undone = { en = "Back to the default buffers.", ar = "عادت الذاكرة إلى حجمها الافتراضي." }
+crackle_undone = { en = "Sound is as it was before.", ar = "عاد الصوت كما كان." }
 # network
 net_no_manager = { en = "No network manager is running.", ar = "لا يعمل أي مدير شبكة." }
 net_wifi_hard_blocked = { en = "Wi‑Fi is switched off by a hardware switch or key.", ar = "الواي فاي مطفأ بمفتاح أو زر في الجهاز." }

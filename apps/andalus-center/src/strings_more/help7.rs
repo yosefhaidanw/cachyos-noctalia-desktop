@@ -10,8 +10,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("hp.all_d", "For when you are not sure. Changes nothing.", "إن لم تكن متأكدًا. لا يغيّر شيئًا."),
     ("hp.common", "The most common troubles", "أكثر المشكلات شيوعًا"),
     ("hp.fits", "Is it this?", "هل هي هذه؟"),
-    ("hp.unknown", "We do not know this sentence", "لم نفهم هذه الجملة"),
-    ("hp.unknown_d", "Choose below, or make a report with it for somebody who can help.", "اختر من الأسفل، أو أنشئ بها تقريرًا لمن يستطيع المساعدة."),
+    ("hp.unknown", "We do not know this sentence. Choose below, or make a report with it.", "لم نفهم هذه الجملة. اختر من الأسفل، أو أنشئ بها تقريرًا."),
     ("hp.report_it", "Make a report", "أنشئ تقريرًا"),
     // the other troubles, by what they belong to
     ("hp.g_updates", "Updates and new apps", "التحديثات والتطبيقات الجديدة"),
@@ -82,6 +81,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("hp.over", "Start over", "ابدأ من جديد"),
     ("hp.tried", "Already tried", "جُرّبت"),
     ("hp.no_help", "Did not help", "لم تنفع"),
+    ("hp.taken_back", "Taken back", "تراجعت عنه"),
     ("hp.skipped", "Skipped", "تُخطّيت"),
     ("hp.looked", "What we looked at", "ما فحصناه"),
     ("hp.details", "In detail", "بالتفصيل"),

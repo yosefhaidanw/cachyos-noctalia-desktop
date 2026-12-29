@@ -19,7 +19,7 @@ id = "no-sound"
 thing = "sound"
 name = { en = "No sound", ar = "لا يوجد صوت" }
 what = { en = "Nothing is heard, or only from one program", ar = "لا تسمع شيئًا، أو من برنامج واحد فقط" }
-say = ["headset sound dead", "sound gone", "sound dead", "headset dead", "sound cut !bluetooth", "sound wrong"]
+say = ["silent", "silent sound", "sound instead", "headset sound instead", "headset sound dead", "sound gone", "sound dead", "headset dead", "sound cut !bluetooth", "sound wrong"]
 look = ["audio"]
 steps = ["unmute", "choose-output", "sound-test", "cable", "restart-sound", "one-program", "forget-sound"]
 near = ["crackle", "mic", "bt-sound"]
@@ -51,7 +51,7 @@ thing = "boot"
 needs = "wake"
 name = { en = "It will not wake up", ar = "لا يستيقظ من السكون" }
 what = { en = "The screen stays black after sleep", ar = "تبقى الشاشة سوداء بعد السكون" }
-say = ["shut opens black !program !game", "shut opens dead !program !game", "shut pc opens !program !game", "shut pc black", "shut pc dead !program !game", "opens pc black after", "wake", "wake dead", "wake black", "wake dead after", "wake black after", "pc dead after closes", "pc opens dead after wake", "keyboard wake dead", "screen wake dead", "wake freeze", "wake restart"]
+say = ["shut opens black !program !game", "shut opens dead !program !game", "shut pc opens !program !game", "shut pc black", "shut pc dead !program !game", "opens pc black after", "wake", "wake black pc", "wake dead", "wake black", "wake dead after", "wake black after", "pc dead after closes", "pc opens dead after wake", "keyboard wake dead", "screen wake dead", "wake freeze", "wake restart"]
 look = ["sleep"]
 steps = ["nvidia-sleep", "wake-keys", "update-all", "other-kernel", "lock-instead"]
 near = ["black-flicker", "no-start", "freeze"]
@@ -83,7 +83,7 @@ id = "freeze"
 thing = "system"
 name = { en = "The PC freezes or restarts", ar = "الحاسوب يتجمّد أو يعيد التشغيل" }
 what = { en = "Nothing moves any more, or it goes off by itself", ar = "لا يتحرك شيء أو ينطفئ وحده" }
-say = ["freeze", "freeze pc", "pc restart", "pc restart itself", "freeze game pc", "freeze itself", "pc closes itself", "restart itself", "pc freeze dead"]
+say = ["all freeze", "all freeze dead", "freeze", "freeze pc", "pc restart", "pc restart itself", "freeze game pc", "freeze itself", "pc closes itself", "restart itself", "pc freeze dead"]
 look = ["freeze"]
 steps = ["restart-pc?", "update-all", "memory-full?", "too-hot", "other-kernel", "loose-card?", "memory-test"]
 near = ["slow-pc", "no-wake", "app-crash"]
@@ -114,7 +114,7 @@ id = "slow-pc"
 thing = "system"
 name = { en = "The PC is slow", ar = "الحاسوب بطيء" }
 what = { en = "Everything takes longer than it should", ar = "كل شيء يستغرق أطول مما يجب" }
-say = ["pc slow", "program slow", "program opens long", "slow", "pc lag", "disk slow", "all opens long", "all opens slow", "all long"]
+say = ["pc slow", "program slow", "program opens long", "slow", "pc lag", "disk slow", "all opens long", "all opens slow", "all long", "keyboard slow"]
 look = ["slow", "disk-space", "trim"]
 steps = ["what-uses", "full-power?", "free-space?", "fewer-at-start", "trim-weekly", "restart-pc"]
 near = ["game-slow", "freeze", "slow-start"]
@@ -143,7 +143,7 @@ near = ["no-sound", "bt-sound"]
 id = "mic"
 thing = "sound"
 name = { en = "The microphone does not work", ar = "الميكروفون لا يعمل" }
-say = ["mic", "mic dead", "mic bad", "mic headset", "mic program dead"]
+say = ["voice dead", "voice pairs dead", "voice bad", "mic", "mic dead", "mic bad", "mic headset", "mic program dead"]
 look = ["audio"]
 steps = ["mic-on", "mic-test", "mic-allowed", "restart-sound"]
 near = ["no-sound", "bt-sound"]
@@ -248,7 +248,7 @@ near = ["black-flicker", "boot-menu", "no-wake"]
 id = "boot-menu"
 thing = "boot"
 name = { en = "Windows is missing from the boot menu", ar = "ويندوز غير موجود في قائمة الإقلاع" }
-say = ["windows boot", "windows gone", "menu gone", "windows menu", "boot menu gone", "windows menu dead", "windows boot gone menu"]
+say = ["windows opens", "windows itself", "windows instead", "windows boot", "windows gone", "menu gone", "windows menu", "boot menu gone", "windows menu dead", "windows boot gone menu"]
 look = ["boot"]
 steps = ["firmware-menu", "boot-menu-again"]
 near = ["no-start"]
@@ -257,7 +257,7 @@ near = ["no-start"]
 id = "slow-start"
 thing = "boot"
 name = { en = "It takes long to start", ar = "الإقلاع يستغرق وقتًا طويلًا" }
-say = ["boot slow", "boot pc slow", "boot long", "boot pc long", "pc opens long !program !game !all", "ready long", "ready pc long"]
+say = ["boot slow", "boot pc slow", "boot long", "boot pc long", "pc opens long !program !game !all", "opens long !program !game !all", "ready long", "ready pc long"]
 look = ["failed-units"]
 steps = ["fewer-at-start", "retry-services", "retry-mine"]
 near = ["slow-pc", "no-start"]
@@ -360,7 +360,7 @@ one-program = { go = "sound", en = "See if only one program is silent", ar = "ا
 forget-sound = { do = "audio.reset-state", undo = "kept", en = "Forget the sound settings…", ar = "انسَ إعدادات الصوت…", why = { en = "Volumes and chosen devices start fresh. A copy of the old ones is kept.", ar = "تبدأ مستويات الصوت والأجهزة المختارة من جديد، وتبقى نسخة من القديمة." } }
 mic-test = { test = "mic", yes = "mic-allowed", en = "Record and listen", ar = "سجّل واستمع", why = { en = "If you hear yourself, only the program needs setting up.", ar = "إن سمعت نفسك فالبرنامج وحده يحتاج إلى ضبط." } }
 mic-allowed = { tell = true, en = "Choose the microphone inside the program", ar = "اختر الميكروفون داخل البرنامج نفسه", why = { en = "Discord, Zoom and browsers keep a choice of their own.", ar = "لدى Discord وZoom والمتصفحات اختيار خاص بها." } }
-bigger-buffer = { do = "audio-crackle.raise", undo = "back", back = "audio-crackle.undo", en = "Give sound more time", ar = "امنح الصوت وقتًا أطول", why = { en = "Larger buffers end most crackling under load. Sound comes a few hundredths of a second later.", ar = "ذاكرة أكبر تنهي الخشخشة عند ضغط العمل، ويتأخر الصوت بضعة أجزاء من مئة من الثانية." } }
+bigger-buffer = { when = ["crackle_hint", "crackle_raised"], do = "audio-crackle.raise", undo = "back", back = "audio-crackle.undo", en = "Give sound more time", ar = "امنح الصوت وقتًا أطول", why = { en = "This ends most crackling while the PC is busy. Sound comes a few hundredths of a second later.", ar = "ذاكرة أكبر تنهي الخشخشة عند ضغط العمل، ويتأخر الصوت بضعة أجزاء من مئة من الثانية." } }
 other-socket = { tell = true, en = "Plug it into another USB port, without a hub", ar = "صِله بمنفذ USB آخر دون موزّع", why = { en = "It shows whether the port or the device is at fault.", ar = "يبيّن هل العيب في المنفذ أم في الجهاز." } }
 best-sound = { when = ["audio_call_mode"], do = "sound.bt-best", undo = "back", en = "Switch from calls to best sound", ar = "انتقل من وضع المكالمات إلى أفضل صوت", why = { en = "While its microphone is open, a Bluetooth headset plays in telephone quality.", ar = "ما دام ميكروفونها مفتوحًا تعمل سماعة البلوتوث بجودة الهاتف." } }
 # network

@@ -37,6 +37,8 @@ struct Memory {
     /// done without success, in order
     tried: Vec<String>,
     skipped: Vec<String>,
+    /// of the skipped: done, and taken back
+    undone: Vec<String>,
     /// done, and nobody has said yet whether it helped
     asking: Option<Asked>,
     /// this one next, whatever the order
@@ -296,7 +298,7 @@ impl Visit {
         let m = memory(&self.id);
         self.tried.clear();
         self.tried.root.set_visible(!m.tried.is_empty() || !m.skipped.is_empty());
-        for (id, word) in m.tried.iter().map(|t| (t, "hp.no_help")).chain(m.skipped.iter().map(|t| (t, "hp.skipped"))) {
+        for (id, word) in m.tried.iter().map(|t| (t, "hp.no_help")).chain(m.skipped.iter().map(|t| (t, if m.undone.contains(t) { "hp.taken_back" } else { "hp.skipped" }))) {
             let r = Row::new(Sign::None, &self.step_name(&h.data, id), "");
             r.state(tr(word), Level::Info);
             // (once more, or after all)
@@ -306,6 +308,7 @@ impl Visit {
                 change(&v.id, |m| {
                     m.tried.retain(|x| *x != id);
                     m.skipped.retain(|x| *x != id);
+                    m.undone.retain(|x| *x != id);
                     m.asking = None;
                     m.next = Some(id.clone());
                 });
@@ -710,6 +713,7 @@ impl Visit {
                     m.helped = None;
                     m.next = None;
                     m.skipped.push(step2.clone());
+                    m.undone.push(step2.clone());
                 });
                 help::forget();
                 st.toast(tr("hp.undone"));

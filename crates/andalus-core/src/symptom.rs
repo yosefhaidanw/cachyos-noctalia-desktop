@@ -515,7 +515,9 @@ impl Entry {
                 if q == w || q == b || matches!(w[0], 'و' | 'ب' | 'ف') && w.len() > 3 && bare(&w[1..]) == q {
                     return Some((1, 1.0));
                 }
-                (q.len().min(b.len()) >= 5 && q[0] == b[0] && slip(b, q, if q.len() >= 8 { 2 } else { 1 })).then_some((1, 0.8))
+                // (a plural is no slip: "every few seconds" is not "the second screen")
+                let more = b.strip_suffix(&['s']) == Some(q) || q.strip_suffix(&['s']) == Some(b);
+                (!more && q.len().min(b.len()) >= 5 && q[0] == b[0] && slip(b, q, if q.len() >= 8 { 2 } else { 1 })).then_some((1, 0.8))
             }
             Form::Row(q) => (!q.is_empty() && t.len() >= i + q.len() && q.iter().zip(&t[i..]).all(|(q, w)| bare(w) == &q[..])).then_some((q.len(), 1.0)),
         }
