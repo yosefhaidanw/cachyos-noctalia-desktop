@@ -94,19 +94,6 @@ impl LookCtx {
         self.icon_themes.contains(theme)
     }
 
-    /// The groups of a section shown on this desktop, in order; in Arabic the Arabic font first
-    /// (docs/14 §8).
-    pub fn groups(&self, section: &str, arabic: bool) -> Vec<&look::Choice> {
-        let mut v: Vec<&look::Choice> = self.look.choices_in(section).into_iter().filter(|c| look::shown(&c.desktops, self.plasma)).collect();
-        if arabic {
-            if let Some(i) = v.iter().position(|c| c.id == "arabic-font") {
-                let c = v.remove(i);
-                v.insert(0, c);
-            }
-        }
-        v
-    }
-
     /// Groups that exist but are hidden here (KDE only, outside Plasma 6).
     pub fn hidden_groups(&self) -> usize {
         self.look.choices.iter().filter(|c| !look::shown(&c.desktops, self.plasma)).count()

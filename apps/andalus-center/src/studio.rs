@@ -1214,17 +1214,16 @@ impl Studio {
     /// chosen, except in a small window.)
     fn lay_sill(&self) {
         let here = self.mode.get() == Mode::Center && match self.page.borrow().as_str() {
-            "tweaks" | "center-look" | "windows" => true,
+            "tweaks" | "windows" => true,
+            // (all of it starts at the top and scrolls: a bar that comes moves nothing)
+            "center-look" => self.raised.get(),
             crate::order::THING | "startup" | "space" | "devices" => self.sill.get(),
             "center-apps" => theme::width() == theme::Width::Small,
             _ => false,
         };
         if let Some(sh) = self.shell.borrow().as_ref() {
             sh.sill.set_visible(here);
-            // (much of the look works at once: that something waits is only said when it does)
-            if let Some(rest) = sh.sill.child_by_name("rest") {
-                rest.set_opacity(if self.page.borrow().as_str() == "center-look" { 0.0 } else { 1.0 });
-            }
+            if self.page.borrow().as_str() == "center-look" { sh.sill.add_css_class("over") } else { sh.sill.remove_css_class("over") }
             if here {
                 // (as high while nothing waits as when something does)
                 sh.bar.add_css_class("waits");
@@ -1257,8 +1256,11 @@ impl Studio {
     /// (`None` hides it). The button runs `on_next`.
     fn pending_bar(&self, text: Option<&str>, button: &str) {
         if let Some(sh) = self.shell.borrow().as_ref() {
-            self.raised.set(text.is_some());
+            let other = self.raised.replace(text.is_some()) != text.is_some();
             sh.sill.set_visible_child_name(if text.is_some() { "bar" } else { "rest" });
+            if other {
+                self.lay_sill();
+            }
             if text.is_none() {
                 // (the words stay as they are while the bar fades)
                 return;
@@ -1425,6 +1427,16 @@ impl Studio {
         }
         self.anew.set(true);
         self.go_at(p.page, Some(p.at.to_string()).filter(|a| !a.is_empty()));
+    }
+
+    /// The page found out by itself which of its parts was meant (an option's name, before the data was
+    /// read): its tab is lit.
+    pub fn is_at(self: &Rc<Self>, p: &'static crate::order::Part) {
+        self.part.set(Some(p));
+        self.parts.borrow_mut().insert(p.page.into(), p);
+        if let Some(sh) = self.shell.borrow().as_ref() {
+            self.lay_strip(sh, p.page);
+        }
     }
 
     /// How many choices wait in a part: a number on its tab.

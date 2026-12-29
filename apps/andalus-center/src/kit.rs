@@ -56,7 +56,8 @@ fn tone(w: &impl IsA<gtk::Widget>, l: Level) {
     }
 }
 
-fn at_name(id: &str) -> String {
+/// The name under which search finds a widget of a page (rows: `Row::at`).
+pub fn at_name(id: &str) -> String {
     format!("at-{id}")
 }
 

@@ -82,6 +82,12 @@ fn counts(w: i32, gap: i32, wide: i32, least: i32) -> std::ops::RangeInclusive<u
     first..=of(least).max(first)
 }
 
+/// Of these numbers of columns the one that leaves no card alone in the last row (and no column empty).
+fn even(cards: usize, all: &std::ops::RangeInclusive<usize>) -> usize {
+    let good = |c: &usize| *c == 1 || *c == cards || (*c < cards && (cards % c != 1 || *c == 2));
+    all.clone().find(good).or_else(|| (1..*all.start()).rev().find(good)).unwrap_or(1)
+}
+
 mod imp {
     use super::*;
 
@@ -262,6 +268,8 @@ mod imp {
         pub least: Cell<f64>,
         /// this many columns, whatever the width
         pub fixed: Cell<Option<usize>>,
+        /// so many columns that no card is left alone in the last row
+        pub even: Cell<bool>,
         /// how much flatter than usual the pictures may get, when they are lines of text
         pub flat: Cell<f64>,
         /// between the columns and between the rows (rem)
@@ -272,7 +280,7 @@ mod imp {
 
     impl Default for Shelf {
         fn default() -> Self {
-            Shelf { items: RefCell::default(), alone: RefCell::default(), wide: Cell::new(15.0), least: Cell::new(8.6), fixed: Cell::new(None), flat: Cell::new(1.0), gaps: Cell::new((0.85, 0.85)), below: RefCell::default() }
+            Shelf { items: RefCell::default(), alone: RefCell::default(), wide: Cell::new(15.0), least: Cell::new(8.6), fixed: Cell::new(None), even: Cell::new(false), flat: Cell::new(1.0), gaps: Cell::new((0.85, 0.85)), below: RefCell::default() }
         }
     }
 
@@ -309,7 +317,11 @@ mod imp {
             match self.fixed.get() {
                 Some(c) => flatter(c).collect(),
                 None => {
-                    let all = counts(w, gap, theme::rem(self.wide.get()), theme::rem(self.least.get()));
+                    let mut all = counts(w, gap, theme::rem(self.wide.get()), theme::rem(self.least.get()));
+                    if self.even.get() && self.items.borrow().len() > 2 {
+                        let c = even(self.items.borrow().len(), &all);
+                        all = c..=c;
+                    }
                     let last = *all.end();
                     all.map(|c| (c, PICTURE, 0.0)).chain(flatter(last)).collect()
                 }
@@ -633,6 +645,11 @@ impl Shelf {
         self.imp().gaps.set((between, lines));
     }
 
+    /// As many columns as leave no card alone under the others.
+    pub fn set_even(&self) {
+        self.imp().even.set(true);
+    }
+
     /// The pictures are lines of text, which can be flatter (up to this much).
     pub fn set_flat(&self, by: f64) {
         self.imp().flat.set(by);
@@ -839,6 +856,17 @@ pub fn show(w: &impl IsA<gtk::Widget>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_card_is_left_alone() {
+        assert_eq!(super::even(4, &(3..=4)), 4);
+        assert_eq!(super::even(5, &(4..=4)), 3);
+        assert_eq!(super::even(5, &(3..=4)), 3);
+        assert_eq!(super::even(4, &(5..=7)), 4);
+        assert_eq!(super::even(6, &(3..=4)), 3);
+        assert_eq!(super::even(3, &(2..=2)), 2);
+        assert_eq!(super::even(1, &(3..=4)), 1);
+    }
 
     #[test]
     fn small_groups_share_a_line() {

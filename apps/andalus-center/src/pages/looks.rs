@@ -1,34 +1,34 @@
-//! The look of the desktop (control center): a desktop in small that shows at once what is chosen,
-//! ready looks under it, and beside it the parts of the look as tabs, every option as a card. A
-//! press on a card only shows it there, and ends the look at the one before. The one button under
-//! the desktop uses it: at once where that is possible (`now`), else it adds it to what the review
-//! will carry out. After that the desktop can be compared with how it was, and put back.
+//! The look of the desktop (control center). Every part has a heading that says how things are, a
+//! desktop in small that shows at once what is looked at, and beside it the part's own settings
+//! (`parts`). The first part, the overall look, has the ready looks under the desktop.
+//!
+//! What is a picture is only looked at when it is pressed: the one button under the desktop uses it,
+//! at once where that is possible (`now`), else it adds it to what the review will carry out. After
+//! that the desktop can be compared with how it was, and put back. A plain setting works by itself.
 //!
 //! The live values, installed themes and preview images are read off the UI thread
 //! (`lookdata::load`).
-use super::home::{heading, short};
+use super::home::heading;
+use crate::column::Cols;
 use crate::engine::{self, Ctx, Level, TState};
-use crate::i18n::{lang, tr, trf};
+use crate::i18n::{lang, tr, trf, trn};
 use crate::lookdata::{LookCtx, LOGIN_MATCH};
 use crate::desktop::Desk;
-use crate::mock;
 use crate::pic::Pic;
-use crate::shelf::{self, Card, Head, Shelf};
-use crate::studio::{Mode, Studio};
+use crate::shelf::{Card, Shelf};
+use crate::studio::Studio;
 use crate::theme::{self, Width};
 use crate::kit;
 use crate::now;
 use crate::widgets::{self, label};
 use adw::prelude::*;
 use andalus_core::catalog::Source;
-use andalus_core::look::Choice;
 use andalus_core::tweaks::Tweak;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::{Rc, Weak};
 
-/// The sections as tabs: what one changes first, first (unknown ones come after these).
-const TABS: [&str; 13] = ["colors", "taskbar", "icons", "files", "fonts", "buttons", "cursor", "style", "gtk", "effects", "terminal", "switcher", "login"];
+mod parts;
 
 /// A desktop in small is this wide by high.
 const SHAPE: f64 = 1.55;
@@ -36,17 +36,45 @@ const SHAPE: f64 = 1.55;
 type Currents = BTreeMap<String, andalus_core::look::Current>;
 type Runs = BTreeMap<String, crate::lookdata::GroupRun>;
 
-struct Section {
-    id: String,
-    groups: Vec<Choice>,
-    /// the part of the place it is (in the control center), with the settings that belong to it
-    part: Option<&'static crate::order::Part>,
+/// The same thing by night and by day. (Plasma's own panels follow the colours by day and by night: by
+/// night they are left as they are.)
+const PAIRS: [(&str, &str); 9] = [
+    ("look-colors-materialyou", "look-colors-materialyou-light"),
+    ("look-colors-andalus-dark", "look-colors-andalus-light"),
+    ("look-colors-breeze-dark", "look-colors-breeze-light"),
+    ("look-icons-andalus", "look-icons-andalus-light"),
+    ("look-icons-papirus", "look-icons-papirus-light"),
+    ("look-icons-breeze-dark", "look-icons-breeze"),
+    ("look-gtk-adw-dark", "look-gtk-adw-light"),
+    ("look-konsole-andalus", "look-konsole-andalus-light"),
+    ("look-plasma-breeze-dark", "look-plasma-default"),
+];
+
+/// The half of an option for the day, or for the night; itself, where it has no halves.
+fn side(id: &str, light: bool) -> &str {
+    let p = PAIRS.iter().find(|p| p.0 == id || p.1 == id);
+    p.map_or(id, |p| if light { p.1 } else if id == "look-plasma-default" { id } else { p.0 })
 }
 
+/// Are they the same but for day and night?
+fn same(a: &str, b: &str) -> bool {
+    side(a, true) == side(b, true)
+}
+
+type Picks = Vec<(String, String)>;
+
+/// A picture that stands for one option, or for a few that belong together.
 struct OptionCard {
-    group: String,
+    picks: Picks,
+    card: Card,
+    pic: Pic,
+}
+
+/// A look that is ready to be used.
+struct ReadyCard {
     id: String,
     card: Card,
+    pic: Pic,
 }
 
 struct Ui {
@@ -57,15 +85,21 @@ struct Ui {
     /// the groups that were changed at once from here, and which reading of `lc` is the newest
     used: RefCell<BTreeSet<String>>,
     turn: Cell<u32>,
-    sections: Vec<Section>,
-    head: Rc<Head>,
-    shelf: Shelf,
-    open: Cell<usize>,
+    /// the heading
+    status: Rc<kit::Status>,
+    /// where the open part's own settings are
+    rooms: Cols,
+    open: Cell<&'static crate::order::Part>,
     cards: RefCell<Vec<OptionCard>>,
-    /// the settings of the open part
-    guests: RefCell<Option<super::tweaks::Guests>>,
-    /// the ready looks
-    ready: RefCell<Vec<(String, Card)>>,
+    /// the open part's rows: each shows again how it stands
+    rows: RefCell<Vec<Rc<dyn Fn()>>>,
+    ready: RefCell<Vec<ReadyCard>>,
+    /// the pictures are drawn for the day
+    day: Cell<bool>,
+    /// where light or dark is chosen in the open part
+    slot: RefCell<Option<gtk::Box>>,
+    /// lays the page out anew
+    lay: RefCell<Rc<dyn Fn()>>,
     preview: Pic,
     /// what the option that was pressed last is
     said: gtk::Label,
@@ -132,6 +166,10 @@ fn remember(new: &Rc<LookCtx>, ours: bool) {
 
 /// An option's name; a brand stays left to right inside Arabic.
 fn name_of(t: &Tweak) -> String {
+    // (what one sees, where the data has a theme's name)
+    if let Some(n) = t.id.strip_prefix("look-").and_then(|id| crate::i18n::try_tr(&format!("lk7.o.{id}"))) {
+        return n.into();
+    }
     let n = t.name_in(lang());
     if crate::i18n::is_arabic() && !n.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) { widgets::ltr(&n) } else { n.to_string() }
 }
@@ -178,20 +216,53 @@ impl Ui {
         self.ctx.tweak(&id)
     }
 
-    /// The same as (group, option).
-    fn options(&self, preset: &str) -> Vec<(String, String)> {
-        self.picks(preset).iter().filter_map(|t| t.choice.clone().map(|g| (g, t.id.clone()))).collect()
-    }
-
-    /// What a ready look sets here: its options for the parts this desktop has.
-    fn picks(&self, preset: &str) -> Vec<&Tweak> {
-        let lc = self.lc();
+    /// What a ready look sets here, for the day or the night as it is now: its options for the parts
+    /// this desktop has.
+    fn options(&self, st: &Studio, preset: &str) -> Picks {
+        let (lc, light) = (self.lc(), self.light(st));
         let Some(p) = lc.look.preset(preset) else { return vec![] };
+        let here = |g: &String| lc.look.choices.iter().any(|c| c.id == *g && andalus_core::look::shown(&c.desktops, lc.plasma));
         p.picks
             .iter()
-            .filter_map(|id| self.ctx.tweak(id))
-            .filter(|t| t.choice.as_ref().is_some_and(|g| self.sections.iter().any(|s| s.groups.iter().any(|c| c.id == *g))) && andalus_core::look::shown(&t.desktops, lc.plasma) && !matches!(self.ctx.state(&t.id), TState::Unavailable(_)))
+            .filter_map(|id| self.ctx.tweak(side(id, light)))
+            .filter(|t| t.choice.as_ref().is_some_and(here) && andalus_core::look::shown(&t.desktops, lc.plasma) && !matches!(self.ctx.state(&t.id), TState::Unavailable(_)))
+            .filter_map(|t| t.choice.clone().map(|g| (g, t.id.clone())))
             .collect()
+    }
+
+    /// Is this ready look the one in use?
+    fn is_used(&self, own: &Picks) -> bool {
+        !own.is_empty() && own.iter().all(|(g, id)| self.now(g).is_some_and(|n| same(&n, id)))
+    }
+
+    /// Is what the page shows light?
+    fn light(&self, st: &Studio) -> bool {
+        let scheme = self.shown(st, "colors").and_then(|t| crate::mock::value(Some(t), "scheme")).or_else(|| self.lc().currents.get("colors").and_then(|c| c.value.clone()));
+        scheme.is_some_and(|s| crate::desktop::is_bright(&self.lc(), &s))
+    }
+
+    /// The other half of everything that has one. None: the colours in use have only this one.
+    fn turned(&self, st: &Studio, light: bool) -> Option<Picks> {
+        let half = |g: &str| self.shown(st, g).map(|t| t.id.clone()).filter(|id| side(id, light) != id).map(|id| (g.to_string(), side(&id, light).to_string()));
+        let colors = half("colors")?;
+        Some(["icons", "gtk-theme", "konsole-profile", "plasma-style"].iter().filter_map(|g| half(g)).filter(|(_, id)| !matches!(self.ctx.state(id), TState::Unavailable(_))).chain([colors]).collect())
+    }
+
+    /// Light or dark was pressed.
+    fn turn_to(&self, light: bool) {
+        let Some(st) = self.st.upgrade() else { return };
+        if self.light(&st) == light {
+            return self.sync();
+        }
+        let Some(new) = self.turned(&st, light) else { return self.sync() };
+        self.near.replace(None);
+        self.past.set(false);
+        // (it is so already: only what was looked at, or waits, is the other half)
+        if new.iter().all(|(g, id)| self.now(g).as_ref() == Some(id)) {
+            return self.choose(new.iter().map(|(g, id)| (g.as_str(), id.as_str())));
+        }
+        self.tried.replace(new.iter().cloned().collect());
+        if new.iter().all(|(_, id)| now::can_be_now(&st, id)) { self.use_it() } else { self.sync() }
     }
 
     /// Choose options; one that is in effect already needs no change.
@@ -280,11 +351,19 @@ impl Ui {
     }
 
     /// A card was pressed: it is shown in the preview.
-    fn press(&self, group: &str, id: &str) {
-        self.near.replace(Some(group.to_string()));
-        self.look_at(&[(group.to_string(), id.to_string())]);
+    fn press(&self, picks: &Picks) {
+        self.near.replace(picks.last().map(|p| p.0.clone()));
         self.way.set(0.0);
-        if group == "minimize-animation" {
+        self.look_at(picks);
+    }
+
+    /// A plain setting is being chosen: the desktop shows what it is about.
+    fn about_group(&self, group: &str, id: &str) {
+        self.near.replace(Some(group.to_string()));
+        self.tried.borrow_mut().clear();
+        self.past.set(false);
+        self.way.set(0.0);
+        if id == "look-minimize-magiclamp" || id == "look-minimize-squash" {
             Desk::play(&self.preview, &self.way);
         }
     }
@@ -324,10 +403,12 @@ impl Ui {
             self.act.set_visible_child_name(if before.is_some() { "after" } else { "none" });
             return;
         }
-        let lc = self.lc();
-        let ready = lc.look.presets.iter().find(|p| !p.picks.is_empty() && self.options(&p.id).into_iter().collect::<BTreeMap<_, _>>() == tried);
-        let (name, about) = match (ready, own.first().and_then(|(_, id)| self.ctx.tweak(id))) {
-            (Some(p), _) => (p.name_in(lang()).to_string(), p.description_in(lang()).to_string()),
+        let ready = self.looks().into_iter().find(|p| self.options(st, &p.id).into_iter().collect::<BTreeMap<_, _>>() == tried);
+        let near = self.near.borrow().clone();
+        let asked = own.iter().find(|(g, _)| near.as_ref() == Some(g));
+        let (name, about) = match (ready, asked.or(own.first()).and_then(|(_, id)| self.ctx.tweak(id))) {
+            (Some(p), _) => (look_name(p), look_said(p)),
+            (None, _) if tried.len() > 1 && tried.contains_key("colors") => (tr(if self.light(st) { "lk7.light" } else { "lk7.dark" }).to_string(), tr("lk7.turned").to_string()),
             (None, Some(t)) => (name_of(t), self.about(t)),
             _ => Default::default(),
         };
@@ -343,7 +424,8 @@ impl Ui {
                 None => (String::new(), "lk7.use", "use"),
             }
         };
-        self.words(&name, format!("{how} {about}").trim());
+        let many = if ready.is_some() && new.len() > 1 { trn("lk7.n_changes", new.len(), &[]) } else { String::new() };
+        self.words(&name, [about.as_str(), &many, &how].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" ").trim());
         if row == "use" {
             self.go.set_label(tr(button));
         }
@@ -382,25 +464,39 @@ impl Ui {
         let Some(st) = self.st.upgrade() else { return };
         let lc = self.lc();
         let look = st.waiting.borrow().look.clone();
+        // (day or night: every picture is that half)
+        let light = self.light(&st);
+        let turned = self.day.replace(light) != light;
         for c in self.cards.borrow().iter() {
-            c.card.stands(self.now(&c.group).as_deref() == Some(c.id.as_str()), look.get(&c.group).is_some_and(|x| *x == c.id), self.tried.borrow().get(&c.group) == Some(&c.id));
-        }
-        let in_use = lc.look.current_preset(&lc.currents, &self.ctx.tweaks).map(|p| p.id.clone());
-        for (id, card) in self.ready.borrow().iter() {
-            let own = self.options(id);
-            card.stands(in_use.as_ref() == Some(id), self.added(&st, &own), *self.tried.borrow() == own.iter().cloned().collect());
-        }
-        self.say(&st);
-        for (i, s) in self.sections.iter().enumerate() {
-            let n = s.groups.iter().filter(|g| look.contains_key(&g.id)).count();
-            match s.part {
-                Some(p) => st.part_count(p.id, n + p.tweaks.iter().filter(|t| st.waiting.borrow().tweaks.contains(**t)).count()),
-                None => self.head.count(i, n),
+            let all = |f: &dyn Fn(&str, &str) -> bool| c.picks.iter().all(|(g, id)| f(g, id));
+            let waits = c.picks.iter().any(|(g, _)| look.contains_key(g)) && all(&|g, id| self.kept(&st, g).is_some_and(|t| same(&t.id, id)));
+            let tried = self.tried.borrow();
+            let seen = tried.len() == c.picks.len() && all(&|g, id| tried.get(g).is_some_and(|x| same(x, id)));
+            c.card.stands(all(&|g, id| self.now(g).is_some_and(|n| same(&n, id))), waits, seen);
+            if turned && c.picks.iter().any(|(_, id)| side(id, light) != side(id, !light)) {
+                if let Some(t) = c.picks.last().and_then(|(_, id)| self.ctx.tweak(side(id, light))) {
+                    c.pic.show(crate::mock::option(&lc, t, &self.ctx.tweaks));
+                }
             }
         }
+        for r in self.ready.borrow().iter() {
+            let own = self.options(&st, &r.id);
+            r.card.stands(self.is_used(&own), self.added(&st, &own), *self.tried.borrow() == own.iter().cloned().collect());
+            if turned {
+                r.pic.show(self.small(&own));
+            }
+        }
+        self.say(&st);
+        let (title, sub) = parts::heading(self, &st);
+        self.status.say(&title, &sub);
+        for (_, p) in crate::order::all().filter(|(_, p)| p.page == "center-look") {
+            let n = look.keys().filter(|g| lc.look.choice(g).is_some_and(|c| p.sections.contains(&c.section.as_str()))).count();
+            st.part_count(p.id, n + p.tweaks.iter().filter(|t| st.waiting.borrow().tweaks.contains(**t)).count());
+        }
         // what the open section is about is in sight: the switcher, the login screen, the fonts
-        let s = &self.sections[self.open.get()];
-        let near = self.near.borrow().clone().filter(|n| s.groups.iter().any(|g| g.id == *n)).or_else(|| s.groups.first().map(|g| g.id.clone())).unwrap_or_default();
+        let p = self.open.get();
+        let mine = |g: &str| lc.look.choice(g).is_some_and(|c| p.sections.contains(&c.section.as_str()));
+        let near = self.near.borrow().clone().filter(|n| mine(n)).unwrap_or_else(|| parts::first(p.id).into());
         let before = BEFORE.with_borrow(Clone::clone).filter(|_| self.past.get());
         self.tag.set_visible(before.is_some());
         let desk = match &before {
@@ -408,9 +504,8 @@ impl Ui {
             None => self.desk(|g| self.shown(&st, g).map(|t| t.id.clone()), &near),
         };
         self.preview.show(desk.on_way(&self.way).pic());
-        if let Some(g) = self.guests.borrow().as_ref() {
-            g.sync();
-        }
+        let rows = self.rows.borrow().clone();
+        rows.iter().for_each(|f| f());
         st.show_waiting();
     }
 }
@@ -457,136 +552,25 @@ fn unmet(ui: &Rc<Ui>) -> Option<gtk::Box> {
     Some(b)
 }
 
-/// The heading of a group: its name, what is known of it, and the way back from its last change.
-fn group_line(ui: &Rc<Ui>, st: &Rc<Studio>, c: &Choice) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    b.add_css_class("group-line");
-    let name = heading(c.name_in(lang()));
-    name.set_tooltip_text(Some(&c.description_in(lang())).filter(|d| !d.is_empty()).map(|x| x.as_ref()));
-    b.append(&name);
-    let mut notes: Vec<String> = vec![];
-    if let (None, Some(v)) = (ui.now(&c.id), ui.lc().currents.get(&c.id).and_then(|x| x.value.clone()).filter(|v| !v.is_empty())) {
-        notes.push(trf("look.set_by_hand", &[&widgets::value_name(&v)]));
+impl Ui {
+    /// The ready looks: one that has a day and a night is one.
+    fn looks(&self) -> Vec<&andalus_core::look::Preset> {
+        self.ctx.look.presets.iter().filter(|p| !p.picks.is_empty() && (p.pair.is_empty() || !p.light)).collect()
     }
-    if c.system {
-        notes.push(tr("look.b_system").into());
+
+    /// The small picture of a ready look.
+    fn small(&self, own: &Picks) -> Pic {
+        self.desk(|g| own.iter().find(|(x, _)| x == g).map(|(_, id)| id.clone()).or_else(|| self.now(g)), "").near_pic()
     }
-    if c.slow {
-        notes.push(tr("look.b_slow").into());
-    }
-    if ui.again(&c.id) {
-        notes.push(tr("lk.login_old").into());
-    }
-    let n = short(&notes.join(" · "), "group-note");
-    n.set_hexpand(true);
-    b.append(&n);
-    let link = |text: &str| {
-        let l = gtk::Button::with_label(text);
-        l.add_css_class("flat");
-        l.add_css_class("more-link");
-        l.set_valign(gtk::Align::Center);
-        b.append(&l);
-        l
-    };
-    if ui.again(&c.id) {
-        let (u, g) = (Rc::downgrade(ui), c.id.clone());
-        link(tr("look.apply_again")).connect_clicked(move |_| {
-            let Some((u, st)) = u.upgrade().and_then(|u| u.st.upgrade().map(|st| (u, st))) else { return };
-            st.waiting.borrow_mut().look.insert(g.clone(), LOGIN_MATCH.into());
-            u.sync();
-        });
-    }
-    // a change of this part alone can be taken back here
-    if let Some(r) = ui.lc().runs.get(&c.id).filter(|r| r.alone && st.mode.get() == Mode::Center) {
-        let l = link(tr("lk.undo"));
-        l.set_tooltip_text(Some(&trf("look.undo_tip", &[&widgets::date_in(&r.run)])));
-        let (w, run) = (Rc::downgrade(st), r.run.clone());
-        l.connect_clicked(move |_| {
-            if let Some(st) = w.upgrade() {
-                super::center::confirm_undo(&st, run.clone());
-            }
-        });
-    }
-    b
 }
 
-fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
-    ui.open.set(i);
-    // (another part: what was looked at in the last one is over)
-    ui.tried.borrow_mut().clear();
-    ui.past.set(false);
-    ui.shelf.clear();
-    let lc = ui.lc();
-    let s = &ui.sections[i];
-    st.waiting.borrow_mut().look_tab = Some(s.id.clone());
-    let sec = lc.look.sections.iter().find(|x| x.id == s.id);
-    let (title, sub) = (sec.map(|x| x.name_in(lang())).unwrap_or(&s.id), sec.map(|x| x.description_in(lang())).unwrap_or(""));
-    match s.part {
-        // (made of several sections: what each is about stands over its cards)
-        Some(p) if p.sections.len() > 1 => ui.head.say(tr(p.name), p.said()),
-        Some(p) => ui.head.say(tr(p.name), sub),
-        None => ui.head.say(title, sub),
-    }
-    let mut cards = vec![];
-    // a whole section this desktop has nothing for says so once, above its pictures
-    let mut reasons: Vec<Option<String>> = s.groups.iter().flat_map(|c| lc.look.options(&c.id, &ui.ctx.tweaks)).map(|t| why_not(&ui.ctx, t)).collect();
-    reasons.dedup();
-    if let [Some(why)] = reasons.as_slice() {
-        ui.shelf.put_line(&widgets::notice(Level::Info, tr("look.not_here"), if s.id == "taskbar" && ui.brings() { tr("look.bar_later") } else { why }));
-    }
-    for c in &s.groups {
-        // one group whose name is the page's needs no heading, unless there is something to say
-        let line = group_line(ui, st, c);
-        let bare = s.groups.len() == 1 && !ui.again(&c.id) && !ui.lc().runs.get(&c.id).is_some_and(|r| r.alone) && ui.now(&c.id).is_some();
-        if !bare {
-            ui.shelf.put_line(&line);
-        }
-        for t in lc.look.options(&c.id, &ui.ctx.tweaks) {
-            if !andalus_core::look::shown(&t.desktops, lc.plasma) {
-                continue;
-            }
-            let face = gtk::Button::new();
-            let card = Card::new(&face, &mock::option(&lc, t, &ui.ctx.tweaks), &name_of(t), None);
-            face.set_tooltip_text(Some(&t.description_in(lang())).filter(|d| !d.is_empty()).map(|x| x.as_ref()));
-            if let Some(why) = why_not(&ui.ctx, t) {
-                card.set_sensitive(false);
-                face.set_tooltip_text(Some(&why));
-            }
-            let (u, g, id) = (Rc::downgrade(ui), c.id.clone(), t.id.clone());
-            face.connect_clicked(move |_| {
-                if let Some(u) = u.upgrade() {
-                    u.press(&g, &id);
-                }
-            });
-            card.in_words(false, "kit.waiting");
-            ui.shelf.put(&card);
-            cards.push(OptionCard { group: c.id.clone(), id: t.id.clone(), card });
-        }
-    }
-    // many fonts: each a line of text with its name in one line
-    let fonts = s.id == "fonts";
-    // (a font's name is long)
-    // (a taskbar is a thin line in its picture, and a window is full of small things)
-    let wide = matches!(s.id.as_str(), "taskbar" | "files" | "inside");
-    ui.shelf.set_columns(if wide { 15.0 } else { 13.0 }, if fonts { 8.6 } else if wide { 12.0 } else { 7.0 }, None);
-    ui.shelf.set_flat(if fonts { 1.45 } else { 1.0 });
-    if fonts {
-        cards.iter().for_each(|c| c.card.one_line());
-    }
-    ui.cards.replace(cards);
-    ui.guests.take();
-    if let Some(p) = s.part.filter(|p| p.tweaks.iter().any(|t| ui.ctx.tweak(t).is_some())) {
-        ui.shelf.put_line(&heading(tr("or.more")));
-        ui.guests.replace(super::tweaks::Guests::put(st, &ui.ctx, p.tweaks, &ui.shelf, false));
-    }
-    // (wallpapers are Andalus Studio's: whoever looks for them looks here)
-    if s.id == "colors" && ui.ctx.studio && st.mode.get() == Mode::Center {
-        let b = super::home::room();
-        b.add_css_class("ways");
-        b.append(&super::part::way(st, tr("or.walls"), tr("or.walls_d"), "ext", |st| crate::widgets::launch(st, "andalus-desktop")));
-        ui.shelf.put_line(&b);
-    }
-    ui.sync();
+/// A ready look's name here ("Andalus": day and night are chosen beside it).
+fn look_name(p: &andalus_core::look::Preset) -> String {
+    if p.id == "andalus" { tr("lk7.andalus").into() } else { p.name_in(lang()).to_string() }
+}
+
+fn look_said(p: &andalus_core::look::Preset) -> String {
+    if p.id == "andalus" { tr("lk7.andalus_d").into() } else { p.description_in(lang()).to_string() }
 }
 
 /// The ready looks, small, and the way to keep one's own.
@@ -599,9 +583,7 @@ fn ready(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
     h.set_hexpand(true);
     line.append(&h);
     for (text, tip, save) in [("lk.save", "look.save_d", true), ("lk.load", "look.load_d", false)] {
-        let l = gtk::Button::with_label(tr(text));
-        l.add_css_class("flat");
-        l.add_css_class("more-link");
+        let l = kit::quiet_button(tr(text));
         l.set_tooltip_text(Some(tr(tip)));
         let (u, w) = (Rc::downgrade(ui), Rc::downgrade(st));
         l.connect_clicked(move |_| {
@@ -612,7 +594,7 @@ fn ready(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
                 let (ctx, lc, u) = (u.ctx.clone(), u.lc(), Rc::downgrade(&u));
                 super::look::load_look(&st, &ctx, &lc, move |st, ids| {
                     let Some(u) = u.upgrade() else { return };
-                    let got: Vec<(String, String)> = ids.into_iter().filter_map(|id| u.ctx.tweak(&id).and_then(|t| t.choice.clone()).map(|g| (g, id))).filter(|(g, id)| u.now(g).as_ref() != Some(id)).collect();
+                    let got: Picks = ids.into_iter().filter_map(|id| u.ctx.tweak(&id).and_then(|t| t.choice.clone()).map(|g| (g, id))).filter(|(g, id)| u.now(g).as_ref() != Some(id)).collect();
                     if got.is_empty() {
                         st.toast(tr("look.same"));
                     }
@@ -626,33 +608,27 @@ fn ready(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
     let sh = Shelf::new(9.0, 4.0);
     sh.set_gaps(0.5, 0.6);
     let mut all = vec![];
-    let lc = ui.lc();
-    for p in lc.look.presets.iter().filter(|p| !p.picks.is_empty()) {
-        let own = ui.options(&p.id);
-        let pic = ui.desk(|g| own.iter().find(|(x, _)| x == g).map(|(_, id)| id.clone()).or_else(|| ui.now(g)), "").near_pic();
+    for p in ui.looks() {
+        let pic = Pic::free(Box::new(|_, _, _, _| {}), 150.0);
+        pic.show(ui.small(&ui.options(st, &p.id)));
         let face = gtk::Button::new();
-        let card = Card::new(&face, &pic, p.name_in(lang()), None);
+        let card = Card::new(&face, &pic, &look_name(p), None);
         card.in_words(true, "kit.waiting");
-        face.set_tooltip_text(Some(p.description_in(lang())));
-        let u = Rc::downgrade(ui);
+        face.set_tooltip_text(Some(&look_said(p)));
+        let (u, id) = (Rc::downgrade(ui), p.id.clone());
         face.connect_clicked(move |_| {
-            if let Some(u) = u.upgrade() {
+            if let Some((u, st)) = u.upgrade().and_then(|u| u.st.upgrade().map(|st| (u, st))) {
+                let own = u.options(&st, &id);
+                u.near.replace(None);
                 u.look_at(&own);
             }
         });
         sh.put(&card);
-        all.push((p.id.clone(), card));
+        all.push(ReadyCard { id: p.id.clone(), card, pic });
     }
-    let n = all.len();
+    // (all in one line under the desktop, so that they are seen without scrolling)
+    sh.set_columns(9.0, 4.0, Some(all.len().max(1)));
     ui.ready.replace(all);
-    let s2 = sh.downgrade();
-    theme::follow(&sh, move |w| {
-        if let Some(s) = s2.upgrade() {
-            // all in one line under the desktop, so that they are seen without scrolling; in a small
-            // window, which scrolls as a whole, large enough to know each by its picture
-            s.set_columns(9.0, 4.0, Some(if w == Width::Small { 2 } else { n.max(1) }));
-        }
-    });
     b.append(&sh);
     b
 }
@@ -686,61 +662,30 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     holder.upcast()
 }
 
+/// The part that has this group, option or setting.
+fn part_of(ctx: &Ctx, at: Option<&str>) -> Option<&'static crate::order::Part> {
+    crate::order::find("center-look", at, Some(ctx)).map(|f| f.1)
+}
+
 fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: Option<String>) {
-    let mut ids: Vec<String> = TABS.iter().map(|s| s.to_string()).collect();
-    ids.extend(lc.look.sections.iter().map(|s| s.id.clone()).filter(|s| !TABS.contains(&s.as_str())));
-    let groups = |id: &str| lc.groups(id, crate::i18n::is_arabic()).into_iter().cloned().collect::<Vec<Choice>>();
-    let center = st.mode.get() == Mode::Center;
-    let sections: Vec<Section> = if center {
-        crate::order::all().filter(|(_, p)| p.page == "center-look").map(|(_, p)| Section { groups: p.sections.iter().flat_map(|s| groups(s)).collect(), id: p.id.into(), part: Some(p) }).collect()
-    } else {
-        ids.into_iter().map(|id| Section { groups: groups(&id), id, part: None }).filter(|s| !s.groups.is_empty()).collect()
-    };
-    if sections.is_empty() {
-        return;
-    }
+    // opened at a part, a group or an option; else where one was
+    let last = st.waiting.borrow().look_tab.clone();
+    let Some(first) = part_of(ctx, at.as_deref().or(last.as_deref())) else { return };
     st.waiting_from_env(ctx);
     // what was carried out meanwhile waits no longer
     st.waiting.borrow_mut().look.retain(|g, id| current(ctx, &lc, g).as_ref() != Some(id) || (lc.login_outdated && id == LOGIN_MATCH));
-    let name = |s: &Section| crate::i18n::try_tr(&format!("lk.t_{}", s.id)).map(str::to_string).unwrap_or_else(|| lc.look.sections.iter().find(|x| x.id == s.id).map(|x| x.name_in(lang()).to_string()).unwrap_or_default());
-    // (in the control center the strip has them)
-    let tabs: Vec<(String, Option<usize>)> = if center { vec![] } else { sections.iter().map(|s| (name(s), Some(0))).collect() };
-    // opened at a section, a group or an option; else where one was
-    let last = st.waiting.borrow().look_tab.clone();
-    let has = |s: &Section, w: &String| s.id == *w || s.part.is_some_and(|p| p.sections.contains(&w.as_str()) || p.tweaks.contains(&w.as_str())) || s.groups.iter().any(|g| g.id == *w || lc.look.options(&g.id, &ctx.tweaks).iter().any(|t| t.id == *w));
-    let first = at.as_ref().and_then(|w| sections.iter().position(|s| has(s, w))).or_else(|| last.and_then(|w| sections.iter().position(|s| has(s, &w)))).unwrap_or(0);
-    let slot: Rc<RefCell<Weak<Ui>>> = Rc::default();
-    let s2 = slot.clone();
-    let head = Head::new(&tabs, move |i| {
-        let u = s2.borrow().upgrade();
-        if let Some((u, st)) = u.and_then(|u| u.st.upgrade().map(|st| (u, st))) {
-            open(&u, &st, i);
-        }
-    });
     let said = label("", &["look-said"]);
-    said.set_lines(2);
     said.set_ellipsize(gtk::pango::EllipsizeMode::End);
     said.set_valign(gtk::Align::Start);
     said.set_yalign(0.0);
+    said.set_hexpand(true);
     let preview = Pic::free(Box::new(|_, _, _, _| {}), 300.0);
     preview.add_css_class("look-preview");
-    let (p, l) = (preview.downgrade(), said.downgrade());
-    theme::follow(&preview, move |w| {
-        let (Some(p), Some(l)) = (p.upgrade(), l.upgrade()) else { return };
-        // the ready looks are to be seen, too: in a small window, and in a very wide one, which is
-        // low for its width
-        p.set_shape(match w {
-            Width::Small => SHAPE * 1.33,
-            Width::Widest => SHAPE * 1.25,
-            _ => SHAPE * 1.16,
-        });
-        l.set_lines(if w == Width::Small { 1 } else { 2 });
-    });
+    preview.set_valign(gtk::Align::Start);
     let act = gtk::Stack::builder().hhomogeneous(false).vhomogeneous(true).build();
     act.add_css_class("look-use");
     let line = |id: &str, w: &[&gtk::Widget]| {
-        let b = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        b.set_valign(gtk::Align::Center);
+        let b = adw::WrapBox::builder().child_spacing(8).line_spacing(6).valign(gtk::Align::Center).build();
         w.iter().for_each(|w| b.append(*w));
         act.add_named(&b, Some(id));
     };
@@ -762,13 +707,15 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
         lc: RefCell::new(lc),
         used: RefCell::default(),
         turn: Cell::new(0),
-        sections,
-        head,
-        shelf: Shelf::new(13.0, 7.0),
+        status: kit::status(st),
+        rooms: Cols::with(470, 3, 18),
         open: Cell::new(first),
         cards: RefCell::default(),
-        guests: RefCell::default(),
+        rows: RefCell::default(),
         ready: RefCell::default(),
+        day: Cell::new(false),
+        slot: RefCell::default(),
+        lay: RefCell::new(Rc::new(|| {})),
         preview,
         said,
         way: Rc::default(),
@@ -782,25 +729,21 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
         past: Cell::new(false),
         tag,
     });
-    let u = Rc::downgrade(&ui);
-    ui.go.connect_clicked(move |_| {
-        if let Some(u) = u.upgrade() {
-            u.use_it();
-        }
-    });
-    let u = Rc::downgrade(&ui);
-    ui.out.connect_clicked(move |_| {
-        if let Some(u) = u.upgrade() {
-            let own: Vec<(String, String)> = u.tried.borrow().clone().into_iter().collect();
-            u.take_out(own.iter().map(|x| x.0.as_str()));
-            u.look_at(&own);
-        }
-    });
-    let u = Rc::downgrade(&ui);
-    ui.back.connect_clicked(move |_| {
-        if let Some(u) = u.upgrade() {
-            u.put_back();
-        }
+    ui.day.set(ui.light(st));
+    let on = |b: &gtk::Button, f: fn(&Ui)| {
+        let u = Rc::downgrade(&ui);
+        b.connect_clicked(move |_| {
+            if let Some(u) = u.upgrade() {
+                f(&u);
+            }
+        });
+    };
+    on(&ui.go, Ui::use_it);
+    on(&ui.back, Ui::put_back);
+    on(&ui.out, |u| {
+        let own: Picks = u.tried.borrow().clone().into_iter().collect();
+        u.take_out(own.iter().map(|x| x.0.as_str()));
+        u.look_at(&own);
     });
     let u = Rc::downgrade(&ui);
     ui.compare.on_change(move |id| {
@@ -809,47 +752,7 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
             u.sync();
         }
     });
-    slot.replace(Rc::downgrade(&ui));
-    let left = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    left.add_css_class("look-court");
-    let over = gtk::Overlay::new();
-    over.set_child(Some(&ui.preview));
-    over.add_overlay(&ui.tag);
-    left.append(&over);
-    left.append(&ui.said);
-    left.append(&ui.act);
-    left.append(&ready(&ui, st));
-    if let Some(b) = unmet(&ui) {
-        left.append(&b);
-    }
-    if ui.brings() {
-        left.append(&label(tr("look.bundle_d"), &["group-note"]));
-    }
-    if !ui.lc().plasma && ui.lc().hidden_groups() > 0 {
-        left.append(&label(&trf("look.kde_hidden_d", &[&ui.lc().hidden_groups()]), &["group-note"]));
-    }
-    // each half scrolls for itself; in a small window they scroll together, as one page
-    let scroll = |w: &gtk::Widget, whole: bool| {
-        let s = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(w).vexpand(true).hexpand(true).build();
-        s.add_css_class("shelf-in");
-        let s2 = s.downgrade();
-        theme::follow(&s, move |w| {
-            if let Some(s) = s2.upgrade() {
-                s.set_vscrollbar_policy(if (w == Width::Small) == whole { gtk::PolicyType::Automatic } else { gtk::PolicyType::Never });
-            }
-        });
-        s
-    };
-    let g = gtk::Grid::new();
-    g.set_column_homogeneous(true);
-    g.add_css_class("look-grid");
-    g.attach(&scroll(left.upcast_ref(), false), 0, 0, 2, 1);
-    g.attach(&scroll(ui.shelf.upcast_ref(), false), 2, 0, 3, 1);
-    let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    page.add_css_class("pg");
-    page.set_vexpand(true);
-    page.append(&ui.head.root);
-    page.append(&scroll(g.upcast_ref(), true));
+    let page = lay_out(&ui, st);
     holder.append(&page);
     let u = Rc::downgrade(&ui);
     st.waits(move || {
@@ -878,33 +781,161 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
             crate::pic::draw_again(p.upcast_ref());
         }
     });
-    ui.head.light(first);
-    ui.near.replace(at.as_ref().and_then(|w| ui.sections[first].groups.iter().find(|g| g.id == *w || ui.lc().look.options(&g.id, &ctx.tweaks).iter().any(|t| t.id == *w))).map(|g| g.id.clone()));
-    open(&ui, st, first);
-    // another part: only the cards are others, the desktop beside them stays
+    if let Some(g) = at.as_deref().and_then(|a| ctx.tweak(a).and_then(|t| t.choice.clone()).or_else(|| ctx.look.choice(a).map(|c| c.id.clone()))) {
+        ui.near.replace(Some(g));
+    }
+    st.is_at(first);
+    open(&ui, st, first, at.as_deref());
     let u = Rc::downgrade(&ui);
     st.on_part(move |part| {
         let Some((u, st)) = u.upgrade().and_then(|u| u.st.upgrade().map(|st| (u, st))) else { return false };
-        let i = u.sections.iter().position(|s| s.id == part);
-        if let Some(i) = i {
-            open(&u, &st, i);
+        let p = crate::order::by_id(part).map(|f| f.1).filter(|p| p.page == "center-look");
+        if let Some(p) = p {
+            open(&u, &st, p, None);
         }
-        i.is_some()
+        p.is_some()
     });
-    // the one that was looked for (a whole part is nothing to point at)
-    if let Some(id) = at.filter(|a| crate::order::by_id(a).is_none()) {
-        if ui.guests.borrow().as_ref().is_some_and(|g| g.find(&id)) {
-            st.keep(ui.clone());
-            return;
-        }
-        let c = ui.cards.borrow().iter().find(|c| c.id == id || c.group == id).map(|c| c.card.clone());
-        if let Some(c) = c {
-            c.mark("found", ctx.tweak(&id).is_some());
-            c.grab();
-            shelf::show(&c);
-        }
-    }
     st.keep(ui);
+}
+
+/// Show a part, and in it the one that was looked for.
+fn open(ui: &Rc<Ui>, st: &Rc<Studio>, p: &'static crate::order::Part, at: Option<&str>) {
+    ui.open.set(p);
+    // (another part: what was looked at in the last one is over)
+    ui.tried.borrow_mut().clear();
+    ui.past.set(false);
+    ui.way.set(0.0);
+    st.waiting.borrow_mut().look_tab = Some(p.id.into());
+    ui.cards.take();
+    ui.rows.take();
+    ui.slot.take();
+    while let Some(c) = ui.rooms.first_child() {
+        c.unparent();
+    }
+    parts::fill(ui, st, p, at);
+    let lay = ui.lay.borrow().clone();
+    lay();
+    ui.sync();
+    if let Some(at) = at.filter(|a| crate::order::by_id(a).is_none()) {
+        // (a picture may stand for several options: it has the name of the first)
+        let first = ui.cards.borrow().iter().find(|c| c.picks.iter().any(|(g, id)| g == at || same(id, at))).and_then(|c| c.picks.first().map(|p| p.1.clone()));
+        kit::arrive_at(&ui.rooms, first.as_deref().unwrap_or(at));
+    }
+}
+
+/// The heading over two halves: the desktop in small with what belongs to it, and the settings. Each
+/// scrolls for itself. In a small window all of it is one page, with the words beside the desktop.
+fn lay_out(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
+    let over = gtk::Overlay::new();
+    over.set_child(Some(&ui.preview));
+    over.add_overlay(&ui.tag);
+    let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    words.append(&ui.said);
+    words.append(&ui.act);
+    let ready = ready(ui, st);
+    let notes = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    if let Some(b) = unmet(ui) {
+        notes.append(&b);
+    }
+    if !ui.lc().plasma && ui.lc().hidden_groups() > 0 {
+        notes.append(&label(&trf("look.kde_hidden_d", &[&ui.lc().hidden_groups()]), &["group-note"]));
+    }
+    notes.set_visible(notes.first_child().is_some());
+    let left = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    left.add_css_class("look-court");
+    left.add_css_class("look-end");
+    let scroll = |w: &gtk::Widget| {
+        let s = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(w).vexpand(true).hexpand(true).build();
+        s.add_css_class("shelf-in");
+        s
+    };
+    let half = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let g = gtk::Grid::new();
+    g.set_column_homogeneous(true);
+    g.add_css_class("look-grid");
+    half.add_css_class("look-end");
+    let (ls, rs, all) = (scroll(left.upcast_ref()), scroll(half.upcast_ref()), scroll(g.upcast_ref()));
+    let (turn, show_turn) = parts::light_or_dark(ui);
+    let u = Rc::downgrade(ui);
+    let g2 = g.clone();
+    let lay: Rc<dyn Fn()> = Rc::new(move || {
+        let Some(u) = u.upgrade() else { return };
+        let part = u.open.get().id;
+        let (small, overall, words_only) = (theme::width() == Width::Small, part == "colors", part == "access");
+        for w in [over.upcast_ref::<gtk::Widget>(), words.upcast_ref(), ready.upcast_ref(), notes.upcast_ref()] {
+            w.unparent();
+        }
+        ls.unparent();
+        rs.unparent();
+        u.rooms.unparent();
+        turn.unparent();
+        if let Some(s) = u.slot.borrow().clone() {
+            if small { words.prepend(&turn) } else { s.append(&turn) }
+            let mut rows = u.rows.borrow_mut();
+            if !rows.iter().any(|r| Rc::ptr_eq(r, &show_turn)) {
+                rows.push(show_turn.clone());
+            }
+        }
+        let gap = if small { theme::rem(1.0) } else { 0 };
+        if small { g2.add_css_class("look-end") } else { g2.remove_css_class("look-end") }
+        g2.set_column_spacing(gap as u32);
+        g2.set_row_spacing(gap as u32);
+        ready.set_visible(overall);
+        u.preview.set_shape(if small { 1.75 } else if overall { if theme::width() == Width::Widest { 2.1 } else { 1.95 } } else { SHAPE });
+        u.said.set_lines(if small { 5 } else { 3 });
+        // (the ready looks are to be seen, too: there the button is beside the words)
+        let beside = overall && !small;
+        words.set_orientation(if beside { gtk::Orientation::Horizontal } else { gtk::Orientation::Vertical });
+        u.act.set_valign(if beside { gtk::Align::Start } else { gtk::Align::Fill });
+        // (as wide as the widest row in it: the words beside it keep their lines)
+        u.act.set_size_request(if beside { theme::rem(20.5) } else { -1 }, -1);
+        for row in ["none", "use", "out", "after"].iter().filter_map(|n| u.act.child_by_name(n)) {
+            row.set_halign(if beside { gtk::Align::End } else { gtk::Align::Fill });
+        }
+        let room = |w: &gtk::Widget, x, y, a| g2.attach(w, x, y, a, 1);
+        match (words_only, small) {
+            (true, true) => room(u.rooms.upcast_ref(), 0, 0, 5),
+            (false, true) => {
+                room(over.upcast_ref(), 0, 0, 3);
+                room(words.upcast_ref(), 3, 0, 2);
+                room(ready.upcast_ref(), 0, 1, 5);
+                room(notes.upcast_ref(), 0, 2, 5);
+                room(u.rooms.upcast_ref(), 0, 3, 5);
+            }
+            _ => {
+                half.append(&u.rooms);
+                if words_only {
+                    room(rs.upcast_ref(), 0, 0, 5);
+                } else {
+                    for w in [over.upcast_ref::<gtk::Widget>(), words.upcast_ref(), ready.upcast_ref(), notes.upcast_ref()] {
+                        left.append(w);
+                    }
+                    room(ls.upcast_ref(), 0, 0, if overall { 3 } else { 2 });
+                    room(rs.upcast_ref(), if overall { 3 } else { 2 }, 0, if overall { 2 } else { 3 });
+                }
+            }
+        }
+    });
+    ui.lay.replace(lay);
+    let (a2, u) = (all.downgrade(), Rc::downgrade(ui));
+    let before = Cell::new(None);
+    theme::follow(&all, move |w| {
+        let (Some(a), Some(u)) = (a2.upgrade(), u.upgrade()) else { return };
+        let small = w == Width::Small;
+        if before.replace(Some(w)) != Some(w) {
+            a.set_vscrollbar_policy(if small { gtk::PolicyType::Automatic } else { gtk::PolicyType::Never });
+            let lay = u.lay.borrow().clone();
+            lay();
+        }
+    });
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    page.add_css_class("pg");
+    page.add_css_class("k-page");
+    page.add_css_class("look-pg");
+    page.set_vexpand(true);
+    page.append(&ui.status.root);
+    page.append(&all);
+    page
 }
 
 #[cfg(test)]
@@ -912,6 +943,20 @@ mod tests {
     use super::*;
     use crate::lookdata::GroupRun;
     use andalus_core::look::Current;
+
+    #[test]
+    fn day_and_night_are_the_same_thing() {
+        let all = andalus_core::tweaks::load().unwrap();
+        for (d, l) in PAIRS {
+            let group = |id: &str| all.iter().find(|t| t.id == id).and_then(|t| t.choice.clone()).unwrap_or_else(|| panic!("{id}"));
+            assert_eq!(group(d), group(l));
+            assert!(same(d, l) && side(d, true) == l && side(d, false) == d && side(l, true) == l);
+        }
+        assert_eq!(side("look-colors-breeze-light", false), "look-colors-breeze-dark");
+        assert_eq!(side("look-plasma-default", false), "look-plasma-default");
+        assert_eq!(side("look-colors-nord", true), "look-colors-nord");
+        assert!(!same("look-colors-nord", "look-colors-breeze-dark"));
+    }
 
     #[test]
     fn a_before_is_only_what_andalus_changed() {
