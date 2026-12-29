@@ -66,15 +66,24 @@
 //! Devices page; no program is started. ANDALUS_CENTER_SCREENS_TRY=<right|left|mirror|game> presses
 //! that setup when the page opens, ANDALUS_CENTER_ASK_SHOT=<file.png> saves the question that follows.
 mod apply_view;
+// (the page Bluetooth comes next)
+#[cfg_attr(not(test), allow(dead_code))]
+mod bluez;
 mod changes;
 mod choices;
 mod column;
 mod config;
 mod court;
 mod desktop;
+// (the page Sound comes next)
+#[cfg_attr(not(test), allow(dead_code))]
+mod dial;
 mod engine;
 mod find;
 mod frame;
+// (Home's doors use it)
+#[allow(dead_code)]
+mod glance;
 mod glyph;
 mod i18n;
 mod kdeconnect;

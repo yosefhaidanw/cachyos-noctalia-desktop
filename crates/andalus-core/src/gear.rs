@@ -177,6 +177,9 @@ pub struct Fit {
     /// every device of `kind`
     #[serde(default)]
     all: bool,
+    /// not the app for it, only one more that some people want: told after the other, if there is one
+    #[serde(default)]
+    pub aside: bool,
     pub version: String,
     pub source: String,
     pub read: String,
@@ -268,10 +271,19 @@ impl Table {
 
     /// The app made for this device: the first list it is on.
     pub fn app(&self, d: &Device) -> Option<&Fit> {
+        self.first(d, false)
+    }
+
+    /// One more app some people want for it, with what it needs or is good for in its words.
+    pub fn aside(&self, d: &Device) -> Option<&Fit> {
+        self.first(d, true)
+    }
+
+    fn first(&self, d: &Device, aside: bool) -> Option<&Fit> {
         if d.link == Link::Inside {
             return None;
         }
-        self.fit.iter().find(|f| {
+        self.fit.iter().filter(|f| f.aside == aside).find(|f| {
             let by_number = if d.link == Link::Bluetooth { has(&f.bluetooth, d.id) } else { has(&f.usb, d.id) || has(&f.receivers, d.host) };
             by_number || f.all && f.kind == Some(d.kind)
         })

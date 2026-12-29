@@ -22,6 +22,7 @@ pub mod plural;
 pub mod phone;
 pub mod report;
 pub mod sensors;
+pub mod sound7;
 pub mod space;
 pub mod stage;
 pub mod startup;
@@ -79,4 +80,5 @@ pub fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'sta
         .chain(kit::STRINGS)
         .chain(undo7::STRINGS)
         .chain(input7::STRINGS)
+        .chain(sound7::STRINGS)
 }

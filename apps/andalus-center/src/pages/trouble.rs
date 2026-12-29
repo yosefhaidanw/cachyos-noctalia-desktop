@@ -298,7 +298,9 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec
             area_title.set_label(tr(p.name));
             area_sub.set_label(p.said());
             check_area.set_visible(false);
-            body.append(&super::scrolls(&area));
+            let s = super::scrolls(&area);
+            s.set_vexpand(true);
+            body.append(&s);
             return;
         }
         // (what checks them all stands with them, not beside the page's name)

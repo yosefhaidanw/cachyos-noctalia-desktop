@@ -1349,7 +1349,7 @@ fn program(dir: &Path, comm: &str) -> String {
 }
 
 /// What the installed desktop files call the programs.
-struct Apps(Vec<App>);
+pub(crate) struct Apps(Vec<App>);
 
 struct App {
     id: String,
@@ -1360,7 +1360,7 @@ struct App {
 }
 
 impl Apps {
-    fn read(root: &Path) -> Apps {
+    pub(crate) fn read(root: &Path) -> Apps {
         let mut dirs = vec![];
         if root == Path::new("/") {
             let home = crate::data::home().join(".local/share");
@@ -1383,6 +1383,16 @@ impl Apps {
             return known(a);
         }
         (programs.into_iter().next().unwrap_or_default(), None)
+    }
+
+    /// (name, desktop file) of a desktop file's id.
+    pub(crate) fn by_id(&self, id: &str) -> Option<(String, String)> {
+        self.0.iter().find(|a| a.id.eq_ignore_ascii_case(id)).map(|a| (a.name.clone(), a.id.clone()))
+    }
+
+    /// The same of the program with that file name.
+    pub(crate) fn by_program(&self, p: &str) -> Option<(String, String)> {
+        self.of_program(p).map(|a| (a.name.clone(), a.id.clone()))
     }
 
     fn of_program(&self, p: &str) -> Option<&App> {

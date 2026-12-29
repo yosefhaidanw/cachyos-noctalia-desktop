@@ -280,7 +280,7 @@ fn a_laptop_has_its_own_keyboard_and_touchpad_last() {
 
 #[test]
 fn a_handheld_has_a_controller_and_no_keyboard() {
-    assert_eq!(lines("hand", handheld), ["Xbox Series controller | Controller | Cable | - | antimicrox", " | Controller | Inside | - | -"]);
+    assert_eq!(lines("hand", handheld), ["Xbox Series controller | Controller | Cable | - | -", " | Controller | Inside | - | -"]);
 }
 
 #[test]
@@ -290,7 +290,7 @@ fn bluetooth_devices_are_real_ones_among_the_made_up() {
         "MX Keys | Keyboard | Bluetooth | 18 Discharging | solaar",
         "WH-1000XM5 | Headset | Bluetooth | 80 Unknown | -",
         "Kitchen | Sound | Bluetooth | 50 Unknown | -",
-        "PlayStation 5 controller | Controller | Bluetooth | 60 Charging | antimicrox",
+        "PlayStation 5 controller | Controller | Bluetooth | 60 Charging | -",
     ]);
 }
 
@@ -361,6 +361,20 @@ fn names_are_plain() {
         assert_eq!(plain(product, maker), name);
     }
     assert!(says_nothing("USB Keyboard") && says_nothing("Wireless Controller") && !says_nothing("Razer Mouse"));
+}
+
+/// What needs a driver of its own, or is good for few, is never told as the app made for it.
+#[test]
+fn one_more_app_stands_aside() {
+    let t = table();
+    let of = |kind, usb: &str| {
+        let d = Device { kind, link: Link::Cable, id: id(usb), ..Default::default() };
+        (t.app(&d).map(|f| f.app.as_str()), t.aside(&d).map(|f| f.app.as_str()))
+    };
+    assert_eq!(of(Kind::Controller, "2dc8:0001"), (None, Some("antimicrox")));
+    assert_eq!(of(Kind::Mouse, "1532:0084"), (Some("openrgb"), Some("openrazer")));
+    assert_eq!(of(Kind::Keyboard, "1b1c:1b13"), (Some("openrgb"), Some("ckb-next")));
+    assert_eq!(of(Kind::Mouse, "046d:c08b"), (Some("piper"), None));
 }
 
 #[test]

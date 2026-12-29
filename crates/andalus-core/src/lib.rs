@@ -18,6 +18,7 @@ macro_rules! t {
 pub mod anticheat;
 pub mod apply;
 pub mod brightness;
+pub mod audio;
 pub mod catalog;
 pub mod cities;
 pub mod data;
@@ -47,6 +48,7 @@ pub mod look;
 pub mod pack;
 pub mod phone;
 pub mod plan;
+pub mod printing;
 pub mod pointer;
 pub mod profile;
 pub mod report;
