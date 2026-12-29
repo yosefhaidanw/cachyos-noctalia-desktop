@@ -276,6 +276,7 @@ pub fn load() -> Result<Ctx, String> {
         (states, joined(hw.join()), joined(look.join()))
     });
     let look = Arc::new(look?);
+    let waits: HashMap<_, _> = tw.iter().map(|t| (t.id.clone(), andalus_core::now::waits(t, &cat, &sys))).collect();
     // later reads (Look page, plans) are live again
     sys.memo = None;
     // a tweak with `includes` (kde-settings, the Andalus desktop) also counts its included parts
@@ -287,7 +288,6 @@ pub fn load() -> Result<Ctx, String> {
         let own = states[&t.id].clone();
         states.insert(t.id.clone(), andalus_core::tweaks::combine_states(own, parts));
     }
-    let waits: HashMap<_, _> = tw.iter().map(|t| (t.id.clone(), andalus_core::now::waits(t, &cat, &sys))).collect();
     let helper = andalus_core::apply::helper_available();
     let pre = Default::default();
     let hostname = std::fs::read_to_string("/etc/hostname").unwrap_or_default().trim().to_string();

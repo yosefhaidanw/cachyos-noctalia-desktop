@@ -91,6 +91,13 @@ pub fn why_waits(st: &Studio, id: &str) -> Option<String> {
     st.ctx.borrow().as_ref().and_then(|c| wait(c, id)).map(|w| words(&w))
 }
 
+/// The same for several at a time. What has to be installed comes first: it says the most.
+pub fn why_wait(st: &Studio, ids: &[&String]) -> Option<String> {
+    let ctx = st.ctx.borrow().clone()?;
+    let all: Vec<Wait> = ids.iter().filter_map(|id| wait(&ctx, id)).collect();
+    all.iter().find(|w| matches!(w, Wait::Missing(_))).or(all.first()).map(words)
+}
+
 fn words(w: &Wait) -> String {
     match w {
         Wait::Missing(p) => trf("un.w_missing", &[&ltr(p)]),
@@ -410,6 +417,11 @@ fn undone(ctx: &Ctx, ids: &[String]) -> String {
 }
 
 fn message(ctx: &Ctx, ids: &[String], on: bool, shows: TakesEffect) -> String {
+    // light or dark: KDE's and GTK 3's programs turn while they are open (with KDE's GTK service);
+    // GTK 4 reads its colours once, when a program starts
+    if let Some(light) = crate::pages::looks::side_of(ctx, ids).filter(|_| on) {
+        return tr(if light { "un.light" } else { "un.dark" }).into();
+    }
     let text = match ids {
         // ("Icons: Papirus" says it all)
         [id] if on && ctx.tweak(id).is_some_and(|t| t.choice.is_some()) => name(ctx, id),

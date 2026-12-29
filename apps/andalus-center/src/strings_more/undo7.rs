@@ -5,6 +5,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("un.on", "{}: on", "{}: يعمل"),
     ("un.off", "{}: off", "{}: متوقف"),
     ("un.reopen", "{} · in apps you open from now on", "{} · في التطبيقات التي تفتحها من الآن"),
+    ("un.light", "Light now · some open apps follow when you open them again", "فاتح الآن · بعض التطبيقات المفتوحة تتبع حين تفتحها من جديد"),
+    ("un.dark", "Dark now · some open apps follow when you open them again", "داكن الآن · بعض التطبيقات المفتوحة تتبع حين تفتحها من جديد"),
     ("un.login", "{} · after you sign in again", "{} · بعد أن تسجّل الدخول من جديد"),
     ("un.undone", "{}: as it was before", "{}: عاد كما كان"),
     ("un.why", "Why?", "لماذا؟"),

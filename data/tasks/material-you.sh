@@ -41,6 +41,12 @@ if made && { running || ! in_plasma; }; then [ "$CHECK" = 1 ] || echo "Material 
 if [ "$CHECK" = 1 ]; then differ "start kde-material-you-colors (it makes the colour schemes and follows the wallpaper)"; finish; fi
 have kde-material-you-colors || { echo "kde-material-you-colors is not installed (catalog app KDE Material You Colors, AUR)" >&2; exit 1; }
 user_bus || { echo "no session bus: the colours are generated at the next login (autostart)"; exit 0; }
+# (the colours are there and only the program was closed: it is started again, and what the first time
+# noted for Undo stays as it is)
+if made && [ -d "$STATE" ]; then
+  setsid -f kde-material-you-colors >/dev/null 2>&1 < /dev/null
+  echo "Material You colours: started again"; exit 0
+fi
 if [ ! -d "$STATE" ]; then
   mkdir -p "$STATE"
   [ -n "$(echo "$DATA_HOME"/color-schemes/MaterialYou*.colors)" ] || : > "$STATE/no-schemes"

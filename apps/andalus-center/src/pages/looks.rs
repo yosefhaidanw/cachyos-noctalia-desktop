@@ -56,6 +56,14 @@ fn side(id: &str, light: bool) -> &str {
     p.map_or(id, |p| if light { p.1 } else if id == "look-plasma-default" { id } else { p.0 })
 }
 
+/// Is this the light/dark switch: the colours and more, each with a half for the day and one for the
+/// night, all of the same side? Then: is it the light one?
+pub fn side_of(ctx: &Ctx, ids: &[String]) -> Option<bool> {
+    let all = |light: bool| ids.iter().all(|id| PAIRS.iter().any(|p| if light { p.1 == id } else { p.0 == id }));
+    let colours = ids.iter().any(|id| ctx.tweak(id).is_some_and(|t| t.choice.as_deref() == Some("colors")));
+    (ids.len() > 1 && colours).then(|| [true, false].into_iter().find(|l| all(*l))).flatten()
+}
+
 /// Are they the same but for day and night?
 fn same(a: &str, b: &str) -> bool {
     side(a, true) == side(b, true)
@@ -437,7 +445,7 @@ impl Ui {
         } else if new.is_empty() {
             (tr(if waits { "lk7.other" } else { "lk7.in_use" }).to_string(), "lk7.keep", if waits { "use" } else { "none" })
         } else {
-            match new.iter().find_map(|id| now::why_waits(st, id).or_else(|| (!now::can_be_now(st, id)).then(String::new))) {
+            match now::why_wait(st, &new).or_else(|| new.iter().any(|id| !now::can_be_now(st, id)).then(String::new)) {
                 Some(why) => (why, "lk7.add", "use"),
                 None => (String::new(), "lk7.use", "use"),
             }
