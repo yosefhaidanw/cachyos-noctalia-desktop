@@ -26,8 +26,8 @@ pub fn short(t: &Tweak) -> String {
 pub fn icon_of(t: &Tweak) -> &'static str {
     let name = match t.id.as_str() {
         "ntsync" | "gamemode-group" | "game-power" | "dual-gpu-games" => "input-gaming",
-        "bluetooth" => "bluetooth",
-        "drivers" => "computer",
+        "bluetooth" | "headset-sound" => "bluetooth",
+        "drivers" | "printing" => "computer",
         "hello-autostart-off" => "system-run",
         "remove-orphans" => "edit-clear-all",
         "brave-debloat" | "brave-user" => "web-browser",

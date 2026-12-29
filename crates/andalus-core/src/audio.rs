@@ -636,6 +636,11 @@ impl Watch {
         });
         Some(Watch(c))
     }
+
+    /// The sound service went away, and this with it: start another.
+    pub fn ended(&mut self) -> bool {
+        self.0.try_wait().ok().flatten().is_some()
+    }
 }
 
 impl Drop for Watch {

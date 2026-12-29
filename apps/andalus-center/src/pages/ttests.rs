@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 /// Screenshots and tests: ANDALUS_CENTER_TT_FAKE=1 runs no program and reads no device (every
 /// test fits; canned devices, levels and results); ANDALUS_CENTER_TT_RUN=<test,…|all> starts
 /// those tests when the area opens.
-fn fake() -> bool {
+pub(super) fn fake() -> bool {
     std::env::var_os("ANDALUS_CENTER_TT_FAKE").is_some_and(|v| !v.is_empty())
 }
 
@@ -72,17 +72,17 @@ const DEFS: &[Def] = &[
 
 /// A running test: the stop flag its worker watches and the programs it started (killed on stop).
 #[derive(Clone, Default)]
-struct Run {
+pub(super) struct Run {
     stop: Arc<AtomicBool>,
     kids: Arc<Mutex<Vec<Child>>>,
 }
 
 impl Run {
-    fn stopped(&self) -> bool {
+    pub(super) fn stopped(&self) -> bool {
         self.stop.load(Ordering::Relaxed)
     }
 
-    fn stop(&self) {
+    pub(super) fn stop(&self) {
         self.stop.store(true, Ordering::Relaxed);
         if let Ok(mut k) = self.kids.lock() {
             for c in k.iter_mut() {
@@ -92,7 +92,7 @@ impl Run {
     }
 
     /// Start a program (its stdout piped when `out`); it is killed when the test stops.
-    fn spawn(&self, mut c: Command, out: bool) -> Result<Option<std::process::ChildStdout>, String> {
+    pub(super) fn spawn(&self, mut c: Command, out: bool) -> Result<Option<std::process::ChildStdout>, String> {
         let name = c.get_program().to_string_lossy().to_string();
         let mut ch = c.stdin(Stdio::null()).stdout(if out { Stdio::piped() } else { Stdio::null() }).stderr(Stdio::null()).spawn().map_err(|e| format!("{name}: {e}"))?;
         let so = ch.stdout.take();
@@ -107,7 +107,7 @@ impl Run {
 
     /// Wait for the programs started so far (polling, so Stop can kill them). Ok(true) when the
     /// last one exited with 0.
-    fn wait(&self) -> bool {
+    pub(super) fn wait(&self) -> bool {
         loop {
             let done = match self.kids.lock() {
                 Ok(mut k) => k.iter_mut().all(|c| c.try_wait().ok().flatten().is_some()),
@@ -132,7 +132,7 @@ impl Run {
     }
 
     /// Sleep in small steps; false when stopped meanwhile.
-    fn nap(&self, ms: u64) -> bool {
+    pub(super) fn nap(&self, ms: u64) -> bool {
         let t = Instant::now();
         while t.elapsed() < Duration::from_millis(ms) {
             if self.stopped() {
@@ -689,14 +689,14 @@ fn mic_setup(st: &Rc<Studio>, r: &Rc<TRow>) {
     r.add(&b);
 }
 
-enum Mic {
+pub(super) enum Mic {
     Level(f32, f64),
     Playing,
     Done(f32),
     Failed(String),
 }
 
-const MIC_SECS: f64 = 5.0;
+pub(super) const MIC_SECS: f64 = 5.0;
 
 fn mic_start(st: &Rc<Studio>, r: &Rc<TRow>) {
     let run = r.begin(false);
@@ -783,7 +783,7 @@ fn mic_start(st: &Rc<Studio>, r: &Rc<TRow>) {
 
 /// Record MIC_SECS seconds (the level sent ~30 times a second), then play it back. The loudest
 /// moment in dBFS.
-fn mic_worker(run: &Run, dev: Option<&str>, tx: &async_channel::Sender<Mic>) -> Result<f32, String> {
+pub(super) fn mic_worker(run: &Run, dev: Option<&str>, tx: &async_channel::Sender<Mic>) -> Result<f32, String> {
     let block = (tt::REC_RATE / 30) as usize;
     let total = (tt::REC_RATE as f64 * MIC_SECS) as usize;
     let mut all: Vec<i16> = Vec::with_capacity(total);

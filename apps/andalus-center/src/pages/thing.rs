@@ -12,11 +12,6 @@ use crate::widgets::label;
 use adw::prelude::*;
 use std::rc::Rc;
 
-/// The parts whose repairs are shown on their own page, not only linked.
-pub fn repairs_here(p: &Part) -> bool {
-    p.page == order::THING && matches!(p.id, "sound" | "bluetooth" | "printers")
-}
-
 /// The doors to KDE's pages, those that are there on this PC.
 fn doors(st: &Rc<Studio>, p: &'static Part) -> gtk::Box {
     let b = room();
@@ -48,6 +43,9 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         "net" => return super::net::build(st, own(at)),
         "firewall" => return super::firewall::build(st, own(at)),
         "speed" => return super::speed::build(st, at == "speed-more"),
+        "sound" => return super::sound::build(st),
+        "bluetooth" => return super::blue::build(st),
+        "printers" => return super::printers::build(st),
         _ => {}
     }
     let top = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -57,10 +55,6 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     }
     if !p.tweaks.is_empty() {
         Guests::shelf(st, &top, p.tweaks);
-    }
-    if repairs_here(p) {
-        top.set_margin_bottom(crate::theme::rem(1.2));
-        return super::trouble::part(st, p, &top);
     }
     let head = super::title(tr(p.name), p.said());
     let page = shelf::page(&head, &top);
