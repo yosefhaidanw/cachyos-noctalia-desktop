@@ -8,11 +8,11 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("or.fix", "Help", "المساعدة"),
     ("or.settings", "Andalus settings", "إعدادات أندلس"),
     // apps
-    ("or.get", "Get and remove", "تثبيت وإزالة"),
+    ("or.get", "Get apps", "تثبيت تطبيق"),
+    ("or.here", "On this PC", "المثبّت"),
     ("or.defaults", "Default apps", "التطبيقات الافتراضية"),
     ("or.defaults_d", "Which app opens your links, pictures, videos and files.", "أي تطبيق يفتح روابطك وصورك ومقاطعك وملفاتك."),
-    ("or.startup", "Starts with the PC", "ما يبدأ مع الحاسوب"),
-    ("or.browser", "Browser", "المتصفح"),
+    ("or.startup", "Starts with the PC", "يبدأ وحده"),
     ("or.windows", "Coming from Windows", "قادم من ويندوز"),
     // the look
     ("or.colors", "Colours", "الألوان"),

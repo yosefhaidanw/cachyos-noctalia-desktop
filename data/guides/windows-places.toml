@@ -46,7 +46,7 @@ open = ["page:updates"]
 id = "uninstall"
 name = { en = "Uninstall a program", ar = "إزالة برنامج" }
 find = "remove programs add حذف ازالة برامج uninstall program app برنامج تطبيق إزالة مسح"
-say = { en = "Apps → Get and remove → On this PC. Your own files are kept.", ar = "التطبيقات ← تثبيت وإزالة ← على جهازك. وتبقى ملفاتك كما هي." }
+say = { en = "Apps → On this PC. Your own files are kept.", ar = "التطبيقات ← المثبّت. وتبقى ملفاتك كما هي." }
 open = ["page:center-apps@here"]
 
 [[place]]

@@ -2,13 +2,13 @@
 //! the usual review), where the places of Windows are here, and the way to one's files on the
 //! Windows disk and to the browser's own import. Reached from Home, Apps, the end of the setup and
 //! the search. What it says is in data/guides; the rule for Windows disks in core's `windisk`.
-use super::home::{heading, room, short};
-use crate::engine::{self, Ctx, Level};
-use crate::glyph::Glyph;
+use super::apps::{pic, Ends};
+use crate::engine::{self, Ctx};
 use crate::i18n::{app_name, lang, tr, trf};
-use crate::shelf::{self, Head, Shelf};
+use crate::kit::*;
+use crate::shelf::Shelf;
 use crate::studio::Studio;
-use crate::theme::{self, Width};
+use crate::theme;
 use crate::udisks::{self, Fail};
 use crate::widgets::{self, label};
 use adw::prelude::*;
@@ -23,9 +23,19 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::rc::{Rc, Weak};
 
-const APPS: usize = 0;
-const PLACES: usize = 1;
-const FILES: usize = 2;
+const APPS: &str = "apps";
+const PLACES: &str = "places";
+const FILES: &str = "files";
+
+/// The places by what one wants to do, not by what Windows calls them.
+const WHERE: [(&str, &[&str]); 6] = [
+    ("wn.g_apps", &["uninstall", "exe", "store", "default-apps", "startup"]),
+    ("wn.g_files", &["my-files", "drives", "recycle-bin", "disk-management"]),
+    ("wn.g_look", &["snipping-tool", "display", "personalise", "night-light"]),
+    ("wn.g_devices", &["sound", "keyboard", "mouse", "printers", "network"]),
+    ("wn.g_system", &["control-panel", "task-manager", "drivers", "windows-update", "device-manager", "power", "cmd", "registry"]),
+    ("wn.g_wrong", &["troubleshooter", "restore-point", "firewall"]),
+];
 
 /// A disk whose folders are shown.
 struct Opened {
@@ -43,16 +53,11 @@ struct Ui {
     guide: Guide,
     /// where each place leads on this PC (none: only the answer)
     targets: Vec<Option<Target>>,
-    head: Rc<Head>,
+    ends: Rc<Ends>,
+    page: Page,
     entry: gtk::SearchEntry,
-    shelf: Shelf,
-    files: gtk::Box,
-    disks: gtk::Box,
-    tab: Cell<usize>,
-    /// the "+" buttons there are now, by app
-    adds: RefCell<Vec<(String, glib::WeakRef<gtk::Button>)>>,
-    /// the rows there are now, by the guide's id: the row and what takes the keyboard
-    rows: RefCell<Vec<(String, gtk::Widget)>>,
+    tabs: Choice,
+    disks: RefCell<gtk::Box>,
     opened: RefCell<HashMap<String, Opened>>,
     /// what was found last
     found: RefCell<Option<Vec<Disk>>>,
@@ -130,22 +135,6 @@ fn follow(st: &Rc<Studio>, t: &Target) {
 
 // --------------------------------------------------------------------------------------- rows
 
-fn pic(ctx: &Ctx, a: &App) -> gtk::Widget {
-    widgets::app_pic(a, ctx.cat.stand_in(a))
-}
-
-fn sign(name: &str) -> gtk::Widget {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    b.add_css_class("wn-sign");
-    b.set_valign(gtk::Align::Center);
-    let g = Glyph::new(name, 26);
-    g.set_hexpand(true);
-    g.set_halign(gtk::Align::Center);
-    b.append(&g);
-    b.set_hexpand(false);
-    b.upcast()
-}
-
 fn fit_word(f: Fit) -> &'static str {
     tr(match f {
         Fit::Same => "wn.same",
@@ -168,67 +157,10 @@ impl Ui {
         here.or_else(|| self.apps(p).next())
     }
 
-    fn toggle(&self, id: &str) {
-        let Some(st) = self.st.upgrade() else { return };
-        {
-            let mut w = st.waiting.borrow_mut();
-            if !w.apps.remove(id) {
-                w.apps.insert(id.to_string());
-            }
-        }
-        self.sync();
-    }
-
-    /// Show the choices, and how many wait.
-    fn sync(&self) {
-        let Some(st) = self.st.upgrade() else { return };
-        self.adds.borrow_mut().retain(|(id, b)| {
-            let Some(b) = b.upgrade() else { return false };
-            let on = st.waiting.borrow().apps.contains(id);
-            if on { b.add_css_class("on") } else { b.remove_css_class("on") }
-            if let Some(s) = b.child().and_downcast::<gtk::Stack>() {
-                s.set_visible_child_name(if on { "on" } else { "off" });
-            }
-            b.update_state(&[gtk::accessible::State::Pressed(if on { gtk::AccessibleTristate::True } else { gtk::AccessibleTristate::False })]);
-            true
-        });
-        st.show_waiting();
-    }
-
-    /// The end of an app's line: "+", or that it is here.
-    fn end(self: &Rc<Self>, a: &App) -> gtk::Widget {
-        if self.ctx.installed.contains_key(&a.id) {
-            let s = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            s.add_css_class("app-here");
-            s.set_valign(gtk::Align::Center);
-            s.append(&Glyph::new("check", 18));
-            s.append(&gtk::Label::new(Some(tr("apps.installed"))));
-            return s.upcast();
-        }
-        let b = gtk::Button::new();
-        b.add_css_class("ledge");
-        b.add_css_class("app-add");
-        b.set_valign(gtk::Align::Center);
-        let s = gtk::Stack::new();
-        s.add_named(&Glyph::new("plus", 20), Some("off"));
-        s.add_named(&Glyph::new("check", 20), Some("on"));
-        b.set_child(Some(&s));
-        b.update_property(&[gtk::accessible::Property::Label(&format!("{}: {}", tr("sh.add"), app_name(a)))]);
-        let (u, id) = (Rc::downgrade(self), a.id.clone());
-        b.connect_clicked(move |_| {
-            if let Some(u) = u.upgrade() {
-                u.toggle(&id);
-            }
-        });
-        self.adds.borrow_mut().push((a.id.clone(), b.downgrade()));
-        b.upcast()
-    }
-
     /// The button into a page of this app that stands in for an app (the anti-cheat guide).
     fn page_button(&self, page: &str, name: &str) -> gtk::Button {
-        let b = gtk::Button::with_label(tr("wn.guide"));
-        b.add_css_class("ledge");
-        b.set_valign(gtk::Align::Center);
+        let b = small_button(tr("wn.guide"));
+        b.add_css_class("ap-wide");
         b.update_property(&[gtk::accessible::Property::Label(&format!("{}: {name}", tr("wn.guide")))]);
         let (w, page) = (self.st.clone(), page.to_string());
         b.connect_clicked(move |_| {
@@ -240,54 +172,44 @@ impl Ui {
         b
     }
 
+    /// What it was there, and what does its job here. How they differ stands behind the row.
     fn program(self: &Rc<Self>, p: &Program) -> gtk::Widget {
-        let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        root.add_css_class("app-row");
-        root.add_css_class("wn-row");
-        let inner = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let app = self.shown(p);
-        let face_pic = app.map_or_else(|| sign(if p.open.is_some() { "shield" } else { "game" }), |a| pic(&self.ctx, a));
-        face_pic.set_valign(gtk::Align::Start);
-        inner.append(&face_pic);
-        let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        v.add_css_class("app-words");
-        v.set_hexpand(true);
         let name = p.name_in(lang());
-        v.append(&short(name, "app-name"));
-        // what it is here, in one line
-        let what = match app {
-            Some(a) if p.fit == Fit::Same && a.name_in(Lang::En).eq_ignore_ascii_case(&p.name) => fit_word(p.fit).to_string(),
-            Some(a) => format!("{} · {}", app_name(a), fit_word(p.fit)),
-            None if p.open.is_some() => tr("or.eac").to_string(),
-            None => fit_word(p.fit).to_string(),
-        };
-        v.append(&short(&what, "wn-here"));
-        let say = label(p.say.get(lang()), &["app-line"]);
-        say.set_lines(2);
-        say.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        say.set_tooltip_text(Some(p.say.get(lang())));
-        v.append(&say);
-        inner.append(&v);
-        let face = gtk::Button::builder().child(&inner).hexpand(true).build();
-        face.add_css_class("flat");
-        face.add_css_class("app-face");
-        face.update_property(&[gtk::accessible::Property::Label(&format!("{name}: {what}")), gtk::accessible::Property::Description(p.say.get(lang()))]);
+        let same = app.is_some_and(|a| p.fit == Fit::Same && a.name_in(Lang::En).eq_ignore_ascii_case(&p.name));
+        let sign = app.map_or(Sign::Glyph(if p.open.is_some() { "shield" } else { "game" }), |a| Sign::Pic(pic(&self.ctx, a)));
+        let row = Row::new(sign, name, "").at(&p.id);
+        match app {
+            Some(_) if same => row.set_what(fit_word(p.fit)),
+            Some(a) => row.set_what(&format!("{} · {}", app_name(a), fit_word(p.fit))),
+            None if p.open.is_some() => row.set_what(tr("or.eac")),
+            None => row.what_is(fit_word(p.fit), Level::Warn),
+        }
+        match (app, &p.open) {
+            (Some(a), _) => row.end_named(&self.ends.end(a, &app_name(a)), None),
+            (None, Some(page)) => row.end_named(&self.page_button(page, name), None),
+            _ => {}
+        }
         let (u, id) = (Rc::downgrade(self), p.id.clone());
-        face.connect_clicked(move |_| {
+        row.tells(move || {
             if let Some(u) = u.upgrade() {
                 if let Some(p) = u.guide.programs.iter().find(|p| p.id == id) {
                     u.details(p);
                 }
             }
         });
-        root.append(&face);
-        match (app, &p.open) {
-            (Some(a), _) => root.append(&self.end(a)),
-            (None, Some(page)) => root.append(&self.page_button(page, name)),
-            _ => {}
-        }
-        self.rows.borrow_mut().push((p.id.clone(), root.clone().upcast()));
-        root.upcast()
+        let cell = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        cell.add_css_class("ap-cell");
+        row.set_vexpand(true);
+        cell.append(&row);
+        cell.upcast()
+    }
+
+    fn list<'a>(self: &Rc<Self>, v: impl IntoIterator<Item = &'a Program>) -> Shelf {
+        let s = Shelf::new(27.0, 21.0);
+        s.set_gaps(1.4, 0.0);
+        v.into_iter().for_each(|p| s.put(&self.program(p)));
+        s
     }
 
     /// Everything about one program: the honest sentence, and each app that can take its place.
@@ -298,38 +220,26 @@ impl Ui {
         let name = p.name_in(lang());
         d.set_title(name);
         let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        b.add_css_class("about-it");
+        b.add_css_class("ap-about");
+        let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let t = label(name, &["about-title"]);
         t.set_accessible_role(gtk::AccessibleRole::Heading);
-        b.append(&t);
+        t.set_hexpand(true);
+        top.append(&t);
+        let x = widgets::close_button(&d);
+        x.set_valign(gtk::Align::Start);
+        top.append(&x);
+        b.append(&top);
         b.append(&label(p.say.get(lang()), &["about-text"]));
-        if p.apps.is_empty() {
-            b.append(&label(fit_word(p.fit), &["about-facts"]));
-        } else {
-            let h = heading(tr("wn.choices"));
-            h.add_css_class("basket-part");
-            b.append(&h);
-        }
         for a in self.apps(p) {
-            let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            row.add_css_class("app-row");
-            let x = pic(&self.ctx, a);
-            row.append(&x);
-            let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            v.add_css_class("app-words");
-            v.set_hexpand(true);
-            v.set_valign(gtk::Align::Center);
-            v.append(&short(&app_name(a), "app-name"));
-            v.append(&label(a.description_in(lang()), &["app-line"]));
-            row.append(&v);
-            row.append(&self.end(a));
-            b.append(&row);
+            let r = Row::new(Sign::Pic(pic(&self.ctx, a)), &app_name(a), super::apps::what(a));
+            r.end_named(&self.ends.end(a, &app_name(a)), None);
+            b.append(&r);
         }
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        line.add_css_class("about-end");
-        line.set_halign(gtk::Align::End);
         // (the page that sets it up, for a program that has one)
         if let (Some(page), false) = (&p.open, p.apps.is_empty()) {
+            let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            line.add_css_class("ap-foot");
             let go = self.page_button(page, name);
             let d2 = d.downgrade();
             go.connect_clicked(move |_| {
@@ -338,134 +248,88 @@ impl Ui {
                 }
             });
             line.append(&go);
+            b.append(&line);
         }
-        let close = gtk::Button::with_label(tr("common.close"));
-        close.add_css_class("ledge");
-        let d2 = d.downgrade();
-        close.connect_clicked(move |_| {
-            if let Some(d) = d2.upgrade() {
-                d.close();
-            }
-        });
-        line.append(&close);
-        b.append(&line);
+        self.ends.sync();
         d.set_child(Some(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&b).build()));
-        d.set_focus(Some(&close));
-        self.sync();
         d.present(Some(&st.host));
     }
 
-    fn place(self: &Rc<Self>, i: usize) -> gtk::Widget {
+    fn place(self: &Rc<Self>, i: usize) -> Row {
         let p = &self.guide.places[i];
-        let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        root.add_css_class("app-row");
-        root.add_css_class("wn-place");
-        let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        v.set_hexpand(true);
-        v.set_valign(gtk::Align::Center);
-        let name = p.name.get(lang());
-        v.append(&label(name, &["app-name"]));
-        v.append(&label(p.say.get(lang()), &["app-line"]));
-        root.append(&v);
+        let row = Row::new(Sign::None, p.name.get(lang()), p.say.get(lang())).at(&p.id);
         if let Some(t) = &self.targets[i] {
-            let b = gtk::Button::with_label(tr("wn.open"));
-            b.add_css_class("ledge");
-            b.set_valign(gtk::Align::Center);
-            b.update_property(&[gtk::accessible::Property::Label(&trf("wn.open_a11y", &[&name]))]);
             let (w, t) = (self.st.clone(), t.clone());
-            b.connect_clicked(move |_| {
+            row.leads(move || {
                 if let Some(st) = w.upgrade() {
                     follow(&st, &t);
                 }
             });
-            root.append(&b);
         }
-        self.rows.borrow_mut().push((p.id.clone(), root.clone().upcast()));
-        root.upcast()
+        row
     }
 
-    /// The open tab, or what the typed words find in the whole guide.
+    /// The open view, or what the typed words find in the whole guide.
     fn fill(self: &Rc<Self>) {
         let q = self.entry.text().trim().to_string();
-        self.shelf.clear();
-        self.rows.borrow_mut().clear();
-        self.adds.borrow_mut().clear();
-        let list = !q.is_empty() || self.tab.get() != FILES;
-        self.shelf.set_visible(list);
-        self.files.set_visible(!list);
-        if !list {
-            if !self.asked.replace(true) {
-                self.look();
-            }
-            return self.sync();
-        }
-        self.shelf.set_columns(27.0, if theme::width() == Width::Small { 19.0 } else { 24.5 }, None);
-        self.shelf.set_gaps(1.6, 0.0);
-        let head = |t: &str| {
-            let h = heading(t);
-            h.add_css_class("opt-h");
-            self.shelf.put_line(&h);
+        self.page.clear();
+        self.page.root.vadjustment().set_value(0.0);
+        let block = |title: &str, w: &gtk::Widget| {
+            let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            b.append(&super::apps::heading(title, None));
+            b.append(w);
+            self.page.wide(&b);
         };
         if q.is_empty() {
-            if self.tab.get() == APPS {
-                for g in &self.guide.groups {
-                    head(g.name.get(lang()));
-                    for p in self.guide.programs.iter().filter(|p| p.group == g.id) {
-                        self.shelf.put(&self.program(p));
+            match self.tabs.now().as_str() {
+                PLACES => {
+                    for (name, ids) in WHERE {
+                        let g = group(tr(name), "");
+                        ids.iter().filter_map(|id| self.guide.places.iter().position(|p| p.id == *id)).for_each(|i| g.add(&self.place(i)));
+                        self.page.put(&g.root);
                     }
                 }
-            } else {
-                for i in 0..self.guide.places.len() {
-                    self.shelf.put(&self.place(i));
+                FILES => self.files(),
+                _ => {
+                    for g in &self.guide.groups {
+                        block(g.name.get(lang()), self.list(self.guide.programs.iter().filter(|p| p.group == g.id)).upcast_ref());
+                    }
                 }
             }
-            return self.sync();
+            return self.ends.sync();
         }
         let (apps, places, place_first) = found(&self.guide, &q);
         // (what fits best stands on top, whichever of the two it is)
         for show_places in [place_first, !place_first] {
             if show_places && !places.is_empty() {
-                head(tr("wn.found_places"));
-                for i in &places {
-                    self.shelf.put(&self.place(*i));
-                }
+                let g = group(tr("wn.found_places"), "");
+                places.iter().for_each(|i| g.add(&self.place(*i)));
+                self.page.wide(&g.root);
             } else if !show_places && !apps.is_empty() {
-                head(tr("wn.found_apps"));
-                for p in &apps {
-                    self.shelf.put(&self.program(p));
-                }
+                block(tr("wn.found_apps"), self.list(apps.iter().copied()).upcast_ref());
             }
         }
         if apps.is_empty() && places.is_empty() {
-            let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            b.append(&label(tr("wn.none"), &["need-title"]));
-            b.append(&label(tr("wn.none_d"), &["need-sub"]));
-            let go = gtk::Button::with_label(tr("wn.none_go"));
-            go.add_css_class("ledge");
-            go.add_css_class("room-end");
-            go.set_halign(gtk::Align::Start);
             let w = self.st.clone();
-            go.connect_clicked(move |_| {
+            self.page.wide(&void(Void::NotHere, tr("wn.none"), tr("wn.none_d"), Some((tr("wn.none_go"), Box::new(move || {
                 if let Some(st) = w.upgrade() {
                     crate::find::open_with(&st, &q);
                 }
-            });
-            b.append(&go);
-            self.shelf.put_line(&b);
+            })))));
         }
-        self.sync();
+        self.ends.sync();
     }
 
-    fn open(self: &Rc<Self>, i: usize) {
-        self.tab.set(i);
-        // (a tab is where one goes, not a part of what was typed)
-        if !self.entry.text().is_empty() {
-            self.entry.set_text("");
-        }
-        self.fill();
-        if let Some(sc) = self.shelf.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() {
-            sc.vadjustment().set_value(0.0);
-        }
+    /// One's files on the Windows disk, and what the browser had.
+    fn files(self: &Rc<Self>) {
+        let Some(st) = self.st.upgrade() else { return };
+        let g = group(tr("wn.files"), tr("wn.files_d"));
+        let disks = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        g.add_free(&disks);
+        self.disks.replace(disks);
+        self.page.put(&g.root);
+        self.page.put(&browser(&st, &self.ctx));
+        if self.asked.replace(true) && !self.busy.get() { self.show_disks() } else { self.look() }
     }
 
     // --------------------------------------------------------------------------------- the disks
@@ -473,9 +337,9 @@ impl Ui {
     /// Look for Windows disks, off the UI thread.
     fn look(self: &Rc<Self>) {
         let Some(st) = self.st.upgrade() else { return };
-        widgets::clear(&self.disks);
-        let spin = widgets::spinner_box(tr("wn.looking"));
-        self.disks.append(&spin);
+        let disks = self.disks.borrow().clone();
+        widgets::clear(&disks);
+        disks.append(&widgets::spinner_box(tr("wn.looking")));
         let u = Rc::downgrade(self);
         st.spawn(async move {
             let v = engine::bg(windisk::list).await;
@@ -488,74 +352,57 @@ impl Ui {
     }
 
     fn show_disks(self: &Rc<Self>) {
+        let disks = self.disks.borrow().clone();
         // (the pressed button goes with the rest: the keyboard stays among the disks)
-        let there = self.disks.focus_child().is_some();
-        widgets::clear(&self.disks);
+        let there = disks.focus_child().is_some();
+        widgets::clear(&disks);
         let found = self.found.borrow();
-        let empty = match found.as_deref() {
-            None => Some(("wn.no_list", "")),
-            Some([]) => Some(("wn.no_disk", "wn.no_disk_d")),
-            _ => None,
-        };
-        if let Some((t, d)) = empty {
-            self.disks.append(&label(tr(t), &["need-title"]));
-            if !d.is_empty() {
-                self.disks.append(&label(tr(d), &["need-sub"]));
-            }
-        }
-        for d in found.iter().flatten() {
-            self.disks.append(&self.disk(d));
-        }
-        let again = gtk::Button::with_label(tr("wn.again"));
-        again.add_css_class("flat");
-        again.add_css_class("more-link");
-        again.set_halign(gtk::Align::Start);
         let u = Rc::downgrade(self);
-        again.connect_clicked(move |_| {
+        let again = move || {
             if let Some(u) = u.upgrade() {
                 u.trouble.replace(None);
                 glib::idle_add_local_once(move || u.look());
             }
-        });
-        self.disks.append(&again);
+        };
+        match found.as_deref() {
+            None => disks.append(&failed(tr("wn.no_list"), "", "", Some(Box::new(again)))),
+            Some([]) => disks.append(&void(Void::NotHere, tr("wn.no_disk"), tr("wn.no_disk_d"), Some((tr("wn.again"), Box::new(again))))),
+            Some(v) => {
+                v.iter().for_each(|d| disks.append(&self.disk(d)));
+                let b = quiet_button(tr("wn.again"));
+                b.set_halign(gtk::Align::Start);
+                b.connect_clicked(move |_| again());
+                disks.append(&b);
+            }
+        }
         if there {
-            self.disks.child_focus(gtk::DirectionType::TabForward);
+            disks.child_focus(gtk::DirectionType::TabForward);
         }
     }
 
     fn disk(self: &Rc<Self>, d: &Disk) -> gtk::Widget {
         let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
         b.add_css_class("wn-disk");
-        let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        top.append(&sign("ssd"));
-        let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        v.add_css_class("app-words");
-        v.set_hexpand(true);
-        v.set_valign(gtk::Align::Center);
         let name = if d.label.is_empty() { tr("wn.disk") } else { d.label.as_str() };
-        v.append(&short(name, "app-name"));
         let gb = (d.size as f64 / 1e9).round() as u64;
         let size = widgets::ltr(&if gb >= 1000 { format!("{:.1} TB", d.size as f64 / 1e12) } else { format!("{gb} GB") });
         let facts: Vec<String> = [size, widgets::ltr(&d.model)].into_iter().filter(|s| !widgets::plain(s).is_empty()).collect();
-        v.append(&short(&facts.join(" · "), "app-line"));
-        top.append(&v);
+        let top = Row::new(Sign::Glyph("ssd"), name, &facts.join(" · "));
         b.append(&top);
-        let action = |text: &str, class: &str| {
-            let x = gtk::Button::with_label(text);
-            x.add_css_class(class);
-            x.set_valign(gtk::Align::Center);
+        let action = |text: &str| {
+            let x = small_button(text);
             x.update_property(&[gtk::accessible::Property::Label(&format!("{text}: {name}"))]);
             x
         };
         let opened = self.opened.borrow();
         match (d.kind, opened.get(&d.path)) {
             (Kind::BitLocker, _) => {
-                b.append(&label(tr("wn.locked"), &["wn-state"]));
-                b.append(&label(tr("wn.locked_d"), &["basket-note"]));
+                b.append(&label(tr("wn.locked"), &["ap-state"]));
+                b.append(&label(tr("wn.locked_d"), &["ap-note"]));
             }
             (_, Some(o)) => self.folders(&b, d, o),
             _ => {
-                let x = action(tr(if d.mounted.is_some() { "wn.show" } else { "wn.open_ro" }), "ledge");
+                let x = action(tr(if d.mounted.is_some() { "wn.show" } else { "wn.open_ro" }));
                 let (u, d2) = (Rc::downgrade(self), d.clone());
                 x.connect_clicked(move |x| {
                     if let Some(u) = u.upgrade() {
@@ -566,9 +413,9 @@ impl Ui {
                         }
                     }
                 });
-                top.append(&x);
+                top.end_named(&x, None);
                 if d.mounted.is_none() {
-                    b.append(&label(tr("wn.pass"), &["basket-note"]));
+                    b.append(&label(tr("wn.pass"), &["ap-note"]));
                 }
             }
         }
@@ -582,20 +429,19 @@ impl Ui {
 
     /// What of a person's there is on an open disk.
     fn folders(self: &Rc<Self>, b: &gtk::Box, d: &Disk, o: &Opened) {
-        b.append(&label(tr(if o.read_only == Some(true) { "wn.is_ro" } else { "wn.is_rw" }), &["wn-state"]));
+        b.append(&label(tr(if o.read_only == Some(true) { "wn.is_ro" } else { "wn.is_rw" }), &["ap-state"]));
         if o.inside.asleep {
             b.append(&widgets::notice(Level::Warn, tr("wn.asleep"), tr("wn.asleep_d")));
         }
         let door = |text: &str, sub: &str, p: &Path| {
             let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
             v.set_valign(gtk::Align::Center);
-            v.append(&label(text, &["need-title"]));
+            v.append(&label(text, &["ap-door-name"]));
             if !sub.is_empty() {
-                v.append(&short(sub, "need-sub"));
+                v.append(&label(sub, &["ap-note"]));
             }
             let x = gtk::Button::builder().child(&v).build();
-            x.add_css_class("ledge");
-            x.add_css_class("door");
+            x.add_css_class("ap-door");
             let (w, p) = (self.st.clone(), p.to_path_buf());
             x.connect_clicked(move |_| {
                 if let Some(st) = w.upgrade() {
@@ -605,15 +451,13 @@ impl Ui {
             x
         };
         if o.inside.people.is_empty() {
-            b.append(&label(tr("wn.no_people"), &["basket-note"]));
+            b.append(&label(tr("wn.no_people"), &["ap-note"]));
         }
         let mut cloud = false;
         for p in &o.inside.people {
-            let h = heading(&trf("wn.of", &[&p.name]));
-            h.add_css_class("basket-part");
-            b.append(&h);
+            b.append(&label(&trf("wn.of", &[&p.name]), &["ap-state"]));
             if p.folders.is_empty() {
-                b.append(&label(tr("wn.empty"), &["basket-note"]));
+                b.append(&label(tr("wn.empty"), &["ap-note"]));
                 b.append(&door(&p.name, "", &p.home));
                 continue;
             }
@@ -633,16 +477,14 @@ impl Ui {
             }
             b.append(&s);
         }
-        b.append(&label(tr("wn.copy"), &["basket-note"]));
+        b.append(&label(tr("wn.copy"), &["ap-note"]));
         if cloud {
-            b.append(&label(tr("wn.cloud"), &["basket-note"]));
+            b.append(&label(tr("wn.cloud"), &["ap-note"]));
         }
         let line = adw::WrapBox::new();
         line.set_child_spacing(theme::rem(0.8));
-        let whole = gtk::Button::with_label(tr("wn.whole"));
-        whole.add_css_class("flat");
-        whole.add_css_class("more-link");
-        let (w, at) = (self.st.clone(), o.at.clone());
+        let whole = quiet_button(tr("wn.whole"));
+                        let (w, at) = (self.st.clone(), o.at.clone());
         whole.connect_clicked(move |_| {
             if let Some(st) = w.upgrade() {
                 open_folder(&st, Path::new(&at));
@@ -650,10 +492,8 @@ impl Ui {
         });
         line.append(&whole);
         if o.ours {
-            let shut = gtk::Button::with_label(tr("wn.shut"));
-            shut.add_css_class("flat");
-            shut.add_css_class("more-link");
-            let (u, d) = (Rc::downgrade(self), d.clone());
+            let shut = quiet_button(tr("wn.shut"));
+                                    let (u, d) = (Rc::downgrade(self), d.clone());
             shut.connect_clicked(move |x| {
                 if let Some(u) = u.upgrade() {
                     if !u.busy.get() {
@@ -736,44 +576,25 @@ impl Ui {
 // ------------------------------------------------------------------------------------ the browser
 
 fn browser(st: &Rc<Studio>, ctx: &Rc<Ctx>) -> gtk::Box {
-    let r = room();
-    r.append(&heading(tr("wn.browser")));
-    r.append(&label(tr("wn.browser_d"), &["basket-sub"]));
+    let g = group(tr("wn.browser"), tr("wn.browser_d"));
     for (t, d) in [("wn.b1", "wn.b1_d"), ("wn.b2", "wn.b2_d")] {
-        r.append(&label(tr(t), &["wn-state"]));
-        r.append(&label(tr(d), &["basket-note"]));
+        g.add(&Row::new(Sign::None, tr(t), tr(d)));
     }
     let here: Vec<&App> = ctx.cat.apps.iter().filter(|a| a.category == "browsers" && a.webapp.is_none() && ctx.installed.contains_key(&a.id)).collect();
     if here.is_empty() {
-        r.append(&label(tr("wn.b_none"), &["wn-state"]));
-        let b = gtk::Button::with_label(tr("wn.b_pick"));
-        b.add_css_class("ledge");
-        b.set_halign(gtk::Align::Start);
         let w = Rc::downgrade(st);
-        b.connect_clicked(move |_| {
+        g.add_free(&void(Void::Empty, tr("wn.b_none"), "", Some((tr("wn.b_pick"), Box::new(move || {
             if let Some(st) = w.upgrade() {
-                st.go_at("center-apps", Some("browsers".into()));
+                st.go_at("center-apps", Some("internet".into()));
             }
-        });
-        r.append(&b);
-        return r;
+        })))));
+        return g.root;
     }
     for a in here {
         let fox = ["firefox", "librewolf", "zen", "floorp", "waterfox"].iter().any(|f| a.id.starts_with(f));
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        row.add_css_class("app-row");
-        row.append(&pic(ctx, a));
-        let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        v.add_css_class("app-words");
-        v.set_hexpand(true);
-        v.set_valign(gtk::Align::Center);
         let name = app_name(a);
-        v.append(&short(&name, "app-name"));
-        v.append(&label(tr(if fox { "wn.b_firefox" } else { "wn.b_chrome" }), &["app-line"]));
-        row.append(&v);
-        let b = gtk::Button::with_label(tr("wn.open"));
-        b.add_css_class("ledge");
-        b.set_valign(gtk::Align::Center);
+        let row = Row::new(Sign::Pic(pic(ctx, a)), &name, tr(if fox { "wn.b_firefox" } else { "wn.b_chrome" }));
+        let b = small_button(tr("wn.open"));
         b.update_property(&[gtk::accessible::Property::Label(&trf("wn.open_a11y", &[&name]))]);
         let (w, ctx, id) = (Rc::downgrade(st), ctx.clone(), a.id.clone());
         b.connect_clicked(move |_| {
@@ -794,19 +615,22 @@ fn browser(st: &Rc<Studio>, ctx: &Rc<Ctx>) -> gtk::Box {
                 }
             });
         });
-        row.append(&b);
-        r.append(&row);
+        row.end_named(&b, None);
+        g.add(&row);
     }
-    r
+    g.root
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let at = st.take_at();
+    let at = st.take_at().unwrap_or_default();
     st.fill_when_ready(&holder, move |st, ctx, holder| {
-        let spin = widgets::spinner_box(tr("common.looking"));
-        holder.append(&spin);
-        let (st2, ctx, holder) = (st.clone(), ctx.clone(), holder.clone());
+        let head = status(st);
+        head.say(tr("wn.ask"), tr("wn.ask_d"));
+        let page = page(st, &head);
+        holder.append(&page.widget());
+        page.wide(&loading(6));
+        let (w, ctx) = (Rc::downgrade(st), ctx.clone());
         st.spawn(async move {
             let kde = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().contains("KDE") && glib::find_program_in_path("systemsettings").is_some();
             let read = engine::bg(move || {
@@ -816,19 +640,14 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                 })
             });
             let read = read.await;
-            holder.remove(&spin);
             // (another page meanwhile)
-            if st2.page.borrow().as_str() != "windows" || holder.root().is_none() {
-                return;
-            }
+            let Some(st) = w.upgrade().filter(|_| page.root.root().is_some()) else { return };
             match read {
-                Ok((guide, targets)) => show(&st2, &ctx, &holder, guide, targets, at),
+                Ok((guide, targets)) => show(&st, &ctx, page, &head, guide, targets, &at),
                 Err(e) => {
-                    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-                    b.add_css_class("pg");
-                    b.append(&super::title(tr("page.windows"), ""));
-                    b.append(&widgets::notice(Level::Fail, tr("wn.fail"), &e));
-                    holder.append(&b);
+                    page.clear();
+                    page.wide(&failed(tr("wn.fail"), "", &e, None));
+                    st.keep(Rc::new(page));
                 }
             }
         });
@@ -836,77 +655,41 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     holder.upcast()
 }
 
-fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, guide: Guide, targets: Vec<Option<Target>>, at: Option<String>) {
-    let slot: Rc<RefCell<Weak<Ui>>> = Rc::default();
-    let s2 = slot.clone();
-    let head = Head::new(&["wn.t_apps", "wn.t_places", "wn.t_files"].map(|k| (tr(k).to_string(), None)), move |i| {
-        if let Some(u) = s2.borrow().upgrade() {
-            u.open(i);
-        }
-    });
-    head.say(tr("page.windows"), tr("wn.sub"));
-    let entry = gtk::SearchEntry::builder().placeholder_text(tr("wn.search")).build();
-    entry.add_css_class("page-find");
+fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: Page, head: &Rc<Status>, guide: Guide, targets: Vec<Option<Target>>, at: &str) {
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    line.add_css_class("ap-line");
+    let entry = gtk::SearchEntry::builder().placeholder_text(tr("wn.search")).hexpand(true).build();
+    entry.add_css_class("ap-field");
     entry.update_property(&[gtk::accessible::Property::Label(tr("wn.search"))]);
-    head.beside_title(&entry);
-    let files = gtk::Box::new(gtk::Orientation::Horizontal, theme::rem(1.4));
-    files.add_css_class("wn-files");
-    files.set_homogeneous(true);
-    let r = room();
-    r.append(&heading(tr("wn.files")));
-    r.append(&label(tr("wn.files_d"), &["basket-sub"]));
-    let disks = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    r.append(&disks);
-    let web = browser(st, ctx);
-    for x in [&r, &web] {
-        x.set_valign(gtk::Align::Start);
-        files.append(x);
-    }
-    theme::follow(&files, {
-        let f = files.downgrade();
-        move |w| {
-            if let Some(f) = f.upgrade() {
-                f.set_orientation(if w == Width::Small { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal });
-                f.set_homogeneous(w != Width::Small);
-            }
-        }
-    });
-    let shelf = Shelf::new(27.0, 19.0);
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    body.append(&shelf);
-    body.append(&files);
+    line.append(&entry);
     // where it was opened: something of the guide, or "files"
-    let at = at.unwrap_or_default();
-    let tab = if at == "files" {
+    let tab = if at == FILES {
         FILES
-    } else if at == "places" || guide.places.iter().any(|p| p.id == at) {
+    } else if at == PLACES || guide.places.iter().any(|p| p.id == at) {
         PLACES
     } else {
         APPS
     };
+    let tabs = seg(tr("wn.ask"), &[(APPS, tr("wn.t_apps")), (PLACES, tr("wn.t_places")), (FILES, tr("wn.t_files"))], tab);
+    tabs.widget().set_valign(gtk::Align::Center);
+    line.append(tabs.widget());
+    head.root.append(&line);
     let ui = Rc::new(Ui {
         st: Rc::downgrade(st),
         ctx: ctx.clone(),
         guide,
         targets,
-        head,
+        ends: Ends::new(st, ctx),
+        page,
         entry,
-        shelf,
-        files,
-        disks,
-        tab: Cell::new(tab),
-        adds: RefCell::default(),
-        rows: RefCell::default(),
+        tabs,
+        disks: RefCell::default(),
         opened: RefCell::default(),
         found: RefCell::default(),
         trouble: RefCell::default(),
         asked: Cell::new(false),
         busy: Cell::new(false),
     });
-    slot.replace(Rc::downgrade(&ui));
-    let page = shelf::page(&ui.head.root, &body);
-    page.set_vexpand(true);
-    holder.append(&page);
     st.search.replace(Some(ui.entry.clone()));
     let u = Rc::downgrade(&ui);
     ui.entry.connect_search_changed(move |_| {
@@ -916,35 +699,24 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, guide: Guide, targets
     });
     ui.entry.connect_stop_search(|e| e.set_text(""));
     let u = Rc::downgrade(&ui);
+    ui.tabs.on_change(move |_| {
+        let Some(u) = u.upgrade() else { return };
+        // (a view is where one goes, not a part of what was typed; the emptied field fills the page)
+        if u.entry.text().is_empty() { u.fill() } else { u.entry.set_text("") }
+    });
+    let e = Rc::downgrade(&ui.ends);
     st.waits(move || {
-        if let Some(u) = u.upgrade() {
-            u.sync();
+        if let Some(e) = e.upgrade() {
+            e.sync();
         }
     });
-    st.waiting_from_env(ctx);
-    // (what was installed meanwhile waits no longer)
-    st.waiting.borrow_mut().apps.retain(|a| !ctx.installed.contains_key(a));
-    ui.head.light(tab);
     if let Ok(q) = std::env::var("ANDALUS_CENTER_TYPED") {
         ui.entry.set_text(&q);
     }
     ui.fill();
-    if let Some((_, w)) = ui.rows.borrow().iter().find(|(id, _)| *id == at) {
-        w.add_css_class("found");
-        w.child_focus(gtk::DirectionType::TabForward);
-        shelf::show(w);
+    if !at.is_empty() {
+        arrive_at(&ui.page.root, at);
     }
-    // (another arrangement has other columns)
-    let u = Rc::downgrade(&ui);
-    let first = Cell::new(true);
-    theme::follow(&ui.shelf, move |w| {
-        if first.replace(false) {
-            return;
-        }
-        if let Some(u) = u.upgrade() {
-            u.shelf.set_columns(27.0, if w == Width::Small { 19.0 } else { 24.5 }, None);
-        }
-    });
     // (pictures and tests, with disks that are not real: as if the first one's button was pressed)
     if tab == FILES && windisk::fake().is_some() && std::env::var_os("ANDALUS_CENTER_WIN_PRESS").is_some() {
         let u = Rc::downgrade(&ui);
@@ -1012,6 +784,13 @@ mod tests {
             if std::env::var_os("ANDALUS_SHOW").is_some() {
                 println!("{wrong:#?}");
             }
+        }
+    }
+
+    #[test]
+    fn every_place_stands_in_one_group() {
+        for p in &Guide::load().unwrap().places {
+            assert_eq!(WHERE.iter().filter(|w| w.1.contains(&p.id.as_str())).count(), 1, "{}", p.id);
         }
     }
 

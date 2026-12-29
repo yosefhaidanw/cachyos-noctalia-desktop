@@ -113,7 +113,7 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
         }
     }
     if !now.is_empty() {
-        ops.push(match &plan.named {
+        ops.push(match &plan.along {
             Some(along) => RootOp::RemoveNamed { packages: now, along: along.clone() },
             None => RootOp::Remove { packages: now },
         });
@@ -1442,7 +1442,7 @@ value = "Darkly"
             ..Default::default()
         };
         // (asked about with what goes along: exactly that is what the helper gets)
-        let one = Plan { remove: vec![removal("vlc", None)], named: Some(vec!["vlc-plugins".into()]), ..Default::default() };
+        let one = Plan { remove: vec![removal("vlc", None)], along: Some(vec!["vlc-plugins".into()]), ..Default::default() };
         assert_eq!(prepare(&one, &[], &Catalog::parse("").unwrap()).job.ops.last(), Some(&RootOp::RemoveNamed { packages: vec!["vlc".into()], along: vec!["vlc-plugins".into()] }));
         let w = prepare(&plan, &[], &Catalog::parse("").unwrap());
         let removed: Vec<&RootOp> = w.job.ops.iter().filter(|o| matches!(o, RootOp::Remove { .. })).collect();

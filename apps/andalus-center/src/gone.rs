@@ -181,7 +181,7 @@ fn go(st: &Rc<Studio>, name: &str, packages: &[String], along: Option<Vec<String
         if !only(&plan, &packages) || !(ctx.helper || st.fake.is_some()) {
             return st.review(profile, title);
         }
-        plan.named = along;
+        plan.along = along;
         st.pending.replace(Some(Pending::Profile { profile, setup: false, title, next: None }));
         st.plan.replace(Some(plan));
         st.apply.replace(None);

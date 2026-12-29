@@ -261,7 +261,7 @@ pub fn list(places: &Places, sys: &System, cat: &Catalog, lang: Lang) -> Vec<Pro
     for a in &cat.apps {
         let Some(via @ ("repo" | "aur")) = crate::plan::installed_via(a, sys) else { continue };
         let real = a.packages.pacman.iter().chain(&a.packages.aur).chain(&a.packages.aur_fallback).find_map(|x| sys.satisfied_by(x).into_iter().next());
-        let Some(real) = real.filter(|r| sys.packages[r].explicit) else { continue };
+        let Some(real) = real.filter(|r| sys.packages.get(r).is_some_and(|p| p.explicit)) else { continue };
         if out.iter().any(|p| p.package.as_ref() == Some(&real) || p.catalog.as_ref() == Some(&a.id)) {
             continue;
         }

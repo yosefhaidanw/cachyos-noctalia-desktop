@@ -438,7 +438,7 @@ fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) {
         let g = changes::grid();
         for d in &plan.defaults {
             let name = ctx.cat.app(&d.app).map(crate::i18n::app_name).unwrap_or_else(|| d.name.clone());
-            let role = super::shop::role_name(ctx, &d.role);
+            let role = super::apps::role_name(ctx, &d.role);
             let kept: Vec<String> = d.kept.iter().map(tx).collect();
             let cap = if kept.is_empty() { role.to_string() } else { format!("{role} · {}", trf("rev.default_kept", &[&kept.join(sep)])) };
             let card = changes::Card::new(changes::app_icon(ctx, Some(&d.app), &name, 40), &name, &cap, Mark::None);

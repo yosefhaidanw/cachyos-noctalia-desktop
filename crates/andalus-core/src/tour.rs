@@ -4,6 +4,7 @@
 use crate::catalog::{App, Catalog};
 use crate::roles::{self, Role};
 use crate::system::System;
+use crate::tweaks::Action;
 use crate::trouble::L;
 use serde::Deserialize;
 
@@ -46,6 +47,9 @@ pub struct Questions {
     pub settings: Vec<String>,
     #[serde(rename = "job")]
     pub jobs: Vec<Job>,
+    /// jobs only the control center shows
+    #[serde(default)]
+    pub more: Vec<Job>,
     #[serde(rename = "use")]
     pub uses: Vec<Use>,
 }
@@ -66,7 +70,7 @@ impl Questions {
     /// What does not fit the catalog and the settings, or is not said in both languages.
     pub fn check(&self, cat: &Catalog, tweak: impl Fn(&str) -> bool) -> Vec<String> {
         let mut v = vec![];
-        for j in &self.jobs {
+        for j in self.jobs.iter().chain(&self.more) {
             if !cat.role(&j.role).is_some_and(|r| r.default_app) {
                 v.push(format!("tour: '{}' is no role with a default app", j.role));
             }
@@ -93,6 +97,8 @@ pub struct Now {
     pub id: String,
     pub name: String,
     pub icon: String,
+    /// its .desktop file, only for a program neither knows
+    pub desktop: String,
 }
 
 fn here(a: &App, sys: &System) -> bool {
@@ -104,15 +110,31 @@ fn here(a: &App, sys: &System) -> bool {
 fn candidates(cat: &Catalog, sys: &System, role: &Role) -> Vec<(Now, String, Vec<String>, String)> {
     let known = cat.apps.iter().filter(|a| a.role.as_ref() == Some(&role.id) && here(a, sys)).map(|a| {
         let p = &a.packages;
-        (Now { id: a.id.clone(), name: a.name.clone(), icon: a.icon.clone() }, a.desktop.clone(), p.pacman.iter().chain(&p.aur).cloned().collect(), p.flatpak.clone())
+        (Now { id: a.id.clone(), name: a.name.clone(), icon: a.icon.clone(), desktop: String::new() }, a.desktop.clone(), p.pacman.iter().chain(&p.aur).cloned().collect(), p.flatpak.clone())
     });
     let own = cat.preinstalled.iter().filter(|p| p.role == role.id && p.packages.iter().any(|x| sys.packages.contains_key(x)));
-    known.chain(own.map(|p| (Now { id: p.id.clone(), name: p.name.clone(), icon: p.icon.clone() }, String::new(), p.packages.clone(), String::new()))).collect()
+    known.chain(own.map(|p| (Now { id: p.id.clone(), name: p.name.clone(), icon: p.icon.clone(), desktop: String::new() }, String::new(), p.packages.clone(), String::new()))).collect()
 }
 
 /// The first installed app of a job, whether it is the default or not.
 pub fn first(cat: &Catalog, sys: &System, role: &Role) -> Option<Now> {
     candidates(cat, sys, role).into_iter().next().map(|c| c.0)
+}
+
+/// All installed apps that can do a job.
+pub fn all(cat: &Catalog, sys: &System, role: &Role) -> Vec<Now> {
+    candidates(cat, sys, role).into_iter().map(|c| c.0).collect()
+}
+
+/// The step that gives a job to one of the installed apps, or to the program that had it (`Now`
+/// with a .desktop file).
+pub fn give(cat: &Catalog, sys: &System, role: &Role, to: &Now) -> Option<Action> {
+    let (desktop, packages, flatpak) = if to.id.is_empty() {
+        (to.desktop.clone(), vec![], String::new())
+    } else {
+        candidates(cat, sys, role).into_iter().find(|c| c.0.id == to.id).map(|(_, d, p, f)| (d, p, f))?
+    };
+    Some(Action::RoleDefault { role: role.clone(), app: to.name.clone(), desktop, packages, flatpak })
 }
 
 /// What opens the things of `role` now: the default, else the first installed app of that job.
@@ -139,7 +161,7 @@ fn named(text: &str, id: &str) -> Now {
     let main = text.lines().skip_while(|l| l.trim() != "[Desktop Entry]").skip(1).take_while(|l| !l.starts_with('['));
     let get = |k: &str| main.clone().find_map(|l| l.split_once('=').filter(|(x, _)| x.trim() == k)).map(|(_, v)| v.trim().to_string()).unwrap_or_default();
     let name = Some(get("Name")).filter(|n| !n.is_empty()).unwrap_or_else(|| id.trim_end_matches(".desktop").to_string());
-    Now { id: String::new(), name, icon: get("Icon") }
+    Now { id: String::new(), name, icon: get("Icon"), desktop: id.into() }
 }
 
 #[cfg(test)]
@@ -152,7 +174,7 @@ mod tests {
         let cat = Catalog::load().unwrap();
         let tweaks = crate::tweaks::load().unwrap();
         assert_eq!(q.check(&cat, |s| tweaks.iter().any(|t| t.id == s)), Vec::<String>::new());
-        assert_eq!(q.jobs.len(), 9);
+        assert_eq!((q.jobs.len(), q.more.len()), (9, 2));
         // one job is asked once
         let roles: std::collections::BTreeSet<_> = q.jobs.iter().map(|j| &j.role).collect();
         assert_eq!(roles.len(), q.jobs.len());
@@ -164,6 +186,19 @@ mod tests {
         let t = "schema = 1\nsettings = ['nope']\n[[job]]\nrole = 'browser'\nicon = ''\nname = { en = 'x' }\n[[job.app]]\nid = 'vlc'\nsay = { en = 'x', ar = 'x' }\n[[use]]\nid = 'u'\nglyph = ''\nname = { en = 'x', ar = 'x' }\nsay = { en = 'x', ar = 'x' }\napps = ['nope']\n";
         assert_eq!(Questions::parse(t).unwrap().check(&cat, |_| false).len(), 5);
         assert!(Questions::parse("schema = 2\nsettings = []\njob = []\nuse = []").is_err());
+    }
+
+    #[test]
+    fn a_job_is_given_only_to_an_app_that_is_here() {
+        let (cat, sys) = (Catalog::load().unwrap(), crate::roles::tests::sys(&["vlc", "haruna"]));
+        let role = cat.role("video-player").unwrap();
+        let ids: Vec<String> = all(&cat, &sys, role).into_iter().map(|n| n.id).collect();
+        assert!(ids.contains(&"vlc".into()) && ids.contains(&"haruna".into()), "{ids:?}");
+        let to = |id: &str| give(&cat, &sys, role, &Now { id: id.into(), name: id.into(), icon: String::new(), desktop: String::new() });
+        assert!(matches!(to("haruna"), Some(Action::RoleDefault { packages, .. }) if packages == ["haruna"]));
+        assert!(to("showtime").is_none());
+        let other = Now { id: String::new(), name: "X".into(), icon: String::new(), desktop: "x.desktop".into() };
+        assert!(matches!(give(&cat, &sys, role, &other), Some(Action::RoleDefault { desktop, .. }) if desktop == "x.desktop"));
     }
 
     #[test]

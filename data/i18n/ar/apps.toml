@@ -3,7 +3,7 @@
 schema = 1
 
 [app.brave]
-description = "متصفح سريع مبني على Chromium يحجب الإعلانات والمتتبّعات بنفسه."
+description = "متصفح يعمل مثل Chrome ويحجب الإعلانات تلقائيًا."
 notes = "تطبيقات الويب هنا (WhatsApp وPhotopea…) تفتح من خلاله."
 
 [app.firefox]
@@ -28,7 +28,7 @@ description = "تطبيق Discord مع Vencord، ومشاركة شاشة وصو�
 notes = "تعديلات العملاء غير الرسمية تخالف شروط Discord (ونادرًا ما يُطبَّق ذلك)."
 
 [app.telegram]
-description = "تطبيق مراسلة سحابي سريع بواجهة Qt أصلية لسطح المكتب."
+description = "محادثات Telegram ومجموعاته ومكالماته على الحاسوب."
 
 [app.whatsapp-web]
 description = "WhatsApp في نافذة خاصة به. تربطه بهاتفك مرة واحدة برمز."
@@ -41,7 +41,7 @@ description = "تطبيق مراسلة مشفّر من طرف إلى طرف (ي�
 description = "عميل متكامل للبريد الإلكتروني والتقويم وجهات الاتصال."
 
 [app.onlyoffice]
-description = "محررات متوافقة مع MS Office للمستندات والجداول والعروض التقديمية."
+description = "يفتح ملفات Word وExcel وPowerPoint ويعدّلها."
 notes = "أفضل توافق مع ملفات ‎.docx و‎.xlsx و‎.pptx، ودعم جيد للعربية من اليمين إلى اليسار."
 
 [app.libreoffice]
@@ -55,35 +55,35 @@ description = "قاعدة معرفة بصيغة Markdown مع روابط عكس�
 description = "ملاحظات ومهام مفتوحة المصدر مع مزامنة مشفّرة من طرف إلى طرف."
 
 [app.papers]
-description = "عارض PDF ومستندات حديث من GNOME مع إمكانية التعليق."
+description = "يقرأ ملفات PDF، ويمكنك تظليل النص وإضافة ملاحظات."
 
 [app.pdfarranger]
-description = "دمج صفحات PDF وتقسيمها وتدويرها وإعادة ترتيبها."
+description = "يدمج ملفات PDF ويحذف صفحاتها ويدوّرها ويرتّبها."
 
 [app.thunar]
-description = "مدير ملفات خفيف وسريع مع إضافات للأرشيفات ووحدات التخزين."
+description = "مدير ملفات خفيف وسريع بنافذة بسيطة."
 notes = "يمكن أن يبقى Dolphin بجانبه: بعض نوافذ KDE تفتحه."
 
 [app.dolphin]
 description = "مدير ملفات KDE الغني بالميزات، مع عرض مقسوم ولوحة طرفية."
 
 [app.ghostty]
-description = "طرفية أصلية مسرَّعة بالبطاقة الرسومية، سريعة وبإعدادات افتراضية ممتازة."
+description = "طرفية سريعة لكتابة الأوامر."
 
 [app.loupe]
-description = "عارض صور سريع وبسيط مع تكبير سلس ودعم للإيماءات."
+description = "يعرض الصور: يفتح فورًا ويكبّر بسلاسة."
 
 [app.kate]
-description = "محرر نصوص متقدم من KDE مع LSP وطرفية وتكامل مع git."
+description = "محرّر نصوص للملاحظات والشيفرة بألسنة متعددة."
 
 [app.spectacle]
-description = "أداة KDE لالتقاط الشاشة وتسجيلها (مفتاح Print)."
+description = "يلتقط صورة الشاشة ويسجّلها بالفيديو (مفتاح Print)."
 
 [app.ark]
-description = "مدير الأرشيفات في KDE (zip وtar و7z وrar) مع تكامل مع Dolphin وThunar."
+description = "يفتح أرشيفات ZIP وRAR و7z ويُنشئها."
 
 [app.archive-backends]
-description = "محركات 7-Zip وUnRAR وzip/unzip وThe Unarchiver لكل صيغ الأرشيف."
+description = "أدوات تتيح لبرامج الأرشيف فتح كل الصيغ."
 notes = "يجلب 7zip وunrar وunzip وzip، وunarchiver للأنواع النادرة."
 
 [app.peazip]
@@ -91,26 +91,26 @@ description = "أداة أرشفة وتشفير متعددة المنصات تد
 notes = "مألوفة للقادمين من Windows (7-Zip وWinRAR)."
 
 [app.vlc]
-description = "يشغّل كل شيء: الفيديو والصوت وأقراص DVD والبث."
+description = "يشغّل كل ملفات الفيديو والصوت، وأقراص DVD والبث أيضًا."
 
 [app.showtime]
-description = "مشغّل فيديو أنيق وحديث من GNOME (GStreamer وفك الترميز بالعتاد)."
+description = "يشغّل الفيديو في نافذة أنيقة قليلة الأزرار."
 notes = "gst-plugin-va يجعل بطاقة AMD تتولى فك الترميز."
 
 [app.mpv]
 description = "mpv، المشغّل البسيط عالي الجودة، مع Haruna واجهته في KDE."
 
 [app.audacious]
-description = "مشغّل موسيقى خفيف يدعم سمات Winamp والإضافات."
+description = "مشغّل موسيقى خفيف للأغاني التي على جهازك."
 
 [app.spotify]
 description = "تطبيق بث الموسيقى (spotify-launcher يبقيه محدّثًا من Spotify)."
 
 [app.easyeffects]
-description = "مؤثرات صوتية لـ PipeWire: معادل وضاغط وكتم للضوضاء للميكروفون والسماعات."
+description = "معادل للصوت، وضوضاء أقل في الميكروفون."
 
 [app.pavucontrol]
-description = "توجيه الصوت لكل تطبيق وملفات تعريف الأجهزة في PipeWire."
+description = "يضبط مستوى الصوت والسماعة لكل برنامج."
 
 [app.obs-studio]
 description = "بث وتسجيل بالمشاهد، مع إضافة Vulkan لالتقاط الألعاب."
@@ -299,28 +299,28 @@ description = "شغّل أي توزيعة (Ubuntu وFedora…) في حاوية �
 notes = "مفيد للتطبيقات المتوفرة بصيغة ‎.deb فقط. يحتاج podman أو docker."
 
 [app.fish]
-description = "صدفة سهلة مع اقتراحات تلقائية، بإعدادات CachyOS الافتراضية."
+description = "يقترح الأوامر في الطرفية وأنت تكتب."
 
 [app.starship]
-description = "موجّه أوامر سريع وغني بالمعلومات لكل الصدفات."
+description = "يعرض معلومات مفيدة في سطر الطرفية."
 
 [app.modern-cli]
-description = "بدائل أسرع لأوامر الطرفية ls وcat وgrep وfind وcd‏: eza وbat وripgrep وfd…"
+description = "أوامر يومية أسرع: eza وbat وripgrep وfd…"
 
 [app.sysinfo-cli]
-description = "fastfetch وbtop وduf وinxi: ملخص النظام ومراقبة العمليات والأقراص."
+description = "يعرض معلومات الحاسوب وحِمله في الطرفية."
 
 [app.micro]
-description = "محرر نصوص بديهي في الطرفية يدعم الفأرة واختصارات Ctrl+S/C/V."
+description = "يحرّر النصوص في الطرفية بمفاتيح Ctrl+S وCtrl+C."
 
 [app.neovim]
 description = "محرر قابل للتوسيع مبني على Vim (يُستخدم مع LazyVim وغيره)."
 
 [app.mission-center]
-description = "مراقب على طريقة مدير مهام Windows للمعالج والبطاقة والذاكرة والأقراص والتطبيقات."
+description = "مدير مهام: ما يعمل الآن، وما يبطئ الحاسوب."
 
 [app.btrfs-assistant]
-description = "إدارة وحدات Btrfs الفرعية ولقطات Snapper، والإقلاع من اللقطات عبر GRUB."
+description = "يعرض لقطات النظام ويستعيد إحداها."
 notes = "snap-pac ينشئ لقطة قبل كل عملية pacman وبعدها، وgrub-btrfs-support (مثبّت) يضيفها إلى GRUB. فقط حين يكون الجذر Btrfs."
 
 [app.timeshift]
@@ -328,26 +328,26 @@ description = "لقطات استعادة النظام (rsync أو Btrfs) بمع�
 notes = "للجذر بنظام ext4؛ أما على Btrfs فـ Snapper هو الافتراضي في CachyOS."
 
 [app.pika-backup]
-description = "نسخ احتياطي بسيط ومشفّر وبلا تكرار لمجلد المنزل (Borg)."
+description = "ينسخ ملفاتك احتياطيًا إلى قرص USB وحده، ومشفّرة."
 notes = "اللقطات ليست نسخًا احتياطية؛ استخدم Snapper مع Pika لملفاتك الشخصية."
 
 [app.disk-tools]
-description = "GParted ومدير أقسام KDE وخريطة Filelight للمساحة وsmartmontools."
+description = "يعرض ما يملأ القرص، ويقسّم الأقراص ويهيّئها."
 
 [app.kdeconnect]
-description = "ربط الهاتف: الإشعارات ومشاركة الملفات والحافظة والتحكم عن بُعد."
+description = "يربط هاتفك: الملفات والإشعارات والحافظة."
 notes = "يحتاج فتح المنافذ 1714-1764 (TCP/UDP) في الجدار الناري (يتولاها إعداد الجدار الناري)."
 
 [app.firewall]
-description = "الجدار الناري UFW مع وحدته في إعدادات النظام."
+description = "يمنع أجهزة الشبكة الأخرى من الوصول إلى جهازك."
 notes = "يثبّت الجدار الناري وصفحة إعداداته. ويشغّله الإعداد «تشغيل الجدار الناري مع السماح بالمشاركة المحلية» بعد التأكد من أنه لن يقطع أحدًا."
 
 [app.flatpak-tools]
-description = "Flatseal (الأذونات) وWarehouse (إدارة تطبيقات Flatpak وتنظيفها)."
+description = "تحدّد ما يُسمح لتطبيقات Flathub برؤيته، وترتّبها."
 notes = "يجلب Flatpak نفسه وFlatseal (الأذونات) وWarehouse (قائمة بالكل)."
 
 [app.keepassxc]
-description = "مدير كلمات مرور مشفّر دون اتصال، مع تكامل المتصفح ورموز TOTP."
+description = "يحفظ كل كلمات المرور في ملف واحد مقفل على جهازك."
 notes = "يمكن أن يعمل مزوّدًا لخدمة Secret Service (بدل KWallet أو gnome-keyring)، ويبقى ذلك معطّلًا افتراضيًا."
 
 [app.bitwarden]
@@ -367,13 +367,13 @@ description = "شبكة VPN من نوع WireGuard بلا إعداد، تصل ب�
 notes = "شغّل tailscale up لتسجيل الدخول؛ وKTailctl (من AUR) يضيف أيقونة في لوحة Plasma."
 
 [app.vpn-plugins]
-description = "إضافة OpenVPN لـ NetworkManager وأدوات WireGuard لاستيراد ملفات ‎.ovpn و‎.conf."
+description = "يتيح لإعدادات الشبكة استخدام ملفات OpenVPN وWireGuard."
 
 [app.qbittorrent]
-description = "عميل تورنت بلا إعلانات مع البحث وRSS والتنزيل المتسلسل."
+description = "ينزّل ملفات التورنت بلا إعلانات."
 
 [app.localsend]
-description = "مشاركة الملفات على طريقة AirDrop مع الهواتف والحواسيب على الشبكة نفسها."
+description = "يرسل الملفات إلى الهواتف والحواسيب القريبة بلا كابل."
 notes = "يجب أن يكون على الهاتف أيضًا. يُفتح المنفذ 53317 لشبكة بيتك فقط."
 
 [app.syncthing]
@@ -391,21 +391,21 @@ description = "عميل مزامنة لخوادم Nextcloud مع الملفات 
 description = "مدير تنزيل لمواقع استضافة الملفات، يلتقط الروابط ويتعامل مع اختبارات captcha."
 
 [app.fonts-core]
-description = "خطوط Noto لكل كتابات العالم ومنها العربية، مع الرموز التعبيرية الملوّنة."
+description = "حروف كل اللغات، ورموز تعبيرية ملوّنة."
 notes = "يضيف noto-fonts-extra أوزانًا أخرى وأشكالًا ضيّقة."
 
 [app.fonts-ui]
-description = "خطوط واجهات أنيقة يستخدمها مظهر أندلس."
+description = "خطوط واضحة يستخدمها مظهر أندلس."
 
 [app.fonts-nerd]
-description = "خطوط برمجة مزوّدة بأيقونات للطرفيات وموجّهات الأوامر."
+description = "خطوط فيها أيقونات صغيرة، للطرفية."
 
 [app.fonts-arabic]
 description = "خطوط نسخ كلاسيكية للمستندات العربية ونصوص القرآن الكريم."
 notes = "Noto يضم أصلًا Noto Naskh وKufi وSans Arabic. الحزمة ttf-kacst غير موجودة في المستودعات ولا في AUR."
 
 [app.fonts-compat]
-description = "Liberation وDejaVu وUbuntu: بمقاييس Arial وTimes وCourier نفسها للمستندات."
+description = "تحل محل Arial وTimes، فتحافظ المستندات على تنسيقها."
 
 [app.fonts-ms]
 description = "Arial وTimes New Roman وCalibri وغيرها لعرض مستندات Office بدقة."
@@ -422,7 +422,7 @@ description = "توليد ألوان Plasma تلقائيًا من الخلفية
 notes = "يتداخل مع تلوين أندلس ستوديو المستمد من الخلفية؛ أبقِ واحدًا فقط مفعّلًا."
 
 [app.gtk-integration]
-description = "adw-gtk3 وBreeze GTK لتطابق تطبيقات GTK وlibadwaita ألوان Plasma."
+description = "تعطي تطبيقات GNOME ألوان سطح المكتب."
 
 [app.icons-fluent]
 description = "سمة أيقونات ملوّنة مستوحاة من Windows 11."

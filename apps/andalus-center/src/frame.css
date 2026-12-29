@@ -534,37 +534,21 @@ box.try-bar button.try-add { min-height: 2rem; padding: 0 .9rem; margin: 0; bord
 .small .app-pic { -gtk-icon-size: 2.5rem; min-width: 2.5rem; min-height: 2.5rem; font-size: 1.05rem; }
 .app-row { border-bottom: 1px solid var(--in2); padding: .15rem 0; }
 .app-row.found { box-shadow: 0 0 0 2.5px var(--need); border-radius: .4rem; }
-button.app-face { padding: .3rem .4rem; margin: 0; border-radius: .4rem; min-height: 0; font-weight: 400; background: none; box-shadow: none; color: var(--ink); }
-button.app-face:hover { background: var(--subtle); }
 .app-words { margin: 0 .85rem; }
 .app-name { font-size: 1.05rem; font-weight: 600; }
-.app-line { font-size: .86rem; color: var(--ink-2); }
 .small .app-name { font-size: .95rem; }
-.small .app-line { font-size: .8rem; }
 button.ledge.app-add { min-width: 2.35rem; min-height: 2.35rem; padding: 0; margin: 0 .35rem; }
 button.ledge.app-add.on { background: var(--act); color: var(--act-ink); box-shadow: 0 2px 0 var(--ledge-sh); }
 button.app-add glyph { margin: 0; }
-.app-here { color: var(--act); font-size: .9rem; font-weight: 600; margin: 0 .5rem; }
-.app-here glyph { margin: 0 .25rem; }
 button.more-link.on { color: var(--need); }
 .room button.flat.more-link.on { color: var(--need-room); }
-button.more-apps { margin: .6rem 0; }
-.more-h { margin: 1.1rem .4rem .3rem .4rem; }
 button.ledge.door { padding: .4rem .9rem; font-weight: 400; min-height: 3rem; }
 .door image { -gtk-icon-size: 1.7rem; color: var(--ledge-ink2); }
 .door .need-title, .set .need-title { font-size: 1.02rem; color: var(--ledge-ink); }
 .door .need-sub, .set .need-sub { font-size: .86rem; color: var(--ledge-ink2); }
-.basket { margin: .6rem 1.75rem 1.75rem 0; }
-.basket:dir(rtl) { margin: .6rem 0 1.75rem 1.75rem; }
-.basket label.basket-h { font-size: 1.3rem; }
 .basket-sub { font-size: .92rem; color: var(--ink-2); margin: .1rem 0 .7rem 0; }
-.basket-row { border-bottom: 1px solid var(--in2); padding: .4rem 0; }
-.basket .app-pic { -gtk-icon-size: 2.1rem; min-width: 2.1rem; min-height: 2.1rem; font-size: .9rem; }
-.basket-name { font-weight: 600; font-size: 1rem; margin: 0 .8rem; }
-.basket-row .basket-note { margin: 0 .8rem; }
 .basket-note { font-size: .88rem; color: var(--ink-2); margin: .3rem 0; }
 .basket-part { margin: 1.1rem 0 .3rem 0; }
-.basket-check { font-size: .92rem; margin: .3rem .5rem; }
 button.basket-go { background: #125763; color: #fffaf0; min-height: 2.7rem; border-radius: .45rem; font-weight: 600; margin: .5rem 0 .2rem 0; box-shadow: 0 2px 0 var(--ledge-sh); }
 button.basket-go:hover { background: #0e4853; }
 button.ledge.set { padding: .7rem 1rem; margin: 0 0 .75rem 0; font-weight: 400; }
@@ -834,21 +818,10 @@ button.pick:checked { background: linear-gradient(var(--ledge0), var(--ledge1));
 entry.page-find { min-width: 20rem; }
 .small entry.page-find { min-width: 15rem; min-height: 2.2rem; }
 .wn-disk .callout { margin: .5rem 0; }
-.wn-row { padding: .3rem 0; }
-.wn-here { font-size: .92rem; font-weight: 600; color: var(--act); }
-.wn-sign { min-width: 3.1rem; min-height: 3.1rem; color: var(--act); }
-.small .wn-sign { min-width: 2.5rem; min-height: 2.5rem; }
-.wn-place { padding: .7rem .4rem; }
-.wn-place button { margin: 0 0 0 1rem; }
-.wn-place:dir(rtl) button { margin: 0 1rem 0 0; }
-.wn-place .app-line { font-size: .92rem; }
 .wn-disk { border-bottom: 1px solid var(--in2); padding: .5rem 0 .8rem 0; }
-.wn-disk .wn-sign { color: var(--act-room); }
-.wn-state { font-weight: 600; margin: .7rem 0 0 0; }
 .court .things button.put-away { min-width: 2.2rem; padding: 0; background: none; box-shadow: none; color: var(--ink-2); margin: 0 0 0 .3rem; }
 .court .things button.put-away:dir(rtl) { margin: 0 .3rem 0 0; }
 .court .things button.put-away:hover { background: var(--subtle); color: var(--ink); }
-.wn-row.found, .wn-place.found { box-shadow: inset 0 0 0 2.5px var(--need); }
 /* ---------- the parts of a place, under the search ---------- */
 .strip { padding: .1rem 1.75rem 0 1.75rem; }
 .strip .shelf-head { padding: 0; }
