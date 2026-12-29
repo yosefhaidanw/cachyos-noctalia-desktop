@@ -303,8 +303,8 @@ pub fn status(st: &Rc<Studio>) -> Rc<Status> {
 
 impl Status {
     pub fn say(&self, title: &str, sub: &str) {
-        self.title.set_text(title);
-        self.sub.set_text(sub);
+        self.title.set_text(&widgets::rtl(title));
+        self.sub.set_text(&widgets::rtl(sub));
         // (its line stays: what comes under it must not jump)
         self.sub.set_opacity(if sub.is_empty() { 0.0 } else { 1.0 });
     }

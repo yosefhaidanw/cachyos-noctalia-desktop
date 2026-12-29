@@ -33,7 +33,7 @@ profile = "performance"
 # the old tweak applied shows both as applied.
 [[tweak]]
 id = "cachyos-services"
-name = "Process priorities (ananicy-cpp)"
+name = "Programs in front go first"
 description = "ananicy-cpp gives games and desktop apps priority over background work."
 category = "performance"
 risk = ["root", "service"]
@@ -61,7 +61,7 @@ state = "enabled"
 
 [[tweak]]
 id = "firewall-lan-sharing"
-name = "Firewall on, LAN sharing allowed"
+name = "A firewall that lets you share"
 description = "ufw blocks incoming connections. LocalSend and KDE Connect, when installed, stay reachable from your local network only."
 category = "security"
 risk = ["root", "package", "service", "firewall"]
@@ -225,7 +225,7 @@ comment = "Sunshine"
 
 [[tweak]]
 id = "bluetooth"
-name = "Bluetooth on at boot"
+name = "Bluetooth ready from the start"
 description = "The Bluetooth service starts at boot, so headphones, controllers and mice connect by themselves."
 category = "devices"
 risk = ["root", "service"]
@@ -269,7 +269,7 @@ state = "enabled"
 
 [[tweak]]
 id = "drivers"
-name = "Drivers for this hardware"
+name = "Drivers for this PC"
 description = "CachyOS chwd picks and installs the driver profile for the detected GPU (AMD, NVIDIA, Intel), as CachyOS Hello does."
 category = "drivers"
 risk = ["root", "package"]
@@ -281,7 +281,7 @@ type = "drivers"
 
 [[tweak]]
 id = "hello-autostart-off"
-name = "CachyOS Hello: not at every login"
+name = "No welcome window at sign-in"
 description = "CachyOS Hello stops opening at login (its own \"Launch at start\" switch). The app stays installed and in the menu."
 category = "maintenance"
 risk = ["desktop"]

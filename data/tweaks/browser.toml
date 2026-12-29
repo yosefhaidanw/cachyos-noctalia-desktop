@@ -23,7 +23,7 @@ leave = ["d9ac7ee0aa26b50e", "c9443c5f3b7e58c3"]
 
 [[tweak]]
 id = "brave-user"
-name = "Brave: block more ads and trackers"
+name = "Stronger protection in Brave"
 description = "Stricter blocking, an empty new tab page and two small helpers (Privacy Badger, Consent-O-Matic). A few sites may look broken."
 category = "browser"
 risk = ["desktop", "file"]

@@ -277,7 +277,8 @@ async fn carry_out(st: &Rc<Studio>, w: &Wish) -> Said {
             })
             .await;
             match r {
-                Ok(some) => Said::Good(tr(if some { "kb.undone" } else { "kb.undo_none" }).into(), Back::default()),
+                Ok(true) => Said::Good(undone(&ctx, &w.ids), Back::default()),
+                Ok(false) => Said::Good(tr("kb.undo_none").into(), Back::default()),
                 Err(e) => Said::Good(trf("kb.failed", &[&ltr(&e)]), Back::default()),
             }
         }
@@ -376,6 +377,11 @@ fn name(ctx: &Ctx, id: &str) -> String {
     ctx.tweak(id).map_or_else(|| ltr(id), |t| crate::apply_view::tweak_title(t, &ctx.look))
 }
 
+/// Taken back; which one, where it is one.
+fn undone(ctx: &Ctx, ids: &[String]) -> String {
+    if let [id] = ids { trf("un.undone", &[&name(ctx, id)]) } else { tr("kb.undone").into() }
+}
+
 fn message(ctx: &Ctx, ids: &[String], on: bool, shows: TakesEffect) -> String {
     let text = match ids {
         // ("Icons: Papirus" says it all)
@@ -432,7 +438,8 @@ fn kept(ctx: &Ctx, r: &Refusal) -> String {
 fn because(st: &Rc<Studio>, title: &str, why: &str, history: bool) {
     let d = adw::AlertDialog::new(Some(title), Some(why));
     d.add_response("close", tr("common.close"));
-    if history {
+    // (no way to where the person is already)
+    if history && *st.page.borrow() != "history" {
         d.add_response("history", tr("tk.history"));
     }
     d.set_close_response("close");

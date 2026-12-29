@@ -3,7 +3,7 @@
 use super::home::short;
 use crate::engine::{self, Ctx};
 use crate::i18n::{lang, tr, trf, trn};
-use crate::kit::{quiet_button, small_button, Group, Row, Sign};
+use crate::kit::{quiet_button, small_button, Group, Row};
 use crate::studio::Studio;
 use crate::theme;
 use crate::widgets::{self, label};
@@ -32,7 +32,7 @@ fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, list: &gtk::Box) {
         // (a name of the other direction would turn round the number that follows it)
         let by = (!p.by.is_empty()).then(|| trf("pk.by", &[&format!("\u{2068}{}\u{2069}", p.by)]));
         let what: Vec<String> = [Some(super::setups::holds(p.apps.len(), 0, !p.look.is_empty())), by].into_iter().flatten().filter(|x| !x.is_empty()).collect();
-        let r = Row::new(Sign::None, p.name_in(lang()), &super::backups::rtl(&format!("{}\n{}", p.about_in(lang()), what.join(" · "))));
+        let r = Row::new(super::setups::faces(ctx, p.apps.iter(), "look"), p.name_in(lang()), &format!("{}\n{}", p.about_in(lang()), what.join(" · ")));
         let w = Rc::downgrade(st);
         r.leads(move || {
             if let Some(st) = w.upgrade() {

@@ -85,7 +85,7 @@ fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, p: &Rc<Page>, s: &Rc<Status>, k: Known) 
     let system = safetynet::holds(&k.nets.list, Net::System, now);
     let files = best(&k.nets, Net::Files, now);
     let (l, t, d) = says(files, system, now);
-    s.say(&t, &rtl(&d));
+    s.say(&t, &d);
     s.level(l);
 
     p.put(&own_files(st, ctx, files, &k));
@@ -105,9 +105,9 @@ fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, p: &Rc<Page>, s: &Rc<Status>, k: Known) 
         match f {
             Some(f) => {
                 let (l, t, d) = safety::stands(f, now);
-                r.what_is(&rtl(&t), if l == Level::Ok { Level::Ok } else { Level::Info });
+                r.what_is(&t, if l == Level::Ok { Level::Ok } else { Level::Info });
                 if !d.is_empty() {
-                    v.append(&label(&rtl(&d), &["k-what"]));
+                    v.append(&label(&widgets::rtl(&d), &["k-what"]));
                 }
             }
             None => r.what_is(tr("ut.b_nothing"), Level::Info),
@@ -181,7 +181,7 @@ fn own_files(st: &Rc<Studio>, ctx: &Rc<Ctx>, f: Option<&Found>, k: &Known) -> gt
     let begun = f.is_some_and(|f| !matches!(f.state, State::NotSetUp | State::NeverRan | State::Off(None)));
     if let Some(f) = f.filter(|_| begun) {
         let (l, t, d) = safety::stands(f, now);
-        let r = Row::new(Sign::Glyph("ssd"), &rtl(&t), &rtl(&d));
+        let r = Row::new(Sign::Glyph("ssd"), &t, &d);
         if l == Level::Ok {
             r.lit(true);
         }
@@ -191,7 +191,7 @@ fn own_files(st: &Rc<Studio>, ctx: &Rc<Ctx>, f: Option<&Found>, k: &Known) -> gt
             Some(d) => trf("ut.b_drive_is", &[&ltr(&d.name), &super::updates::amount(d.bytes)]),
             None => tr("ut.b_drive_d").to_string(),
         };
-        let r = Row::new(Sign::Glyph("ssd"), tr("ut.b_drive"), &rtl(&drive));
+        let r = Row::new(Sign::Glyph("ssd"), tr("ut.b_drive"), &drive);
         r.lit(!k.drives.is_empty());
         g.add(&r);
         let r = Row::new(Sign::Glyph("plus"), &trf("ut.b_add", &[&ltr(&name)]), tr(if f.is_some() { "ut.b_added" } else { "ut.b_add_d" }));
@@ -222,11 +222,6 @@ fn own_files(st: &Rc<Studio>, ctx: &Rc<Ctx>, f: Option<&Found>, k: &Known) -> gt
         g.add_free(&b);
     }
     g.root
-}
-
-/// An Arabic line that starts with a program's name still runs from right to left.
-pub(super) fn rtl(s: &str) -> String {
-    if is_arabic() && !s.is_empty() { format!("\u{200f}{s}") } else { s.into() }
 }
 
 /// "1. …", "2. …"

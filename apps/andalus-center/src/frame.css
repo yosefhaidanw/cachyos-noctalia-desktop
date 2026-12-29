@@ -635,19 +635,14 @@ button.when:checked { background: linear-gradient(var(--ledge0), var(--ledge1));
 button.when:checked .need-sub { color: var(--ledge-ink2); }
 .when .need-title { font-size: 1.05rem; }
 .when .need-sub { font-size: .88rem; }
-.when .dot { min-width: .7rem; min-height: .7rem; border-radius: .35rem; margin: 0 .9rem 0 .5rem; background: var(--act); }
-.when:dir(rtl) .dot { margin: 0 .5rem 0 .9rem; }
-.when.undone .dot { background: none; box-shadow: inset 0 0 0 2px var(--act); }
 .when.undone .need-title { font-weight: 400; }
-button.when:checked .dot { background: #125763; }
-button.when.undone:checked .dot { background: none; box-shadow: inset 0 0 0 2px #125763; }
 button.when:checked .card-word.quiet { color: var(--ledge-ink2); }
-.when-sign { margin: 0 .65rem 0 .25rem; color: var(--ink-2); }
-.when-sign:dir(rtl) { margin: 0 .25rem 0 .65rem; }
+.when-sign { margin: 0 .75rem 0 .2rem; color: var(--act); }
+.when.undone .when-sign { opacity: .55; }
+.when-sign:dir(rtl) { margin: 0 .2rem 0 .75rem; }
 button.when:checked .when-sign { color: #125763; }
-.when-at { margin: 0 .4rem; }
+.when-at { margin: 0 .9rem; }
 .when-open { padding: .2rem 1rem .8rem 1rem; }
-.when-more { margin: 0 1.6rem; }
 .when-foot { margin: .5rem 0; }
 .time-tools { margin: 0 .3rem .4rem .3rem; }
 .was { padding: .4rem 0; border-bottom: 1px solid var(--in2); }

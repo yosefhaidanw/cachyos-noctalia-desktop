@@ -37,7 +37,7 @@ state = "enabled"
 
 [[tweak]]
 id = "ntsync"
-name = "NTSync for Wine and Proton"
+name = "Smoother Windows games"
 description = "Load the ntsync kernel module at boot, so Wine/Proton games use the kernel's NT synchronisation (faster, fewer stutters)."
 category = "gaming"
 risk = ["root", "package", "kernel"]
@@ -49,7 +49,7 @@ install = ["ntsync-autoload"]
 
 [[tweak]]
 id = "mangohud-config"
-name = "MangoHud overlay layout"
+name = "Frames and heat while you play"
 description = "A compact MangoHud overlay (FPS, frame time, CPU/GPU load and temperatures, RAM/VRAM); Ctrl+Shift+F10 shows/hides it (no clash with Steam's F12 screenshot)."
 category = "gaming"
 risk = ["desktop", "file"]

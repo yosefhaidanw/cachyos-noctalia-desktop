@@ -239,7 +239,7 @@ value = "IAX"
 
 [[tweak]]
 id = "andalus-desktop"
-name = "Andalus desktop experience"
+name = "The Andalus desktop"
 description = "The whole Andalus desktop in one step: its look (fonts, window buttons, colours, icons, pointer), the taskbar and menus, shortcuts as on Windows, default apps and Andalus Studio. KDE Plasma stays underneath."
 category = "desktop"
 risk = ["root", "package", "desktop", "file", "service"]
@@ -333,7 +333,7 @@ key = "Meta"
 
 [[tweak]]
 id = "andalus-wallpapers"
-name = "Andalus wallpaper collection (1.4 GB download)"
+name = "640 wallpapers"
 description = "About 640 reviewed wallpapers in ~/Pictures/Wallpapers (13 categories + Andalus, Space, ... with credits). Large download: ~1.4 GB."
 category = "desktop"
 risk = ["root", "package", "desktop", "file"]
@@ -455,7 +455,7 @@ value = "dark"
 
 [[tweak]]
 id = "unified-window-buttons"
-name = "Unified window buttons"
+name = "The same buttons on every window"
 description = "Minimise, maximise and close look the same in every window: 46 px wide, as tall as the title bar, flush in the corner, the same hover and red close, also when maximised. KDE, GTK 3/4 and libadwaita apps match; Chromium browsers, Firefox, VS Code and Vesktop switch to the system title bar."
 category = "desktop"
 risk = ["desktop", "file", "package"]
@@ -632,7 +632,7 @@ script = "shortcuts.sh"
 
 [[tweak]]
 id = "keyd-win-search"
-name = "Win key opens search"
+name = "The Win key opens search"
 description = "A bare tap on the Win key opens Noctalia's search; Win+<key> shortcuts and holding Win keep working (keyd)."
 category = "desktop"
 risk = ["root", "package", "file", "service"]
