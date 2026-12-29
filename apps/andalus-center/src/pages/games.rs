@@ -1,6 +1,7 @@
 //! The place Games: which page an address means, and "While you play": what works for every Steam
 //! game (at once, with nothing to paste), and for one game the line one copies into it. Only what
 //! this PC can do is offered; what helps one game in a hundred is folded.
+use super::gameready::nth_row;
 use super::launch::{self, Act, Here, Opts, Overlay};
 use crate::engine::{Ctx, TState};
 use crate::i18n::{tr, trf, trn};
@@ -41,8 +42,9 @@ struct Line {
     st: std::rc::Weak<Studio>,
     o: RefCell<Opts>,
     text: gtk::Label,
-    /// there is nothing to copy before something was chosen
     copy: gtk::Button,
+    /// a sentence, or the line with its button: there is nothing to copy before something was chosen
+    either: gtk::Stack,
     /// what is to be said anew when something was chosen
     after: RefCell<Vec<Says>>,
     /// a picture shows an example: it is not remembered
@@ -62,13 +64,8 @@ impl Line {
     fn show(&self) {
         let o = self.o.borrow();
         let none = launch::is_empty(&o);
-        // (a sentence in the app's language, or a line that begins on the left)
-        let own = if none && crate::i18n::is_arabic() { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr };
-        self.text.set_direction(own);
-        self.text.set_label(&if none { tr("g7.line_none").to_string() } else { launch::compose(&o) });
-        self.text.set_selectable(!none);
-        if none { self.text.add_css_class("lo-none") } else { self.text.remove_css_class("lo-none") }
-        self.copy.set_sensitive(!none);
+        self.text.set_label(&if none { String::new() } else { launch::compose(&o) });
+        self.either.set_visible_child_name(if none { "none" } else { "line" });
         for f in self.after.borrow().iter() {
             f(&o);
         }
@@ -148,8 +145,18 @@ fn caps(combo: &[&str]) -> gtk::Box {
     b
 }
 
-/// Steam's own number for every game.
-fn frame_rate(st: &Rc<Studio>) -> Row {
+/// Steam's own number for every game; without Steam, the way to it.
+fn frame_rate(st: &Rc<Studio>, steam: bool) -> Row {
+    if !steam {
+        let r = do_row(Sign::Glyph("game"), tr("g7.no_steam"), tr("g7.no_steam_d"), tr("g7.get_steam"));
+        let w = Rc::downgrade(st);
+        r.on_press(move || {
+            if let Some(st) = w.upgrade() {
+                st.go_at("center-apps", Some("steam".into()));
+            }
+        });
+        return r.row;
+    }
     let r = do_row(Sign::Glyph("perf"), tr("g7.fps"), tr("g7.fps_d"), tr("g7.open_steam"));
     let w = Rc::downgrade(st);
     r.on_press(move || {
@@ -164,6 +171,7 @@ fn frame_rate(st: &Rc<Studio>) -> Row {
 fn one_game(st: &Rc<Studio>, l: &Rc<Line>, here: &Here) -> (Group, Vec<NowOrLater>) {
     let g = group(tr("g7.one"), tr("g7.one_d"));
     let mut rows = vec![];
+    g.add(&nth_row(1, tr("g7.one_1"), ""));
     let first = l.o.borrow().clone();
     // ---- the frame limit
     if here.mangohud {
@@ -198,9 +206,7 @@ fn one_game(st: &Rc<Studio>, l: &Rc<Line>, here: &Here) -> (Group, Vec<NowOrLate
     });
     // ---- the overlay
     if here.mangohud {
-        let f = g.fold(tr("g7.hud"), "");
-        f.row.clone().at("overlay");
-        let c = seg_row(tr("g7.hud_show"), "", &[("off", tr("g7.hud_0")), ("number", tr("g7.hud_1")), ("all", tr("g7.hud_2"))], match first.overlay {
+        let c = seg_row(tr("g7.hud"), tr("g7.hud_d"), &[("off", tr("g7.hud_0")), ("number", tr("g7.hud_1")), ("all", tr("g7.hud_2"))], match first.overlay {
             Overlay::Off => "off",
             Overlay::Number => "number",
             Overlay::All => "all",
@@ -217,37 +223,37 @@ fn one_game(st: &Rc<Studio>, l: &Rc<Line>, here: &Here) -> (Group, Vec<NowOrLate
                 });
             }
         });
-        f.add(c.widget());
-        let (r, k) = (c.row().map(|r| r.downgrade()), keys(&here.mango));
-        k.update_property(&[gtk::accessible::Property::Label(tr("g7.keys"))]);
-        let kw = k.downgrade();
+        if let Some(r) = c.row() {
+            r.clone().at("overlay");
+        }
+        g.add(c.widget());
+        let r = c.row().map(|r| r.downgrade());
         l.after(move |o| {
             if let Some(r) = r.as_ref().and_then(|r| r.upgrade()) {
                 r.why_not(o.gamescope.then(|| tr("g7.not_scope")));
-            }
-            if let Some(k) = kw.upgrade() {
-                k.set_visible(o.overlay != Overlay::Off);
-            }
-        });
-        f.add(&k);
-        if let Some(r) = setting_row(st, "mangohud-config") {
-            f.add(r.row());
-            rows.push(r);
-        }
-        let fr = f.row.downgrade();
-        l.after(move |o| {
-            if let Some(r) = fr.upgrade() {
-                r.set_what(tr(match o.overlay {
-                    Overlay::Off => "g7.hud_d",
-                    Overlay::Number => "g7.hud_1",
-                    Overlay::All => "g7.hud_2",
-                }));
             }
         });
         st.keep(Rc::new(c));
     } else {
         g.add(&missing(st, tr("g7.hud"), tr("g7.hud_need"), "mangohud"));
     }
+    // ---- the line, and where it goes. What follows are more choices for it: they stand under it, so
+    // that it is seen with the choices most people make, and nothing above moves when one is opened
+    g.add(&nth_row(2, tr("g7.one_2"), ""));
+    g.add_free(&line_box(st, l));
+    let see = button(tr("g7.show_me"));
+    let (w, l2) = (Rc::downgrade(st), Rc::downgrade(l));
+    see.connect_clicked(move |_| {
+        if let (Some(st), Some(l)) = (w.upgrade(), l2.upgrade()) {
+            super::propwin::open(&st, &l.o.borrow(), "steam");
+        }
+    });
+    let r = nth_row(3, tr("g7.one_3"), tr("g7.one_3d"));
+    r.end_named(&see, None);
+    g.add(&r);
+    let m = label(tr("g7.one_more"), &["g7-sub"]);
+    m.set_accessible_role(gtk::AccessibleRole::Heading);
+    g.add(&m);
     // ---- what a newer Proton can do
     let f = g.fold(tr("g7.proton"), "");
     f.row.clone().at("proton");
@@ -303,24 +309,42 @@ fn one_game(st: &Rc<Studio>, l: &Rc<Line>, here: &Here) -> (Group, Vec<NowOrLate
         f.add(&part(l, tr("g7.prime"), tr("g7.prime_d"), first.prime, |o, v| o.prime = v).row);
     }
     counts(l, &f, "g7.more_d", |o| [o.dll, !o.perf.is_empty(), o.prime].iter().filter(|x| **x).count());
-    // ---- the line
-    g.add_free(&line_box(st, l));
+    // ---- the overlay's own
+    if here.mangohud {
+        let f = g.fold(tr("g7.hud_own"), tr("g7.hud_own_d"));
+        let k = keys(&here.mango);
+        k.update_property(&[gtk::accessible::Property::Label(tr("g7.keys"))]);
+        f.add(&k);
+        if let Some(r) = setting_row(st, "mangohud-config") {
+            f.add(r.row());
+            rows.push(r);
+        }
+    }
     (g, rows)
 }
 
-/// The line in its box: left to right in Arabic too, selectable; under it Copy, and where it goes.
-fn line_box(st: &Rc<Studio>, l: &Rc<Line>) -> gtk::Box {
-    let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    all.add_css_class("g7-lines");
+/// The line in its box, left to right in Arabic too, with Copy at its end; before something was
+/// chosen a sentence stands there. The place keeps its height, so nothing under it moves.
+fn line_box(st: &Rc<Studio>, l: &Rc<Line>) -> gtk::Stack {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     b.add_css_class("line-box");
+    b.add_css_class("g7-place");
     b.set_direction(gtk::TextDirection::Ltr);
     l.text.set_hexpand(true);
-    b.append(&l.text);
-    all.append(&b);
-    let ends = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    ends.add_css_class("k-ends-row");
-    let show = |st: &Rc<Studio>, l: &Line| super::propwin::open(st, &l.o.borrow(), "steam");
+    l.text.set_valign(gtk::Align::Center);
+    let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&l.text).hexpand(true).build();
+    b.append(&sc);
+    l.copy.set_valign(gtk::Align::Center);
+    b.append(&l.copy);
+    let none = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    none.add_css_class("line-box");
+    none.add_css_class("g7-place");
+    let t = label(tr("g7.line_none"), &["lo-none"]);
+    t.set_hexpand(true);
+    t.set_valign(gtk::Align::Center);
+    none.append(&t);
+    l.either.add_named(&none, Some("none"));
+    l.either.add_named(&b, Some("line"));
     // (weak: the line holds this button)
     let (w, l2) = (Rc::downgrade(st), Rc::downgrade(l));
     l.copy.connect_clicked(move |c| {
@@ -331,20 +355,10 @@ fn line_box(st: &Rc<Studio>, l: &Rc<Line>) -> gtk::Box {
         if !st.settings.borrow().paste_shown {
             st.settings.borrow_mut().paste_shown = true;
             st.settings.borrow().save();
-            show(&st, &l);
+            super::propwin::open(&st, &l.o.borrow(), "steam");
         }
     });
-    ends.append(&l.copy);
-    let see = quiet_button(tr("g7.where"));
-    let (w, l2) = (Rc::downgrade(st), Rc::downgrade(l));
-    see.connect_clicked(move |_| {
-        if let (Some(st), Some(l)) = (w.upgrade(), l2.upgrade()) {
-            show(&st, &l);
-        }
-    });
-    ends.append(&see);
-    all.append(&ends);
-    all
+    l.either.clone()
 }
 
 /// The settings that wait for the review or concern few: folded; those of another PC say why.
@@ -382,8 +396,11 @@ fn fill(st: &Rc<Studio>, p: &Page, ctx: &Ctx, here: &Here, at: Option<String>) {
     let kept = if shown.is_some() { Opts { overlay: Overlay::All, limit: 60, ..Default::default() } } else { st.settings.borrow().game_line.clone() };
     let text = label("", &["lo-cmd"]);
     text.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    text.set_attributes(Some(&super::propwin::whole()));
     text.set_xalign(0.0);
-    let l = Rc::new(Line { st: Rc::downgrade(st), o: RefCell::new(kept.fit(here)), text, copy: main_button(tr("g7.copy")), after: RefCell::default(), example: shown.is_some() });
+    text.set_selectable(true);
+    text.set_direction(gtk::TextDirection::Ltr);
+    let l = Rc::new(Line { st: Rc::downgrade(st), o: RefCell::new(kept.fit(here)), text, copy: main_button(tr("g7.copy")), either: gtk::Stack::builder().transition_type(gtk::StackTransitionType::None).build(), after: RefCell::default(), example: shown.is_some() });
     st.keep(l.clone());
     // ---- every game
     let every = group(tr("g7.every"), "");
@@ -399,7 +416,7 @@ fn fill(st: &Rc<Studio>, p: &Page, ctx: &Ctx, here: &Here, at: Option<String>) {
     for id in front {
         own(&|r| every.add(r), id);
     }
-    every.add(&frame_rate(st));
+    every.add(&frame_rate(st, ctx.installed.contains_key("steam")));
     // ---- the others, last and quiet
     let rest = group("", "");
     let names: Vec<&str> = back.iter().map(|id| match *id {

@@ -19,6 +19,12 @@ const NAMES: usize = 5;
 /// Called when it is gone, where that happens on the page that asked.
 pub type After = Rc<dyn Fn(&Rc<Studio>)>;
 
+/// Is the catalog app `id` here by something that can take it out again? (Why it may stay all the
+/// same is said when it is asked for.)
+pub fn can_go(ctx: &Ctx, id: &str) -> bool {
+    ctx.installed.get(id).is_some_and(|by| ["repo", "aur", "flatpak", "webapp"].contains(by))
+}
+
 /// Ask about removing an app of the catalogue.
 pub fn ask_app(st: &Rc<Studio>, id: &str) {
     let Some(ctx) = st.ctx.borrow().clone() else { return };
@@ -70,7 +76,7 @@ pub fn ask(st: &Rc<Studio>, p: Program, all: Vec<Program>, after: After) {
             return;
         }
         match q {
-            Err(e) => cannot(&st, &p.name, &ltr(&e)),
+            Err(e) => cannot(&st, &p.name, &stays(&e)),
             Ok(q) => {
                 let set = matches!(p.remove, Remove::WithSet { .. });
                 let t = said(&ctx, &p, &q, &all);
@@ -109,6 +115,20 @@ fn said(ctx: &Ctx, p: &Program, q: &Question, all: &[Program]) -> Vec<String> {
     }
     v.push(tr("a7.stay").into());
     v
+}
+
+/// Why it stays, in our words where the core's are known ([`andalus_core::job::removal_ok`]).
+fn stays(why: &str) -> String {
+    if let Some(by) = why.strip_prefix("still needed by ").and_then(|w| w.strip_suffix(": refused")) {
+        return trf("un.gone_needed", &[&names(&by.split(", ").map(String::from).collect::<Vec<_>>(), NAMES)]);
+    }
+    if let Some(p) = why.contains("protected package").then(|| why.split('\'').nth(1)).flatten() {
+        return trf("un.gone_system", &[&ltr(p)]);
+    }
+    if why.contains("was not found") || why.contains("target not found") || why == "not a package" {
+        return tr("un.gone_nothere").into();
+    }
+    ltr(why)
 }
 
 /// Why it stays.
@@ -251,6 +271,16 @@ mod tests {
         p.along = None;
         let w = andalus_core::apply::prepare(&p, &ctx.tweaks, &ctx.cat);
         assert!(w.job.ops.contains(&RootOp::Remove { packages: v(&["vlc"]) }));
+    }
+
+    #[test]
+    fn what_the_core_refuses_has_our_words() {
+        use andalus_core::job::removal_ok;
+        let needed = removal_ok(Err(":: removing x breaks dependency 'x' required by showtime"), None, None).unwrap_err();
+        assert!(stays(&needed.to_string()).contains("showtime") && !stays(&needed.to_string()).contains("refused"));
+        let system = removal_ok(Ok("x\nsystemd\n"), None, None).unwrap_err();
+        assert!(stays(&system.to_string()).contains("systemd") && !stays(&system.to_string()).contains("refused"));
+        assert!(can_go(&engine::bare(&["kate"]), "kate") && !can_go(&engine::bare(&[]), "kate"));
     }
 
     #[test]

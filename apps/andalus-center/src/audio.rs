@@ -222,6 +222,7 @@ pub fn devices(st: &Rc<Studio>, mic: bool) -> gtk::Box {
                 }
             });
             b.append(c.widget());
+            few(&b, c.widget().upcast_ref(), rows.iter().position(|r| r.0 == *now));
             if held {
                 b.child_focus(gtk::DirectionType::TabForward);
             }
@@ -234,12 +235,41 @@ pub fn devices(st: &Rc<Studio>, mic: bool) -> gtk::Box {
     b
 }
 
+/// Of a long list the first ones, and the one in use; the others after a press.
+fn few(b: &gtk::Box, list: &gtk::Widget, now: Option<usize>) {
+    const SHOWN: usize = 5;
+    let rest: Vec<gtk::Widget> = std::iter::successors(list.first_child(), |c| c.next_sibling()).filter(|c| c.is_visible()).enumerate().filter(|(i, _)| *i >= SHOWN && Some(*i) != now).map(|(_, c)| c).collect();
+    // (one more row is no longer than the button)
+    if rest.len() < 2 {
+        return;
+    }
+    rest.iter().for_each(|c| c.set_visible(false));
+    let more = crate::kit::quiet_button(&crate::i18n::trn("so.n_more", rest.len(), &[]));
+    more.set_halign(gtk::Align::Start);
+    b.append(&more);
+    let rest: Vec<_> = rest.iter().map(|c| c.downgrade()).collect();
+    more.connect_clicked(move |m| {
+        let v: Vec<_> = rest.iter().filter_map(|c| c.upgrade()).collect();
+        v.iter().for_each(|c| c.set_visible(true));
+        // (the keyboard goes on with the first of them)
+        if let Some(c) = v.first() {
+            c.child_focus(gtk::DirectionType::TabForward);
+        }
+        m.set_visible(false);
+    });
+}
+
 /// The outputs, and the sockets that have something in them but are switched off.
 pub fn outputs_room(st: &Rc<Studio>) -> gtk::Widget {
     let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
     all.append(&devices(st, false));
+    all.append(&switched_off(st));
+    all.upcast()
+}
+
+/// The sockets that have something in them but are switched off, each with its button.
+pub fn switched_off(st: &Rc<Studio>) -> gtk::Box {
     let off = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    all.append(&off);
     let ear = ear(st);
     let last: RefCell<Vec<Unused>> = RefCell::default();
     let (w, e) = (off.downgrade(), Rc::downgrade(&ear));
@@ -273,5 +303,41 @@ pub fn outputs_room(st: &Rc<Studio>) -> gtk::Widget {
             b.append(&r);
         }
     });
-    all.upcast()
+    off
+}
+
+/// A Bluetooth headset plays its best sound, or (`best` false: the way back) the sound for calls.
+/// Whether it does so now; false as well where there is no headset that knows both.
+pub async fn headset_best(st: &Rc<Studio>, best: bool) -> bool {
+    let e = ear(st);
+    let mut asked = false;
+    for _ in 0..CARD.as_millis() / 50 {
+        let first = e.now.borrow().is_some();
+        match e.audio().and_then(|a| a.headset().cloned()) {
+            Some(h) if h.in_call != best => return true,
+            Some(h) if !asked => {
+                asked = true;
+                e.set(Set::Card { card: h.card, profile: if best { h.best } else { h.calls } });
+            }
+            None if first => return false,
+            _ => {}
+        }
+        glib::timeout_future(Duration::from_millis(50)).await;
+    }
+    false
+}
+
+/// Start the sound service again, and wait until it answers. The person's own service: no password.
+pub async fn restart(st: &Rc<Studio>) -> bool {
+    let e = ear(st);
+    if !crate::engine::bg(core::restart).await {
+        return false;
+    }
+    for _ in 0..80 {
+        if e.audio().is_some() {
+            return true;
+        }
+        glib::timeout_future(Duration::from_millis(100)).await;
+    }
+    false
 }
