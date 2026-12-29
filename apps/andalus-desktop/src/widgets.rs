@@ -1545,7 +1545,7 @@ fn top(p: &mut Painter, icons: &mut HashMap<String, Option<gdk::Paintable>>, sho
     if i.get("show") != "list" && h > 420.0 * s {
         // three meters …
         let vram = d.vram.map(|(u, a)| format!("VRAM {} / {:.0} GB", memory_text(u), a as f64 / (1u64 << 30) as f64)).unwrap_or_default();
-        let ram = format!("{} {:.0} GB", t("of", "من"), st.ram_total_gib);
+        let ram = format!("{} \u{2066}{:.0} GB\u{2069}", t("of", "من"), st.ram_total_gib);
         let cores = std::thread::available_parallelism().map_or(0, |n| n.get());
         let threads = if ar { format!("{cores} خيطًا") } else { format!("{cores} threads") };
         let mut m = vec![(t("Processor", "المعالج"), Some(st.cpu), share_text((st.cpu * 100.0).round()), st.cpu_temp, threads, ccpu)];
@@ -1875,7 +1875,7 @@ fn glance(p: &mut Painter, i: &Item, th: &Theme, d: &Data, lit: &Lit, [x, y, w, 
         let v = if x_.total > 0 { x_.used as f64 / x_.total as f64 } else { 0.0 };
         let free = sysstat::size_text(x_.total.saturating_sub(x_.used));
         let all = sysstat::size_text(x_.total);
-        let free = if ar { format!("المتاح {free} من {all}") } else { format!("{free} free of {all}") };
+        let free = if ar { format!("المتاح \u{2066}{free}\u{2069} من \u{2066}{all}\u{2069}") } else { format!("{free} free of {all}") };
         p.text(name, sans, 16.0, 0.0, at(0.0, iw * 0.45), cy + 8.0 * s, iw * 0.45 / s, start, rgba(fg, 0.96), false);
         p.text(&free, sans, 14.0, 0.0, at(iw * 0.45, iw * 0.55), cy + 10.0 * s, iw * 0.55 / s, end, rgba(fg, 0.72), true);
         meter(p, 0.0, cy + 36.0 * s, iw, v, if v > 0.9 { [0.98, 0.45, 0.40] } else { third });
