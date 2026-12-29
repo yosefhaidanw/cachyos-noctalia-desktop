@@ -205,7 +205,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ut.s_ready", "Ready setups", "إعدادات جاهزة"),
     ("ut.s_ready_d", "Choose one to see what it would change here. Nothing happens before you agree.", "اختر واحدًا لترى ما سيغيّره هنا. لا يحدث شيء قبل موافقتك."),
     ("ut.s_andalus", "Andalus, complete", "أندلس كاملًا"),
-    ("ut.s_andalus_d", "The whole desktop as Andalus means it, with its apps, drivers and wallpapers (about 1.4 GB).", "سطح المكتب كله كما أراده أندلس، بتطبيقاته وتعريفاته وخلفياته (نحو 1.4 غيغابايت)."),
+    ("ut.s_andalus_d", "The whole desktop as Andalus means it, with its apps, drivers and wallpapers (about 1.4 GB).", "سطح المكتب كله كما أراده أندلس، بتطبيقاته وتعريفاته وخلفياته (نحو \u{2066}1.4 GB\u{2069})."),
     ("ut.s_gamer", "For games", "للألعاب"),
     ("ut.s_gamer_d", "Every launcher, Proton, the overlay and the drivers.", "كل المشغّلات وProton والعدّاد والتعريفات."),
     ("ut.s_minimal", "Only the basics", "الأساسيات فقط"),
