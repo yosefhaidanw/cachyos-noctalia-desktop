@@ -45,11 +45,6 @@ pub fn quiet_button(text: &str) -> gtk::Button {
     with(text, &["k-quiet"])
 }
 
-/// It takes something away: only in a window that has just asked.
-pub fn danger_button(text: &str) -> gtk::Button {
-    with(text, &["k-danger"])
-}
-
 // ---------------------------------------------------------------------------------- groups
 
 /// When what is in a group works. Said only on a page that has both kinds.
@@ -224,44 +219,6 @@ pub fn day_heading(secs: &str) -> gtk::Box {
     s.set_valign(gtk::Align::Center);
     b.append(&s);
     b
-}
-
-/// A small reading: a number with its word, and the water it stands for.
-#[derive(Clone)]
-pub struct Reading {
-    pub root: gtk::Box,
-    number: gtk::Label,
-    word: gtk::Label,
-    water: crate::court::Basin,
-}
-
-/// `name`: what is measured ("Memory").
-pub fn reading(name: &str) -> Reading {
-    let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    root.add_css_class("k-reading");
-    let water = crate::court::Basin::new(name);
-    water.set_valign(gtk::Align::Center);
-    let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    v.set_valign(gtk::Align::Center);
-    let (n, w) = (label("", &["k-number"]), label("", &["k-what"]));
-    n.set_wrap(false);
-    v.append(&label(name, &["k-reading-name"]));
-    v.append(&n);
-    v.append(&w);
-    root.append(&water);
-    root.append(&v);
-    Reading { root, number: n, word: w, water }
-}
-
-impl Reading {
-    /// `value`: "7.0 GB"; `what`: "of 48 GB in use"; `full`: 0 to 1, none: it has no level.
-    pub fn set(&self, value: &str, what: &str, full: Option<f64>) {
-        self.number.set_text(&stat_text(value));
-        self.word.set_text(what);
-        self.word.set_visible(!what.is_empty());
-        self.water.set(full);
-        self.water.set_visible(full.is_some());
-    }
 }
 
 // ---------------------------------------------------------------------------------- the heading

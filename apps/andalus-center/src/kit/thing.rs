@@ -57,11 +57,6 @@ impl ThingRow {
         b
     }
 
-    /// A press on the row leads to all there is about it.
-    pub fn open(&self, f: impl Fn() + 'static) {
-        self.row.leads(f);
-    }
-
     /// A press on the row opens `w` under it.
     pub fn opens(&self, w: &impl IsA<gtk::Widget>) {
         self.row.opens(w);
@@ -186,14 +181,12 @@ pub fn ask(st: &Rc<Studio>, a: Ask, yes: impl FnOnce(&Rc<Studio>) + 'static) {
     d.present(Some(&st.host));
 }
 
-type Asks = Rc<RefCell<Option<(std::rc::Weak<Studio>, Ask)>>>;
 
 /// Something done once: a button with a verb; while it runs a spinner, then what came of it.
 #[derive(Clone)]
 pub struct DoRow {
     pub row: Row,
     pub button: gtk::Button,
-    asks: Asks,
 }
 
 pub fn do_row(sign: Sign, name: &str, what: &str, verb: &str) -> DoRow {
@@ -201,28 +194,13 @@ pub fn do_row(sign: Sign, name: &str, what: &str, verb: &str) -> DoRow {
     let button = small_button(verb);
     button.update_property(&[gtk::accessible::Property::Label(&format!("{verb}: {name}"))]);
     row.end_named(&button, None);
-    DoRow { row, button, asks: Rc::default() }
+    DoRow { row, button }
 }
 
 impl DoRow {
-    /// Ask first (the verb ends with "…" then).
-    pub fn ask(&self, st: &Rc<Studio>, a: Ask) {
-        self.asks.replace(Some((Rc::downgrade(st), a)));
-    }
-
-    /// What it does when pressed (and said yes to).
+    /// What it does when pressed. (A verb that asks first, with [`ask`], ends in "…".)
     pub fn on_press(&self, f: impl Fn() + 'static) {
-        let (asks, f) = (self.asks.clone(), Rc::new(f));
-        self.button.connect_clicked(move |_| {
-            let q = asks.borrow().as_ref().and_then(|(st, a)| st.upgrade().map(|st| (st, a.clone())));
-            match q {
-                Some((st, a)) => {
-                    let f = f.clone();
-                    ask(&st, a, move |_| f());
-                }
-                None => f(),
-            }
-        });
+        self.button.connect_clicked(move |_| f());
     }
 
     /// The same for work that takes a while: Ok and Err are the sentence that stands in the row then.
@@ -375,45 +353,6 @@ pub fn links(title: &str, all: &[gtk::Button]) -> gtk::Box {
             }
         });
     }
-    b
-}
-
-// ---------------------------------------------------------------------------------- files
-
-/// A place to drop files on; a press chooses them instead (`choose`).
-pub fn drop_place(title: &str, what: &str, choose: impl Fn() + 'static, dropped: impl Fn(Vec<std::path::PathBuf>) + 'static) -> gtk::Button {
-    let row = Row::new(Sign::Glyph("plus"), title, what);
-    let b = gtk::Button::builder().child(&row).build();
-    b.add_css_class("k-drop");
-    b.update_property(&[gtk::accessible::Property::Label(title), gtk::accessible::Property::Description(what)]);
-    b.connect_clicked(move |_| choose());
-    let t = gtk::DropTarget::new(gtk::gdk::FileList::static_type(), gtk::gdk::DragAction::COPY);
-    let (w1, w2) = (row.downgrade(), row.downgrade());
-    // (GTK marks the button itself while something hangs over it: :drop(active))
-    t.connect_enter(move |_, _, _| {
-        if let Some(r) = w1.upgrade() {
-            r.lit(true);
-        }
-        gtk::gdk::DragAction::COPY
-    });
-    t.connect_leave(move |_| {
-        if let Some(r) = w2.upgrade() {
-            r.lit(false);
-        }
-    });
-    let w = row.downgrade();
-    t.connect_drop(move |_, v, _, _| {
-        if let Some(r) = w.upgrade() {
-            r.lit(false);
-        }
-        let files: Vec<_> = v.get::<gtk::gdk::FileList>().map(|l| l.files().iter().filter_map(|f| f.path()).collect()).unwrap_or_default();
-        let any = !files.is_empty();
-        if any {
-            dropped(files);
-        }
-        any
-    });
-    b.add_controller(t);
     b
 }
 

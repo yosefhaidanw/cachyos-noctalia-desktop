@@ -202,7 +202,6 @@ impl Ui {
 
 pub fn build(st: &Rc<Studio>, at: &str) -> gtk::Widget {
     let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    st.set_sill(true);
     let at = at.to_string();
     st.fill_when_ready(&holder, move |st, ctx, holder| {
         let head = status(st);

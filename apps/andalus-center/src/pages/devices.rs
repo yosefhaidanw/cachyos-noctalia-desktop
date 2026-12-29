@@ -56,8 +56,6 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             let t = &TABS[i];
             head.say(tr(part.unwrap_or(t.name)), if t.sub.is_empty() { "" } else { tr(t.sub) });
             crate::widgets::clear(&body);
-            // (a tab where choices wait asks for the bar itself)
-            st.set_sill(false);
             let p = (t.build)(&st, &head, at);
             p.set_vexpand(true);
             body.append(&p);

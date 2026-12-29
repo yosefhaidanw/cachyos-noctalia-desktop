@@ -133,7 +133,7 @@ scale.k-scale > marks indicator { min-width: 2px; min-height: .4rem; background-
 .k-line:dir(rtl) .k-value { margin: 0 .8rem 0 0; }
 
 /* ---------- buttons ---------- */
-button.k-btn, button.k-main, button.k-danger, menubutton.k-more > button { min-height: 2.6rem; padding: 0 1.3rem; border-radius: .5rem; font-size: .95rem; font-weight: 600; }
+button.k-btn, button.k-main, menubutton.k-more > button { min-height: 2.6rem; padding: 0 1.3rem; border-radius: .5rem; font-size: .95rem; font-weight: 600; }
 button.k-btn, menubutton.k-more > button { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 7px 12px -6px var(--ledge-sh); }
 button.k-btn:hover, menubutton.k-more > button:hover { background: var(--ledge0); }
 button.k-btn:active, menubutton.k-more > button:active, menubutton.k-more > button:checked { box-shadow: inset 0 2px 4px var(--ledge-sh); }
@@ -142,7 +142,6 @@ button.k-btn.small { min-height: max(2.2rem, 34px); padding: 0 1rem; font-size: 
 button.k-btn.k-square, menubutton.k-more > button { min-width: max(2.2rem, 34px); min-height: max(2.2rem, 34px); padding: 0; }
 button.k-main { background: linear-gradient(color-mix(in srgb, var(--act) 86%, white), var(--act)); color: var(--act-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 2px 0 var(--ledge-sh), 0 7px 12px -6px var(--ledge-sh); }
 button.k-main:hover { background: color-mix(in srgb, var(--act) 88%, var(--ink)); }
-button.k-danger { background: var(--error-color); color: var(--canvas); box-shadow: 0 2px 0 var(--ledge-sh); }
 button.k-quiet { min-height: 2.2rem; padding: 0 .75rem; border-radius: .45rem; background: none; box-shadow: none; color: var(--act); font-size: .95rem; font-weight: 600; }
 .room button.k-quiet { color: var(--act-room); }
 button.k-quiet:hover { background-color: var(--subtle); }
@@ -159,11 +158,6 @@ button.k-quiet:hover { background-color: var(--subtle); }
 
 /* ---------- small water ---------- */
 basin.k-water { min-width: 1.5rem; min-height: 2rem; border-radius: .3rem; }
-.k-reading { padding: .5rem 1rem; }
-.k-reading basin { min-width: 3.6rem; min-height: 3.9rem; margin: 0 1rem 0 0; }
-.k-reading:dir(rtl) basin { margin: 0 0 0 1rem; }
-.k-reading-name { font-size: .92rem; color: var(--ink-2); }
-.k-number { font-size: 1.65rem; font-weight: 600; font-feature-settings: "tnum"; line-height: .95; }
 
 /* ---------- groups ---------- */
 .room.k-room { padding: .85rem .35rem .45rem .35rem; }
@@ -222,9 +216,6 @@ button.k-look:focus-visible { outline: 2.5px solid var(--acc); outline-offset: 4
 .k-try button.k-quiet, .room .k-try button.k-quiet { color: var(--on-water); margin: 0 .5rem; }
 .k-try button.k-quiet:hover { background-color: rgba(255,255,255,.12); }
 .k-try button:focus-visible { outline-color: var(--on-water); }
-button.k-drop { padding: .5rem 0; margin: .3rem; border: 2px dashed var(--ink-2); border-radius: .6rem; background: none; box-shadow: none; font-weight: 400; color: var(--ink); }
-button.k-drop:hover { background-color: var(--subtle); }
-button.k-drop:drop(active) { border-color: var(--act-room); background-color: var(--subtle); box-shadow: none; }
 
 /* the parts in a room of the pages that have not moved yet: the room has its own edge */
 .room:not(.k-room) krow, .room:not(.k-room) checkbutton.k-radio { margin-left: -.75rem; margin-right: -.75rem; padding-left: .75rem; padding-right: .75rem; }

@@ -651,8 +651,6 @@ fn open(p: &Rc<Page>, tab: &str) {
         b.remove(&p.pic);
     }
     p.paper.clear();
-    // (what works at once has nothing to do with the bar for what waits)
-    st.set_sill(tab == "shortcuts");
     let mut ways = vec![link_row(&st, Sign::None, tr("kb.test"), "", To::Page("troubleshoot", Some("input")))];
     match tab {
         "languages" | "keys" if !p.plasma => p.paper.wide(&void(Void::NotHere, tr("kb.no_kde"), tr("kb.no_kde_d"), None)),

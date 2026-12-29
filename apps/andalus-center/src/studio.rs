@@ -1235,10 +1235,6 @@ impl Studio {
         true
     }
 
-    /// (The bar follows what waits by itself: nothing to be said any more. It goes when the last page
-    /// that calls it is made anew.)
-    pub fn set_sill(&self, _: bool) {}
-
     /// The bar came or went: what scrolls under it gets room at its end, so that its last row can be
     /// seen and pressed. Nothing moves by it.
     fn make_room(&self) {

@@ -11,8 +11,6 @@
 //!
 //! A page's function that needs the row itself holds it weakly (`row.downgrade()`), else neither
 //! ever goes away.
-// (the pages move over one after the other: what none uses yet is not a mistake)
-#![allow(dead_code)]
 mod choose;
 mod look;
 mod page;
@@ -31,9 +29,6 @@ pub use setting::{setting_choice, setting_row};
 pub use thing::*;
 
 pub use crate::engine::Level;
-/// "Restart now", after what needs it: every page asks the same.
-#[allow(unused_imports)] // (until the pages that restart are rebuilt)
-pub use crate::restart::ask as ask_restart;
 
 /// The page "kit" is for whoever builds pages, never for people: only with ANDALUS_KIT.
 pub fn on_show() -> bool {

@@ -138,11 +138,6 @@ impl NowOrLater {
         }
     }
 
-    /// Does it work at once?
-    pub fn at_once(&self) -> bool {
-        matches!(self.0.form, Form::Now(_))
-    }
-
     /// Show what is so now.
     pub fn sync(&self) {
         let Some(st) = self.0.st.upgrade() else { return };
