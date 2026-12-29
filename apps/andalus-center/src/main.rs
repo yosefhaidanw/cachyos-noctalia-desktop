@@ -75,6 +75,8 @@ mod engine;
 mod find;
 mod frame;
 mod glyph;
+#[allow(dead_code)]
+mod handset;
 mod i18n;
 // (its new parts are for the page "Phone" that is built next)
 #[allow(dead_code)]

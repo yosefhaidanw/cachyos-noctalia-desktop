@@ -311,6 +311,10 @@ fn layout(win: &gtk::Widget) -> Vec<String> {
                     continue;
                 }
             }
+            // (and the charge in its phone)
+            if a.widget.css_name() == "basin" && a.widget.parent().is_some_and(|p| p.css_name() == "handset" && b.widget.is_ancestor(&p)) {
+                continue;
+            }
             if let Some(x) = a.seen.intersection(&b.seen) {
                 if x.width() > 2.0 && x.height() > 2.0 {
                     out.push(format!("on top of each other: {} ({}) and {} ({})", a.name, at(&a.all), b.name, at(&b.all)));
