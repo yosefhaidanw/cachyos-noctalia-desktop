@@ -96,16 +96,18 @@ pub(crate) struct Asked {
     stays: Vec<String>,
     /// only settings, and no password: they go back at once, without a page of their own
     now: Vec<String>,
+    /// all it did was to bring this app: taking it back is removing it
+    app: Option<String>,
 }
 
 /// These say more by where they go back to than by a name.
-fn by_value(kind: &str) -> bool {
-    matches!(kind, "screens" | "autostart" | "autostart_unit" | "kshortcut")
+fn by_value(e: &Entry) -> bool {
+    e.kind == "screens"
 }
 
-fn named(names: &did::Names, of: &[Entry]) -> Vec<String> {
+fn named<'a>(names: &did::Names, of: impl DoubleEndedIterator<Item = &'a Entry>) -> Vec<String> {
     // (an undo goes backwards; here they stand as on the page)
-    let plain: Vec<_> = of.iter().rev().filter(|e| !by_value(&e.kind)).cloned().collect();
+    let plain: Vec<_> = of.rev().cloned().collect();
     // (no run of that name: the names come from the entries that go back, not from all of the run)
     if plain.is_empty() { vec![] } else { names.of("", &plain).into_iter().map(|t| t.name).collect() }
 }
@@ -114,13 +116,23 @@ fn named(names: &did::Names, of: &[Entry]) -> Vec<String> {
 pub(crate) fn one_undo(run: &str, id: &str) -> Result<Asked, String> {
     let names = did::Names::read();
     let undo = andalus_core::part::plan_undo(run, id).map_err(|r| did::why(&r, &names))?;
-    Ok(Asked { run: run.into(), one: Some((id.into(), names.setting(id, id))), names: named(&names, &undo.user), stays: named(&names, &undo.changed), now: vec![], undo })
+    let now = if super::history::simple(&undo) { vec![id.to_string()] } else { vec![] };
+    Ok(Asked { run: run.into(), one: Some((id.into(), names.setting(id, id))), names: vec![], stays: named(&names, undo.changed.iter()), now, app: None, undo })
 }
 
 /// Take a run back. One setting that needs no password goes back at once, without a question and
 /// with an Undo in the message; everything else is asked about first.
 pub(crate) fn confirm_undo(st: &Rc<Studio>, run: String) {
+    pressed_undo(st, run, None);
+}
+
+/// [`confirm_undo`] from a button, which waits until it is known or done.
+pub(crate) fn pressed_undo(st: &Rc<Studio>, run: String, by: Option<&gtk::Button>) {
     let st2 = st.clone();
+    let by = by.cloned();
+    if let Some(b) = &by {
+        b.set_sensitive(false);
+    }
     st.spawn(async move {
         let u = engine::bg(move || {
             let undo = apply::plan_undo(&run);
@@ -129,30 +141,53 @@ pub(crate) fn confirm_undo(st: &Rc<Studio>, run: String) {
             let did = names.of(&run, &entries);
             let now: Vec<String> = did.iter().filter_map(|t| t.setting()).map(String::from).collect();
             let now = if now.len() == did.len() && super::history::simple(&undo) { now } else { vec![] };
-            Asked { now, names: named(&names, &undo.user), stays: named(&names, &undo.changed), undo, run, one: None }
+            let app = match did.as_slice() {
+                [t] => if let told::What::Installed(id) = &t.what { Some(id.clone()) } else { None },
+                _ => None,
+            };
+            Asked { now, app, names: named(&names, undo.user.iter().filter(|e| !by_value(e))), stays: named(&names, undo.changed.iter()), undo, run, one: None }
         })
         .await;
         if u.now.len() == 1 {
-            crate::now::undo_run(&st2, &u.run, &u.now);
-        } else {
-            ask_undo(&st2, u);
+            if let Some(b) = &by {
+                let (w, s) = (b.downgrade(), Rc::downgrade(&st2));
+                crate::now::listen(&st2, b, move || {
+                    if let (Some(b), Some(st)) = (w.upgrade(), s.upgrade()) {
+                        b.set_sensitive(!crate::now::working(&st));
+                    }
+                });
+            }
+        } else if let Some(b) = by {
+            b.set_sensitive(true);
         }
+        take_back(&st2, u);
     });
 }
 
-pub(crate) fn ask_undo(st: &Rc<Studio>, asked: Asked) {
-    let Asked { run, one, undo: u, names, stays, now } = asked;
+/// At once where it is one setting without a password, else after the question.
+pub(crate) fn take_back(st: &Rc<Studio>, u: Asked) {
+    if let Some(id) = &u.app {
+        return crate::removal::ask_app(st, id);
+    }
+    match (&u.one, u.now.len()) {
+        (Some((id, _)), 1) => crate::now::put_back_one(st, u.run.clone(), id.clone()),
+        (None, 1) => crate::now::put_back(st, vec![u.run], u.now),
+        _ => ask_undo(st, u),
+    }
+}
+
+fn ask_undo(st: &Rc<Studio>, asked: Asked) {
+    let Asked { run, one, undo: u, names, stays, now, app: _ } = asked;
     // one paragraph per line, each in the UI's direction: in Arabic a line starts with a
-    // right-to-left mark (else a line whose first letter is Latin turns left to right), the
-    // arrow points the reading way and keys / values are isolated left-to-right fragments
-    let (start, arrow) = if crate::i18n::is_arabic() { ("\u{200f}• ", "←") } else { ("• ", "→") };
+    // right-to-left mark (else a line whose first letter is Latin turns left to right)
+    let start = if crate::i18n::is_arabic() { "\u{200f}• " } else { "• " };
     let mut lines: Vec<String> = u.job.ops.iter().map(|o| format!("{start}{}", crate::i18n::tx(&o.text()))).collect();
     // (the only thing in it: the question itself names it)
-    let single = names.len() == 1 && u.job.ops.is_empty() && !u.user.iter().any(|e| by_value(&e.kind));
+    let single = names.len() == 1 && u.job.ops.is_empty() && !u.user.iter().any(by_value);
     if one.is_none() && !names.is_empty() && !single {
         lines.insert(0, widgets::rtl(&trf("ut.back_to", &[&names.join(tr("dash7.sep"))])));
     }
-    lines.extend(u.user.iter().filter(|e| by_value(&e.kind)).map(|e| format!("{start}{} {} {arrow} {}", kind_name(&e.kind), widgets::ltr(&key_text(&e.kind, &e.key)), undo_to(&e.kind, e.before.as_deref()))));
+    lines.extend(u.user.iter().filter(|e| by_value(e)).map(|e| widgets::rtl(&trf("ut.screens_to", &[&undo_to(&e.kind, e.before.as_deref())]))));
     let nothing = u.job.ops.is_empty() && u.user.is_empty();
     let mut body = if nothing { tr("hist.undo_nothing").to_string() } else { lines.join("\n") };
     if !stays.is_empty() {
@@ -198,7 +233,7 @@ pub(crate) fn ask_undo(st: &Rc<Studio>, asked: Asked) {
                 return;
             }
             if !now.is_empty() {
-                return crate::now::undo_run(&st, &run, &now);
+                return crate::now::put_back(&st, vec![run.clone()], now.clone());
             }
             *st.pending.borrow_mut() = Some(Pending::Undo { run: run.clone(), one: one.as_ref().map(|o| o.0.clone()) });
             st.apply.replace(None);

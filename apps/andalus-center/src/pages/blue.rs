@@ -3,16 +3,15 @@
 //!
 //! - New devices are looked for only when asked to, for a minute, and never after the page was left.
 //! - Before the last mouse or keyboard goes away, the page asks: one could not come back.
+use super::bare::{bare, beside, narrow, two};
 use super::sound::setting;
 use crate::audio;
 use crate::bluez::{Ask as Asked, Blue, Device, Fault, Kind, Radio, Reply, Search, State};
-use crate::court::{Areas, Plan, Track, GAP};
 use crate::glance;
 use crate::i18n::{tr, trf, trn};
 use crate::kit::*;
 use crate::pages::{gear, machine::percent};
 use crate::studio::Studio;
-use crate::theme::Width;
 use crate::widgets::{self, label};
 use adw::prelude::*;
 use andalus_core::{gear as plugged, profile::Profile};
@@ -21,42 +20,14 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
-/// Two rooms beside each other, under each other in a small window.
-pub(super) fn two(first: &impl IsA<gtk::Widget>, second: &impl IsA<gtk::Widget>) -> gtk::Box {
-    use Track::{Auto, Fr, Rem};
-    const ONE: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Auto], map: &[&["a"], &["b"]] };
-    const TWO: Plan = Plan { cols: &[Fr(1.0), Fr(1.0)], rows: &[Auto], map: &[&["a", "b"]] };
-    const WIDE: Plan = Plan { cols: &[Rem(42.0), Rem(42.0), Fr(1.0)], rows: &[Auto], map: &[&["a", "b", "."]] };
-    let a = Areas::new(GAP, |w| match w {
-        Width::Small => &ONE,
-        Width::Normal => &TWO,
-        Width::Wide | Width::Widest => &WIDE,
-    });
-    a.put("a", first);
-    a.put("b", second);
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    b.append(&a);
-    b
-}
-
-/// One calm column.
-pub(super) fn narrow(w: &impl IsA<gtk::Widget>) -> gtk::Box {
-    use Track::{Auto, Fr, Rem};
-    const ALL: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto], map: &[&["c"]] };
-    const PART: Plan = Plan { cols: &[Rem(46.0), Fr(1.0)], rows: &[Auto], map: &[&["c", "."]] };
-    let a = Areas::new(GAP, |w| if w == Width::Small { &ALL } else { &PART });
-    a.put("c", w);
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    b.append(&a);
-    b
-}
-
 struct Court {
     st: Weak<Studio>,
     blue: RefCell<Option<Rc<Blue>>>,
     status: Rc<Status>,
     power: gtk::Switch,
     hold: gtk::Box,
+    /// what leads elsewhere: not there where the page says the same
+    links: gtk::Box,
     shows: Cell<&'static str>,
     list: RefCell<Option<ThingList>>,
     found: RefCell<Option<ThingList>>,
@@ -99,16 +70,18 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let hold = gtk::Box::new(gtk::Orientation::Vertical, 0);
     hold.append(&loading(3));
     p.wide(&hold);
-    p.last(&links("", &[
+    let ends = links("", &[
         link_row(st, Sign::Glyph("phone"), tr("bl.phone"), tr("bl.phone_d"), To::Page("phone", None)),
         link_row(st, Sign::None, tr("bl.kde"), tr("bl.kde_d"), To::Kde("kcm_bluetooth")),
-    ]));
+    ]);
+    p.last(&ends);
     let c = Rc::new(Court {
         st: Rc::downgrade(st),
         blue: RefCell::default(),
         status,
         power,
         hold,
+        links: ends,
         shows: Cell::new(""),
         list: RefCell::default(),
         found: RefCell::default(),
@@ -242,7 +215,7 @@ impl Court {
             _ => tr("bl.off").into(),
         };
         // (which ones, where the heading only counts them)
-        let sub = if up.len() > 1 { up.iter().map(|d| name(d)).collect::<Vec<_>>().join(if crate::i18n::is_arabic() { "، " } else { ", " }) } else { String::new() };
+        let sub = if on && up.len() > 1 { up.iter().map(|d| name(d)).collect::<Vec<_>>().join(if crate::i18n::is_arabic() { "، " } else { ", " }) } else { String::new() };
         self.status.say(&title, &sub);
         self.status.level((what == "stopped").then_some(Level::Warn));
         if let State::Here { looking, .. } = s {
@@ -273,20 +246,51 @@ impl Court {
                 c.turn(true);
             }
         });
-        let on = Some((tr("bl.on_go"), turn));
+        self.links.set_visible(what != "none");
         let v = match what {
             "stopped" => {
                 let w = self.st.clone();
-                void(Void::Failed, tr("bl.stopped_t"), tr("bl.stopped_d"), Some((tr("bl.start"), Box::new(move || {
+                let b = bare("warn", tr("bl.stopped_t"), tr("bl.stopped_d"), tr("bl.start"));
+                b.on_press(move || {
                     if let Some(st) = w.upgrade() {
                         st.review(Profile { name: tr("so.w_bluetooth").into(), tweaks: vec!["bluetooth".into()], ..Default::default() }, tr("so.w_bluetooth").into());
                     }
-                }))))
+                });
+                narrow(&b.root)
             }
-            "none" => void(Void::NotHere, tr("bl.none_t"), tr("bl.none_d"), None),
-            "locked" => void(Void::NotHere, tr("bl.locked"), tr("bl.locked_d"), None),
-            "key" => void(Void::Empty, tr("bl.off_t"), tr("bl.key_d"), on),
-            "off" => void(Void::Empty, tr("bl.off_t"), tr("bl.off_d"), on),
+            "none" => {
+                let b = bare("info", tr("bl.none_t"), tr("bl.none_d"), tr("bl.none_go"));
+                let w = self.st.clone();
+                b.on_press(move || {
+                    if let Some((st, (_, p))) = w.upgrade().zip(crate::order::by_id("bluetooth")) {
+                        st.go_at("troubleshoot", Some(crate::pages::help::of_part(p)));
+                    }
+                });
+                let phone = Row::new(Sign::Glyph("phone"), tr("bl.wo_phone"), tr("bl.wo_phone_d"));
+                let open = small_button(tr("bl.wo_open"));
+                open.update_property(&[gtk::accessible::Property::Label(&format!("{}: {}", tr("bl.wo_open"), tr("bl.wo_phone")))]);
+                phone.end_named(&open, None);
+                let w = self.st.clone();
+                open.connect_clicked(move |_| {
+                    if let Some(st) = w.upgrade() {
+                        st.go_at("phone", None);
+                    }
+                });
+                let rows = [
+                    Row::new(Sign::Glyph("plus"), tr("bl.wo_adapter"), tr("bl.wo_adapter_d")),
+                    Row::new(Sign::Glyph("mouse"), tr("bl.wo_stick"), tr("bl.wo_stick_d")),
+                    phone,
+                ];
+                two(&b.root, &beside(tr("bl.wo"), &rows))
+            }
+            "locked" => narrow(&void(Void::NotHere, tr("bl.locked"), tr("bl.locked_d"), None)),
+            "key" | "off" => {
+                let b = bare("headset", tr("bl.off_t"), tr(if what == "key" { "bl.key_d" } else { "bl.off_d" }), tr("bl.on_go"));
+                b.on_press(turn);
+                // (whom it is for: what was paired is still known)
+                let known = self.state().devices().iter().filter(|d| d.paired).map(|d| Row::new(sign(d.kind), &name(d), "")).collect::<Vec<_>>();
+                if known.is_empty() { narrow(&b.root) } else { two(&b.root, &beside(tr("bl.paired"), &known)) }
+            }
             "empty" => {
                 let g = self.new_one(tr("bl.first"), true);
                 let b = gtk::Box::new(gtk::Orientation::Vertical, 0);

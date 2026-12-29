@@ -30,25 +30,26 @@ struct Door {
     /// the part it opens (order.rs)
     id: &'static str,
     icon: &'static str,
-    /// how it stands, and the words for when that is not known. None: only its name.
-    state: Option<(Ask, &'static str)>,
+    /// how it stands, …
+    ask: Ask,
+    /// … and the words for when that is not known
+    none: &'static str,
 }
 
-const fn door(id: &'static str, icon: &'static str, state: Option<(Ask, &'static str)>) -> Door {
-    Door { id, icon, state }
+const fn door(id: &'static str, icon: &'static str, ask: Ask, none: &'static str) -> Door {
+    Door { id, icon, ask, none }
 }
 
-// (start: with its page)
 static DOORS: [Door; 9] = [
-    door("sound", "speaker", Some((glance::sound, "h7.unknown"))),
-    door("net", "net", Some((glance::net, "h7.unknown"))),
-    door("bluetooth", "headset", Some((glance::bluetooth, "h7.no_bluetooth"))),
-    door("night", "moon", Some((glance::night, "h7.unknown"))),
-    door("mine", "mouse", Some((glance::mine, "h7.nothing_connected"))),
-    door("phone", "phone", Some((glance::phone, "h7.no_phone"))),
-    door("screens", "look", Some((glance::screens, "h7.unknown"))),
-    door("printers", "print", Some((glance::printers, "h7.no_printer"))),
-    door("startup", "bolt", None),
+    door("sound", "speaker", glance::sound, "h7.unknown"),
+    door("net", "net", glance::net, "h7.unknown"),
+    door("bluetooth", "headset", glance::bluetooth, "h7.no_bluetooth"),
+    door("night", "moon", glance::night, "h7.unknown"),
+    door("mine", "mouse", glance::mine, "h7.nothing_connected"),
+    door("phone", "phone", glance::phone, "h7.no_phone"),
+    door("screens", "look", glance::screens, "h7.unknown"),
+    door("printers", "print", glance::printers, "h7.no_printer"),
+    door("startup", "bolt", glance::startup, "h7.unknown"),
 ];
 
 const DESK: [&str; 9] = ["sound", "net", "bluetooth", "night", "mine", "phone", "screens", "printers", "startup"];
@@ -99,14 +100,11 @@ fn one(st: &Rc<Studio>, d: &'static Door, p: &'static Part) -> (gtk::Button, gtk
     words.set_valign(gtk::Align::Center);
     words.append(&short(name, "thing-title"));
     let fake = fake();
-    let state = (d.state.is_some() || fake.is_some()).then(|| {
-        let l = short("", "hand-state");
-        l.set_hexpand(true);
-        // (a number stands at the end: a long name gives way before it)
-        l.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-        words.append(&l);
-        l
-    });
+    let state = short("", "hand-state");
+    state.set_hexpand(true);
+    // (a number stands at the end: a long name gives way before it)
+    state.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    words.append(&state);
     line.append(&words);
     let b = gtk::Button::builder().child(&line).build();
     b.add_css_class("hand-door");
@@ -119,13 +117,12 @@ fn one(st: &Rc<Studio>, d: &'static Door, p: &'static Part) -> (gtk::Button, gtk
     });
     let b2 = b.downgrade();
     let tell = move |st: &Rc<Studio>, patient: bool| {
-        let (Some(b), Some(l)) = (b2.upgrade(), &state) else { return };
-        let (said, none) = match (&fake, d.state) {
-            (Some(f), _) => (f.get(d.id).cloned(), "h7.unknown"),
-            (None, Some((ask, none))) => (ask(st), none),
-            (None, None) => return,
+        let (Some(b), l) = (b2.upgrade(), &state) else { return };
+        let said = match &fake {
+            Some(f) => f.get(d.id).cloned(),
+            None => (d.ask)(st),
         };
-        let (text, look) = said.unwrap_or_else(|| (if patient { "" } else { tr(none) }.into(), false));
+        let (text, look) = said.unwrap_or_else(|| (if patient { "" } else { tr(d.none) }.into(), false));
         l.set_text(&text);
         l.set_tooltip_text(Some(&text));
         if look { l.add_css_class("look") } else { l.remove_css_class("look") }

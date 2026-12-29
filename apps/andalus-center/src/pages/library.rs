@@ -103,9 +103,24 @@ fn found(q: &str, mine: &[Game], t: Option<&Table>, hits: Option<&Hits>) -> Vec<
     if "fortnite".starts_with(&p) && p.len() > 2 && !v.iter().any(|l| anticheat::has_guide(&l.name)) {
         v.insert(0, Game::new("Fortnite", None, None));
     }
+    // (and these are played through an app of our catalogue)
+    for name in ["Minecraft", "Roblox"] {
+        let plain = anticheat::plain(name);
+        if p.len() > 3 && plain.starts_with(&p) && !v.iter().any(|l| anticheat::plain(&l.name) == plain) {
+            v.insert(0, Game::new(name, None, None));
+        }
+    }
     // (the person's own first, whoever found them)
     v.sort_by_key(|g| !g.mine);
     v
+}
+
+impl Drop for Ui {
+    fn drop(&mut self) {
+        if let (Some(st), Some(h)) = (self.st.upgrade(), self.active.take()) {
+            st.win.disconnect(h);
+        }
+    }
 }
 
 /// What the choices over the games are called, and what each leaves.
@@ -216,12 +231,12 @@ struct Ui {
     sum: gtk::Label,
     points: RefCell<Option<Vec<Point>>>,
     source: RefCell<Option<Row>>,
-    /// the link to the shops; without games they stand on the page itself
-    shops: gtk::Button,
+    /// the links
     ends: gtk::Box,
     /// the game the keyboard was at when it went on to the links: it comes back to that one
     was_at: RefCell<glib::WeakRef<gtk::Widget>>,
     read: Cell<bool>,
+    active: RefCell<Option<glib::SignalHandlerId>>,
 }
 
 impl Ui {
@@ -391,7 +406,6 @@ impl Ui {
             c.show(&self.know);
         }
         let none = all.is_empty();
-        self.shops.set_visible(!(none && key.is_empty()));
         self.shown.replace(all);
         self.make(AT_ONCE.saturating_sub(stays));
         let shown = self.shown.borrow();
@@ -446,13 +460,33 @@ impl Ui {
             return;
         }
         // (no games at all: where they come from)
-        let (e, steam) = (self.empty.downgrade(), self.lib.borrow().steam);
+        let me = Rc::downgrade(self);
         st.with_ctx(move |st, ctx| {
-            if let Some(e) = e.upgrade() {
-                widgets::clear(&e);
-                e.append(&label(tr(if steam { "g7.empty_steam" } else { "g7.empty_none" }), &["g7-lead"]));
-                e.append(&gameready::shops(st, ctx, None, true).root);
+            // (what was typed meanwhile, or found, counts)
+            if let Some(u) = me.upgrade().filter(|u| u.typed().is_empty() && u.mine.borrow().is_empty()) {
+                widgets::clear(&u.empty);
+                u.empty.append(&gameready::first_game(st, ctx, &u.lib.borrow()).root);
             }
+        });
+    }
+
+    /// Back in this window without a game so far: perhaps Steam was signed in or has one now.
+    fn again(self: &Rc<Self>) {
+        let Some(st) = self.st.upgrade().filter(|_| self.read.get() && self.mine.borrow().is_empty()) else { return };
+        let u = Rc::downgrade(self);
+        st.spawn(async move {
+            let (lib, other) = engine::bg(|| {
+                let home = andalus_core::data::home();
+                (steamlib::read_home(&home), heroic::read(&home))
+            })
+            .await;
+            let Some(u) = u.upgrade() else { return };
+            if *u.lib.borrow() == lib && other.games.is_empty() {
+                return;
+            }
+            u.lib.replace(lib);
+            u.other.replace(other);
+            u.answer();
         });
     }
 
@@ -613,10 +647,10 @@ pub fn build(st: &Rc<Studio>, at: Option<String>) -> gtk::Widget {
         sum,
         points: RefCell::default(),
         source: RefCell::default(),
-        shops: shops.clone(),
         ends: ends.clone(),
         was_at: RefCell::default(),
         read: Cell::new(false),
+        active: RefCell::default(),
     });
     st.keep(ui.clone());
     for f in [&ui.own, &ui.others] {
@@ -675,6 +709,13 @@ pub fn build(st: &Rc<Studio>, at: Option<String>) -> gtk::Widget {
         if to.is_some_and(|c| c.grab_focus()) { glib::Propagation::Stop } else { glib::Propagation::Proceed }
     });
     ends.add_controller(k);
+    // ---- back from Steam, where one signed in or got a game
+    let u = Rc::downgrade(&ui);
+    ui.active.replace(Some(st.win.connect_is_active_notify(move |win| {
+        if let Some(u) = u.upgrade().filter(|_| win.is_active()) {
+            u.again();
+        }
+    })));
     // ---- the window's width
     let u = Rc::downgrade(&ui);
     theme::follow(&ui.own, move |w| {
