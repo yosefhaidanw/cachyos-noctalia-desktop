@@ -351,19 +351,19 @@ description = "يحفظ كل كلمات المرور في ملف واحد مقف
 notes = "يمكن أن يعمل مزوّدًا لخدمة Secret Service (بدل KWallet أو gnome-keyring)، ويبقى ذلك معطّلًا افتراضيًا."
 
 [app.bitwarden]
-description = "مدير كلمات مرور سحابي مفتوح المصدر يتزامن بين الأجهزة."
+description = "يحفظ كلمات مرورك وتجدها على كل أجهزتك."
 
 [app.proton-pass]
-description = "مدير كلمات مرور مشفّر من طرف إلى طرف مع عناوين بريد مستعارة."
+description = "يحفظ كلمات المرور ويخفي عنوان بريدك الحقيقي."
 
 [app.protonvpn]
-description = "تطبيق Proton VPN الرسمي بخطة مجانية وWireGuard ومفتاح قطع الاتصال."
+description = "يخفي مكانك، ومجانًا أيضًا."
 
 [app.mullvad-vpn]
-description = "VPN مدفوع يضع الخصوصية أولًا، بلا حاجة إلى بريد إلكتروني للحساب."
+description = "يخفي مكانك ولا يسألك من أنت. مدفوع."
 
 [app.tailscale]
-description = "شبكة VPN من نوع WireGuard بلا إعداد، تصل بها إلى أجهزتك من أي مكان."
+description = "تصل به إلى أجهزتك من أي مكان كأنك في البيت."
 notes = "شغّل tailscale up لتسجيل الدخول؛ وKTailctl (من AUR) يضيف أيقونة في لوحة Plasma."
 
 [app.vpn-plugins]

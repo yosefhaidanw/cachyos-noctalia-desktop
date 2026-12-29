@@ -131,13 +131,13 @@ description = "تحرير مساحة القرص بتنظيف الذاكرة ال
 notes = "استخدمه بحذر بصلاحيات الجذر. ذاكرة pacman المؤقتة يتولاها paccache ‏(pacman-contrib، مثبّت) على نحو أفضل."
 
 [app.kleopatra]
-description = "إدارة مفاتيح GPG، وتوقيع الملفات والبريد وتشفيرها."
+description = "يوقّع الملفات والرسائل ويشفّرها بمفاتيحك."
 
 [app.veracrypt]
-description = "وحدات تخزين وحاويات مشفّرة متوافقة مع Windows وmacOS."
+description = "يقفل الملفات أو قرص USB كاملًا بكلمة مرور."
 
 [app.opensnitch]
-description = "جدار ناري للاتصالات الصادرة لكل تطبيق (بأسئلة على طريقة Little Snitch)."
+description = "يسألك قبل أن يتصل أي برنامج بالإنترنت."
 notes = "للمستخدمين المتقدمين: يسأل عن كل اتصال جديد في البداية."
 
 [app.ktorrent]
@@ -743,41 +743,41 @@ notes = "أضف المحركات (fcitx5-chinese-addons وfcitx5-mozc وfcitx5-h
 description = "قارئ شاشة للمكفوفين وضعاف البصر (نطق وبرايل)."
 
 [app.1password]
-description = "مدير كلمات مرور تجاري مع تكامل المتصفح ووكيل SSH."
+description = "يحفظ كلمات المرور لك ولعائلتك. مدفوع."
 notes = "حزمة AUR هي النسخة الرسمية؛ وتكامل المتصفح لا يعمل مع نسخة Flatpak."
 
 [app.authenticator]
-description = "مولّد رموز المصادقة الثنائية (TOTP وHOTP) لـ GNOME."
+description = "يعرض رموز الدخول ذات الأرقام الستة."
 
 [app.ente-auth]
-description = "تطبيق رموز المصادقة الثنائية مع نسخ احتياطي سحابي مشفّر من طرف إلى طرف."
+description = "يعرض رموز الدخول ويحفظ منها نسخة آمنة."
 
 [app.yubico-authenticator]
-description = "إدارة رموز OTP وإعدادات مفتاح YubiKey."
+description = "يعرض رموز الدخول من مفتاح YubiKey ويضبطه."
 notes = "يحتاج تشغيل pcscd.service ليعمل YubiKey."
 
 [app.cryptomator]
-description = "تشفير الملفات من جهة العميل في أي مجلد سحابي."
+description = "يقفل ملفاتك قبل أن تصل إلى السحابة."
 
 [app.clamui]
-description = "ماسح فيروسات رسومي يستخدم محرك ClamAV."
+description = "يبحث عن الفيروسات في الملفات والمجلدات."
 
 [app.onionshare]
-description = "شارك الملفات واستضف المواقع وتحادث بهوية مجهولة عبر Tor."
+description = "يرسل الملفات مباشرة إلى شخص ما دون كشف هويتك."
 
 [app.wireshark]
-description = "محلّل بروتوكولات الشبكة لالتقاط حركة المرور وفحصها."
+description = "يعرض كل ما يمر عبر الشبكة."
 notes = "أضف مستخدمك إلى المجموعة wireshark لتلتقط دون صلاحيات الجذر."
 
 [app.nordvpn]
-description = "عميل NordVPN الرسمي (سطر أوامر مع واجهة اختيارية)."
+description = "يخفي مكانك، بحسابك في NordVPN."
 notes = "إعادة تحزيم من AUR لملف ‎.deb الرسمي؛ فعّل nordvpnd.service وأضف مستخدمك إلى المجموعة nordvpn."
 
 [app.mozilla-vpn]
-description = "عميل VPN من Mozilla مبني على WireGuard."
+description = "يخفي مكانك، من صانعي Firefox. مدفوع."
 
 [app.surfshark]
-description = "عميل Surfshark VPN الرسمي."
+description = "يخفي مكانك، بحسابك في Surfshark."
 
 [app.freefilesync]
 description = "يقارن بين مجلدين ويجعلهما متطابقين."
@@ -1137,7 +1137,7 @@ description = "يشغّل برامج ويندوز، بدعم من صانعي Win
 notes = "مدفوع بعد 14 يومًا. ابحث عن برنامجك في قائمته قبل الشراء."
 
 [app.windscribe]
-description = "شبكة VPN بحصة شهرية مجانية."
+description = "يخفي مكانك، مجانًا حتى حصة شهرية."
 
 [app.proton-authenticator]
 description = "رموز الدخول بخطوتين، محفوظة بتشفير ومتزامنة."
