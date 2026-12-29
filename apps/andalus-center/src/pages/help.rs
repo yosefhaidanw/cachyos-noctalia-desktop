@@ -70,9 +70,9 @@ impl Data {
     }
 
     /// What was found for this trouble, in words.
-    fn finding(&self, s: &Symptom, seen: &BTreeMap<String, Report>) -> Option<String> {
+    fn finding(&self, s: &Symptom, seen: &BTreeMap<String, Report>) -> Option<(String, Level)> {
         let plan = self.s.plan(s, &self.m, &|t| self.fits(t), seen);
-        self.s.finding(s, &plan, seen).map(|f| msg(&self.m, &f.key, &f.args))
+        self.s.finding(s, &plan, seen).map(|f| (msg(&self.m, &f.key, &f.args), tools::level(f.level)))
     }
 
     /// The troubles a sentence is about, the closest first.
@@ -378,6 +378,13 @@ fn large(rows: &[Row]) -> Cols {
     b
 }
 
+/// A finding under a trouble's name: dark and strong, and coloured only where something is broken (most
+/// of it is a button away, and a red page frightens).
+fn found_on(r: &Row, (t, l): &(String, Level)) {
+    r.what_is(t, if *l == Level::Fail { Level::Fail } else { Level::Info });
+    r.add_css_class("h7-found");
+}
+
 /// The quick look: one tool after the other, and what it finds stands under its trouble.
 fn look(h: &Rc<Help>, rows: Vec<(String, Row)>) {
     let d = h.data.clone();
@@ -385,9 +392,9 @@ fn look(h: &Rc<Help>, rows: Vec<(String, Row)>) {
     let show = move |d: &Data| {
         let seen = seen(Duration::from_secs(600));
         for (s, r) in rows.iter().filter_map(|(id, r)| Some((d.s.get(id)?, r))) {
-            if let Some(t) = d.finding(s, &seen) {
-                r.what_is(&t, Level::Warn);
-                r.set_tooltip_text(Some(&t));
+            if let Some(f) = d.finding(s, &seen) {
+                found_on(r, &f);
+                r.set_tooltip_text(Some(&f.0));
             }
         }
     };
@@ -442,10 +449,10 @@ fn front(st: &Rc<Studio>, h: &Rc<Help>) {
     both.add_named(&fits, Some("fits"));
     h.p.wide(&both);
     typed(h, &field, &both, &fits);
-    look(h, ten.clone());
 
     // the others, by what they belong to
     let large: BTreeSet<&str> = ten.iter().map(|x| x.0.as_str()).collect();
+    let mut looked = ten.clone();
     for (title, ids) in SECTIONS {
         let v: Vec<&Symptom> = ids.iter().filter(|i| !large.contains(*i)).filter_map(|i| d.s.get(i)).filter(|s| d.possible(s)).collect();
         if v.is_empty() {
@@ -457,10 +464,18 @@ fn front(st: &Rc<Studio>, h: &Rc<Help>) {
                 let when = u.at.map_or_else(|| widgets::ltr(&u.day), |t| date(&t.to_string()));
                 trf("hp.last_update", &[&when, &trn("hp.packages", u.packages, &[])])
             });
-            g.add(&h.row(&View::Front, Sign::None, s, &last.unwrap_or_default()));
+            // (the taskbar falls and comes back: said here, so its line has its room from the start)
+            let bar = s.id == "desktop-gone";
+            let what = last.or_else(|| s.what.as_ref().filter(|_| bar).map(lt)).unwrap_or_default();
+            let r = h.row(&View::Front, Sign::None, s, &what);
+            g.add(&r);
+            if bar {
+                looked.push((s.id.clone(), r));
+            }
         }
         h.p.put(&g.root);
     }
+    look(h, looked);
     h.p.last(&links(
         tr("kit.more"),
         &[link_row(st, Sign::Glyph("page"), tr("hp.to_report"), tr("hp.to_report_d"), To::Page("report", None)), {
@@ -524,8 +539,8 @@ fn typed(h: &Rc<Help>, field: &gtk::SearchEntry, both: &gtk::Stack, fits: &gtk::
                 let seen = seen(Duration::from_secs(600));
                 for s in v {
                     let r = h.row(&View::Front, Sign::Glyph(glyph(s)), s, &s.what.as_ref().map(lt).unwrap_or_default());
-                    if let Some(t) = h.data.finding(s, &seen) {
-                        r.what_is(&t, Level::Warn);
+                    if let Some(f) = h.data.finding(s, &seen) {
+                        found_on(&r, &f);
                     }
                     g.add(&r);
                 }

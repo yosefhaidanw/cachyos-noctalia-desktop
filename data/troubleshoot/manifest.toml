@@ -776,6 +776,7 @@ sleep_nvidia_enabled = { en = "NVIDIA sleep services are on now.", ar = "خدم�
 # plasma
 plasma_running = { en = "The Plasma desktop runs.", ar = "سطح مكتب Plasma يعمل." }
 plasma_not_running = { en = "The Plasma desktop (plasmashell) is not running.", ar = "سطح مكتب Plasma (plasmashell) لا يعمل." }
+bar_not_running = { en = "The taskbar (Noctalia) is not running.", ar = "الشريط (Noctalia) لا يعمل." }
 plasma_restarted = { en = "The desktop was restarted.", ar = "أُعيد تشغيل سطح المكتب." }
 plasma_kwin_restarted = { en = "The window manager was restarted.", ar = "أُعيد تشغيل مدير النوافذ." }
 plasma_kwin_failed = { en = "The window manager did not start again.", ar = "لم يبدأ مدير النوافذ من جديد." }
@@ -809,11 +810,14 @@ freeze_gpu = { en = "The graphics card stopped answering and was restarted, in {
 freeze_gpu_soft = { en = "The graphics card stuttered once and recovered. Good to know, no more.", ar = "تعثّرت بطاقة الرسوميات مرة ثم تعافت. للعلم فقط." }
 freeze_hardware = { en = "The hardware itself reported a fault, in {} of the last starts. If it comes again, a repair shop should see it.", ar = "أبلغ العتاد نفسه عن عطل، في {} من آخر مرات الإقلاع. إن تكرر فليفحصه مختص." }
 freeze_memory = { en = "The memory was full, so Linux ended a program: {}.", ar = "امتلأت الذاكرة فأنهى لينكس برنامجًا: {}." }
-freeze_hard = { en = "{} of the last {} starts ended without switching off, the last time {}. That is a freeze, a power cut or the button held down.", ar = "{} من آخر {} مرات إقلاع انتهت دون إطفاء، آخرها {}. السبب تجمّد أو انقطاع كهرباء أو ضغط مطوّل على الزر." }
+freeze_once = { en = "The PC went off once without shutting down ({}). A power cut does that too.", ar = "انطفأ الحاسوب مرة دون إيقاف تشغيل ({}). انقطاع الكهرباء يفعل ذلك أيضًا." }
+freeze_hard = { en = "The PC went off without shutting down: {} of the last {} times, most recently {}.", ar = "انطفأ الحاسوب دون إيقاف تشغيل: {} من آخر {} مرات، آخرها {}." }
 freeze_restart_due = { en = "Linux was updated and the PC has not been restarted since.", ar = "حُدّث لينكس ولم يُعَد تشغيل الحاسوب بعدها." }
 freeze_no_log = { en = "This PC keeps no log of earlier starts, so it cannot be seen how they ended.", ar = "لا يحتفظ هذا الحاسوب بسجل المرات السابقة، فلا يمكن معرفة كيف انتهت." }
 freeze_none = { en = "The last {} starts ended well, and the graphics card and memory reported nothing.", ar = "انتهت آخر {} مرات إقلاع بسلام، ولم تُبلغ بطاقة الرسوميات ولا الذاكرة عن شيء." }
 crashes_none = { en = "None of your programs crashed in the last three days.", ar = "لم ينهر أي من برامجك في آخر ثلاثة أيام." }
+crashes_desktop = { en = "{} draws the taskbar. In three days it crashed and came back, {} times.", ar = "{} يرسم الشريط. انهار ثم عاد في آخر ثلاثة أيام، عدد المرات: {}." }
+crashes_once = { en = "{} crashed once in the last three days.", ar = "انهار {} مرة في آخر ثلاثة أيام." }
 crashes_found = { en = "{} crashed in the last three days, {} times.", ar = "انهار {} في آخر ثلاثة أيام، عدد المرات: {}." }
 crashes_updated = { en = "{} crashed ({} times) but was updated since. Try it once more.", ar = "انهار {} (عدد المرات: {}) لكنه حُدّث بعدها. جرّبه مرة أخرى." }
 crashes_gone = { en = "{} crashed and is no longer installed.", ar = "انهار {} ولم يعد مثبّتًا." }

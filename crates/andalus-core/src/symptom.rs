@@ -126,7 +126,7 @@ pub struct Symptoms {
 }
 
 /// What a step may do that is not an action of a tool: other pages of the app do these.
-pub const OTHERS: [&str; 7] = ["app.start", "sound.output", "sound.bt-best", "network.portal", "speed.mode", "undo.start-sheet", "restart"];
+pub const OTHERS: [&str; 10] = ["app.start", "update.everything", "undo.before-update", "games.does-not-start", "sound.output", "sound.bt-best", "network.portal", "speed.mode", "undo.start-sheet", "restart"];
 
 /// What a symptom may need.
 pub const NEEDS: [&str; 5] = ["battery", "wifi", "bluetooth", "games", "wake"];
@@ -273,9 +273,9 @@ impl Symptoms {
 
     /// The ten for this PC.
     pub fn ten(&self, has: &BTreeSet<&str>, fits: &dyn Fn(&str) -> bool) -> Vec<&Symptom> {
-        let can = |id: &&str| self.get(id).filter(|s| self.possible(s, has, fits));
-        let mut other = INSTEAD.iter().filter_map(can);
-        TEN.iter().filter_map(|id| can(&id).or_else(|| other.next())).collect()
+        let can = |id: &str| self.get(id).filter(|s| self.possible(s, has, fits));
+        let mut other = INSTEAD.iter().filter_map(|id| can(id));
+        TEN.iter().filter_map(|id| can(id).or_else(|| other.next())).collect()
     }
 
     /// The tools a visit asks, in order, and whether each uses the internet: those that look, then those

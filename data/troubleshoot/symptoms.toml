@@ -96,7 +96,7 @@ what = { en = "You press it and nothing comes, or it is gone", ar = "تضغط ع
 say = ["program dead", "program opens dead", "program closes", "program closes itself", "program freeze", "closes", "closes itself", "opens dead", "program works dead opens"]
 look = ["crashes", "failed-units"]
 steps = ["from-start", "update-all", "retry-mine", "repair-packages", "repair-flatpak", "fresh-user"]
-near = ["game-start", "freeze", "get-app"]
+near = ["game-start", "desktop-gone", "freeze", "get-app"]
 
 [[symptom]]
 id = "battery"
@@ -114,7 +114,7 @@ id = "slow-pc"
 thing = "system"
 name = { en = "The PC is slow", ar = "الحاسوب بطيء" }
 what = { en = "Everything takes longer than it should", ar = "كل شيء يستغرق أطول مما يجب" }
-say = ["pc slow", "program slow", "program opens long", "slow", "pc lag", "disk slow"]
+say = ["pc slow", "program slow", "program opens long", "slow", "pc lag", "disk slow", "all opens long", "all opens slow", "all long"]
 look = ["slow", "disk-space", "trim"]
 steps = ["what-uses", "full-power?", "free-space?", "fewer-at-start", "trim-weekly", "restart-pc"]
 near = ["game-slow", "freeze", "slow-start"]
@@ -257,7 +257,7 @@ near = ["no-start"]
 id = "slow-start"
 thing = "boot"
 name = { en = "It takes long to start", ar = "الإقلاع يستغرق وقتًا طويلًا" }
-say = ["boot slow", "boot pc slow", "boot long", "boot pc long", "pc opens long !program !game"]
+say = ["boot slow", "boot pc slow", "boot long", "boot pc long", "pc opens long !program !game !all", "ready long", "ready pc long"]
 look = ["failed-units"]
 steps = ["fewer-at-start", "retry-services", "retry-mine"]
 near = ["slow-pc", "no-start"]
@@ -266,7 +266,7 @@ near = ["slow-pc", "no-start"]
 id = "shutdown"
 thing = "boot"
 name = { en = "It will not switch off", ar = "لا ينطفئ" }
-say = ["off dead", "off pc dead", "off slow"]
+say = ["atoff freeze", "atoff dead", "atoff slow", "atoff long", "off dead", "off pc dead", "off slow"]
 look = ["freeze", "failed-units"]
 steps = ["wait-90", "close-programs", "update-all"]
 near = ["freeze"]
@@ -293,9 +293,10 @@ near = ["black-flicker", "screen-wrong"]
 id = "desktop-gone"
 thing = "desktop"
 name = { en = "The taskbar or desktop is gone or frozen", ar = "الشريط أو سطح المكتب اختفى أو تجمّد" }
+what = { en = "Away for a moment, or it does not react", ar = "يغيب لحظة، أو لا يستجيب" }
 say = ["bar", "bar gone", "bar dead", "bar freeze", "bar closes"]
-look = ["plasma"]
-steps = ["restart-desktop", "plasma-cache"]
+look = ["plasma", "crashes"]
+steps = ["update-desktop?", "restart-desktop", "plasma-cache"]
 near = ["freeze", "black-flicker"]
 
 [[symptom]]
@@ -385,10 +386,10 @@ free-space = { when = ["try_space", "disk_full_root", "disk_full_home", "steam_l
 remove-lock = { when = ["lock_stale"], do = "pacman-lock.remove-lock", undo = "gone", en = "Remove the left-over lock…", ar = "أزِل القفل المتبقي…", why = { en = "An earlier update was cut off. Update right afterwards.", ar = "انقطع تحديث سابق. حدّث بعدها مباشرة." } }
 refresh-keys = { when = ["try_keys", "key_missing", "key_dir_missing", "key_dir_half"], do = "keyring.refresh", undo = "update", en = "Refresh the keys and update…", ar = "جدّد المفاتيح وحدّث…" }
 rank-mirrors = { when = ["try_mirror", "mirrors_empty"], do = "mirrors.rank", undo = "kept", en = "Choose faster servers…", ar = "اختر خوادم أسرع…", why = { en = "A few minutes. The old list is kept.", ar = "بضع دقائق، وتبقى القائمة القديمة." } }
-update-all = { when = ["try_ready", "pkg_deps_missing"], go = "new", en = "Update everything", ar = "حدّث كل شيء", why = { en = "Faults in drivers are repaired by newer ones.", ar = "أعطال التعريفات تُصلحها إصدارات أحدث." } }
+update-all = { when = ["try_ready", "pkg_deps_missing"], do = "update.everything", en = "Update everything", ar = "حدّث كل شيء", why = { en = "Newer versions repair many faults.", ar = "الإصدارات الأحدث تُصلح أعطالًا كثيرة." } }
 conflict = { when = ["try_conflict", "try_holds"], tell = true, en = "Two packages want the same place. A helper has to see this", ar = "حزمتان تتنازعان المكان نفسه. يحتاج هذا إلى من يساعدك", why = { en = "We do not guess here: the wrong answer can stop the PC from starting.", ar = "لا نخمّن هنا، فالجواب الخطأ قد يمنع الحاسوب من الإقلاع." } }
 what-changed = { go = "undo:updates", en = "See what the update changed", ar = "انظر ماذا غيّر التحديث" }
-go-back = { go = "undo:before-update", en = "Go back to before the update…", ar = "ارجع إلى ما قبل التحديث…" }
+go-back = { do = "undo.before-update", en = "Go back to before the update…", ar = "ارجع إلى ما قبل التحديث…" }
 repair-flatpak = { do = "flatpak.repair", undo = "none", en = "Repair Flatpak apps", ar = "أصلح تطبيقات Flatpak" }
 repair-packages = { when = ["pkg_broken"], do = "packages.reinstall", undo = "update", en = "Install damaged packages again…", ar = "أعد تثبيت الحزم المعطوبة…" }
 # sleep and start
@@ -416,7 +417,7 @@ overlay-off = { go = "gaming", en = "Switch overlays off for a try", ar = "أط�
 clear-shaders = { do = "shader-cache.clear", undo = "gone", en = "Clear the prepared graphics…", ar = "امسح الرسوميات المجهّزة…", why = { en = "Only when it started after an update and does not stop. The first start of each game is slower afterwards.", ar = "فقط إن بدأ بعد تحديث ولم يتوقف. يكون أول تشغيل لكل لعبة أبطأ بعدها." } }
 steam-parts = { when = ["steam_no_multilib", "steam_lib32_missing", "steam_udev_missing"], do = "steam.install-32bit", undo = "update", en = "Install what Steam lacks…", ar = "ثبّت ما ينقص Steam…" }
 vulkan-parts = { when = ["gpu_vk_missing", "gpu_vk_none"], do = "gpu.install-vulkan", undo = "update", en = "Install the graphics parts games need…", ar = "ثبّت مكوّنات الرسوميات التي تحتاجها الألعاب…" }
-game-dialog = { go = "games:does-not-start", en = "One game only? Look here", ar = "لعبة واحدة فقط؟ انظر هنا" }
+game-dialog = { do = "games.does-not-start", en = "One game only? Look here", ar = "لعبة واحدة فقط؟ انظر هنا" }
 steam-cache = { do = "steam.clear-cache", undo = "gone", en = "Clear Steam's download cache…", ar = "امسح ذاكرة التنزيل في Steam…", why = { en = "Your games and saves stay.", ar = "تبقى ألعابك وما حفظته فيها." } }
 pad-cable = { tell = true, en = "Connect it once by cable", ar = "صِلها مرة بالسلك", why = { en = "Some cables only charge. If it works by cable, the fault is in the radio link.", ar = "بعض الأسلاك للشحن فقط. إن عملت بالسلك فالعيب في الاتصال اللاسلكي." } }
 pad-test = { test = "pad", yes = "steam-input", en = "Try every button", ar = "جرّب كل زر" }
@@ -427,7 +428,7 @@ what-uses = { when = ["slow_memory", "slow_cpu", "slow_disk"], go = "parts", en 
 memory-full = { when = ["slow_memory", "freeze_memory"], go = "parts", en = "Keep an eye on the memory", ar = "راقب الذاكرة", why = { en = "When it is full, the PC stands still or ends programs.", ar = "حين تمتلئ يتوقف الحاسوب أو ينهي برامج." } }
 loose-card = { when = ["freeze_gpu_lost"], tell = true, en = "Desktop: switch off, pull the plug, press the graphics card and its cables firmly in", ar = "حاسوب مكتبي: أطفئه وافصل الكهرباء ثم ثبّت بطاقة الرسوميات وأسلاكها جيدًا" }
 memory-test = { when = ["freeze_hardware"], tell = true, en = "Let the memory be tested overnight (memtest86+)", ar = "دع الذاكرة تُفحص ليلة كاملة (memtest86+)", why = { en = "Faulty memory shows itself as freezes in changing places.", ar = "تظهر الذاكرة التالفة على شكل تجمّد في مواضع مختلفة." } }
-from-start = { when = ["crashes_found"], do = "app.start", undo = "none", en = "Open it and show what it says", ar = "افتحه وأظهر ما يقوله" }
+from-start = { when = ["crashes_found", "crashes_once"], do = "app.start", undo = "none", en = "Open it and show what it says", ar = "افتحه وأظهر ما يقوله" }
 fresh-user = { tell = true, en = "Rename its settings folder to try it fresh", ar = "غيّر اسم مجلد إعداداته لتجرّبه جديدًا", why = { en = "Nothing is deleted; name it back afterwards.", ar = "لا يُحذف شيء، وأعد الاسم بعدها." } }
 power-saver = { do = "speed.mode", undo = "back", en = "Save power", ar = "وفّر الطاقة" }
 power-balanced = { do = "speed.mode", undo = "back", en = "Use balanced power", ar = "استعمل الطاقة المتوازنة" }
@@ -449,7 +450,8 @@ hdr-again = { do = "display.hdr-toggle", undo = "none", en = "Switch HDR off and
 sharp-scale = { go = "screens:scale", en = "Try 100 % or 200 % size", ar = "جرّب حجم 100 % أو 200 %", why = { en = "Sizes in between make older programs blurry.", ar = "الأحجام بينهما تجعل البرامج القديمة ضبابية." } }
 go-screens = { go = "screens", en = "Set up your screens", ar = "اضبط شاشاتك" }
 # desktop, input, printers
-restart-desktop = { when = ["plasma_not_running"], do = "plasma.restart-shell", undo = "none", en = "Restart the taskbar", ar = "أعد تشغيل الشريط", why = { en = "Your windows stay open.", ar = "تبقى نوافذك مفتوحة." } }
+update-desktop = { when = ["crashes_desktop"], do = "update.everything", en = "Update everything", ar = "حدّث كل شيء", why = { en = "It comes back by itself each time. A newer version repairs what makes it fall.", ar = "يعود وحده كل مرة، والإصدار الأحدث يُصلح سبب الانهيار." } }
+restart-desktop = { when = ["plasma_not_running", "bar_not_running"], do = "plasma.restart-shell", undo = "none", en = "Restart the taskbar", ar = "أعد تشغيل الشريط", why = { en = "Your windows stay open.", ar = "تبقى نوافذك مفتوحة." } }
 plasma-cache = { do = "plasma.clear-cache", undo = "gone", en = "Clear the desktop's cache…", ar = "امسح الذاكرة المؤقتة لسطح المكتب…" }
 go-fonts = { when = ["fonts_no_arabic", "fonts_no_emoji"], go = "fonts", en = "Install fonts for your language", ar = "ثبّت خطوط لغتك" }
 rebuild-fonts = { do = "fonts.rebuild", undo = "none", en = "Read the fonts anew", ar = "أعد قراءة الخطوط" }

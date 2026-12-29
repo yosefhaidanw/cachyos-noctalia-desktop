@@ -17,14 +17,20 @@ case "${1:-check}" in
         # only what a person opens: a background service that falls over is not "a program won't open"
         # (it stays in Details, and in failed-units)
         opened() { grep -lsE "^Exec=(env [^ ]*=[^ ]* )?(/[^ ]*/)?$(basename "$1" | sed 's/[.+*]/\\&/g')( |\$)" "$ROOT"/usr/share/applications/*.desktop 2>/dev/null | while IFS= read -r f; do grep -qi '^NoDisplay=true' "$f" || echo "$f"; done | grep -q .; }
+        # what draws the desktop is not "a program that won't open": the taskbar is gone for a moment
+        part() { case "$1" in noctalia) echo Noctalia ;; plasmashell) echo Plasma ;; esac; }
         shown=0
         while read -r n t e; do
             [ $shown -lt 3 ] || break
-            [ ! -e "$ROOT$e" ] || opened "$e" || continue
+            p=$(part "$(basename "$e")")
+            [ -n "$p" ] || [ ! -e "$ROOT$e" ] || opened "$e" || continue
             shown=$((shown + 1))
             new=$(stat -c %Z "$ROOT$e" 2>/dev/null)
             if [ -z "$new" ]; then say info crashes_gone "$(basename "$e")"
             elif [ "$new" -gt "$t" ]; then say info crashes_updated "$(basename "$e")" "$n"
+            # (once: it was back before anybody could ask)
+            elif [ -n "$p" ]; then if [ "$n" -gt 1 ]; then say warn crashes_desktop "$p" "$n"; else shown=$((shown - 1)); fi
+            elif [ "$n" = 1 ]; then say warn crashes_once "$(basename "$e")"
             else say warn crashes_found "$(basename "$e")" "$n"
             fi
         done <<< "$list"

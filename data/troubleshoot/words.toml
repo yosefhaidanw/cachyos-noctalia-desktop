@@ -52,7 +52,7 @@ lev = ["وقع", "بيوقع", "طافي", "~طفا"]
 fault = true
 broken = true
 weight = 2.4
-en = ["lag*", "stutter*", "choppy", "jerky", "fps", "frames", "framerate", "unplayable", "performance", "hiccup*"]
+en = ["slideshow", "slide show", "lag*", "stutter*", "choppy", "jerky", "fps", "frames", "framerate", "unplayable", "performance", "hiccup*"]
 ar = ["~قطع", "تقطيع", "متقطعه", "لاق", "لاغ", "~لق", "~هنج", "~لاكي", "فريم", "فريمات", "اطارات", "~علق", "تاخير"]
 
 [meaning.freeze]
@@ -79,7 +79,7 @@ fault = true
 broken = true
 weight = 2.5
 en = ["close*", "closing", "crash*", "quit*", "exits", "disappears"]
-ar = ["~غلق", "~سكر", "~قفل", "~كراش", "~كرش", "~انهار", "~نهار", "~طلع"]
+ar = ["~غلق", "~سكر", "~قفل", "~كراش", "~كرش", "~انهار", "~نهار", "yes ~طلع"]
 
 [meaning.opens]
 weight = 1
@@ -90,7 +90,7 @@ mag = ["تحل", "يحل", "كيحل", "كيحلش", "كتحل", "تتحل", "~�
 [meaning.sound]
 thing = true
 en = ["sound*", "audio", "hear", "speaker*", "comes out"]
-ar = ["صوت", "صوتي", "اصوات", "صوة", "~سمع", "سبيكر", "سبيكرات", "ساوند"]
+ar = ["صوت", "حس", "صوتي", "اصوات", "صوة", "~سمع", "سبيكر", "سبيكرات", "ساوند"]
 
 [meaning.headset]
 thing = true
@@ -113,8 +113,8 @@ ar = ["~خشخش", "خشخشه", "طقطقه", "~طقطق", "~شوش", "مشوش
 
 [meaning.internet]
 thing = true
-en = ["internet", "net", "network*", "online", "connection", "website*", "webpage*", "ethernet", "lan", "sites"]
-ar = ["انترنت", "انتر نت", "نت", "نتي", "شبكه", "اتصال", "مواقع", "موقع", "~كونيكسيون", "~كونكسيون", "كونيكسون", "~كونكشن"]
+en = ["page", "pages", "internet", "net", "network*", "online", "connection", "website*", "webpage*", "ethernet", "lan", "sites"]
+ar = ["صفحه", "صفحات", "انترنت", "انتر نت", "نت", "نتي", "شبكه", "اتصال", "مواقع", "موقع", "~كونيكسيون", "~كونكسيون", "كونيكسون", "~كونكشن"]
 
 [meaning.wifi]
 thing = true
@@ -152,7 +152,7 @@ ar = ["تحديث", "تحديثات", "تحديت", "~حدث", "ابديت", "ا
 [meaning.after]
 weight = 1.5
 en = ["after", "since", "recent*", "new", "last"]
-ar = ["بعد", "منذ", "من وقت", "من يوم", "اخر"]
+ar = ["بعد", "منذ", "من ساعه ما", "من وقت ما", "من وقت", "من يوم", "اخر"]
 
 [meaning.install]
 en = ["install*"]
@@ -165,8 +165,8 @@ en = ["wak*", "woke*", "suspend*", "sleep*", "resum*", "hibernat*", "lid"]
 ar = ["سكون", "نوم", "سليب", "~صحي", "~صحا", "~ستيقظ", "استيقاظ", "~فيق", "~فاق", "اسبات", "~نام", "غطاء", "غطا", "غلق", "اسكره", "اسكرو", "سكرته", "~قفلته"]
 
 [meaning.screen]
-en = ["screen*", "monitor*", "display*", "text"]
-ar = ["شاشه", "شاشات", "شاشتي", "مونيتور", "سكرين", "ايكران", "ليكران"]
+en = ["tv", "television", "projector", "screen*", "monitor*", "display*", "text"]
+ar = ["تلفزيون", "تلفاز", "بروجكتر", "شاشه", "شاشات", "شاشتي", "مونيتور", "سكرين", "ايكران", "ليكران"]
 
 [meaning.black]
 fault = true
@@ -189,7 +189,7 @@ ar = ["ثانيه", "ثاني", "تانيه", "تاني", "خارجيه", "خا�
 [meaning.shut]          # "I closed it" of a laptop, said by the one who did it
 weight = 2
 en = ["closed the laptop", "closed my laptop", "shut my laptop", "shut the laptop", "close the laptop", "close my laptop", "closing the laptop", "closing my laptop", "shut it", "opened my laptop", "opened the laptop", "open my laptop", "open the laptop"]
-ar = ["سكرت", "سكرته", "قفلت", "قفلته", "غلقت", "غلقته", "اغلقت", "اغلقته", "طبقت", "طبقته", "طويت", "اسكر", "اقفل", "اغلق", "اطبق"]
+ar = ["بقفل", "بسكر", "بطبق", "بغلق", "سكرتها", "قفلتها", "سكرت", "سكرته", "قفلت", "قفلته", "غلقت", "غلقته", "اغلقت", "اغلقته", "طبقت", "طبقته", "طويت", "اسكر", "اقفل", "اغلق", "اطبق"]
 
 [meaning.title]         # the names of games: said instead of "the game". The PC's own games are added to them
 weight = 3
@@ -219,6 +219,20 @@ weight = 1
 en = ["pc", "computer", "laptop", "system", "machine", "everything", "desktop", "cachy*", "os"]
 ar = ["جهاز", "حاسوب", "حاسب", "كمبيوتر", "كومبيوتر", "كمبيوتري", "لابتوب", "لاب", "لابي", "جهازي", "حاسوبي", "بيسي", "بي سي", "نظام", "كل شيء", "كل شي", "بيسيه"]
 
+[meaning.all]           # every program, not the PC's start
+en = ["everything", "every program", "every app", "all programs", "all my programs"]
+ar = ["كل شيء", "كل شي", "كل حاجه", "كلشي", "كل البرامج", "كل برنامج"]
+
+[meaning.ready]         # how long until one can begin
+weight = 2
+en = ["until i can", "before i can", "till i can", "usable", "until it is ready", "until its ready"]
+ar = ["لين اقدر", "حتي اقدر", "لحد ما اقدر", "قبل ما اقدر", "لين يجهز", "حتي يجهز", "لما يجهز", "يصير جاهز", "عبال ما"]
+
+[meaning.atoff]         # it happens while the PC is switched off (not: it has to be switched off because of it)
+weight = 3
+en = ["when i turn it off", "when i shut it down", "when i switch it off", "when i power it off", "when turning off", "when shutting down", "while shutting down", "when i turn off", "when i shut down", "trying to turn it off", "trying to shut it down"]
+ar = ["لما اطفيه", "لمن اطفيه", "وقت الاطفاء", "عند الاطفاء", "لما بطفيه", "عند ايقاف", "لما اقفله", "لما بقفله", "وقت اطفيه", "اجي اطفيه", "اجي اقفله"]
+
 [meaning.program]
 en = ["app", "apps", "program*", "application*", "software", "firefox", "chrome", "discord", "browser", "gui"]
 ar = ["برنامج", "برامج", "تطبيق", "تطبيقات", "متصفح", "فايرفوكس", "ديسكورد", "كروم", "ابليكيشن"]
@@ -240,7 +254,7 @@ ar = ["ساعه", "وقت", "تاريخ"]
 fault = true
 broken = true
 en = ["wrong", "incorrect", "off", "behind", "ahead"]
-ar = ["غلط", "خطا", "صحيح", "صحيحه", "متاخره", "متقدمه", "~غلط", "مضبوط", "مضبوطه"]
+ar = ["غلط", "خطا", "صحيح", "صحيحه", "متاخره", "متقدمه", "~غلط", "مضبوط", "مضبوطه", "مظبوط", "مظبوطه"]
 
 [meaning.battery]
 thing = true

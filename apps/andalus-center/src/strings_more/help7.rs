@@ -62,6 +62,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("hp.later", "This shows only after a while. Come back here when you know.", "لا يظهر ذلك إلا بعد حين. عد إلى هنا حين تعرف."),
     ("hp.yes", "Yes, it works", "نعم، يعمل"),
     ("hp.no", "No", "لا"),
+    ("hp.hear", "I hear it", "أسمعه"),
+    ("hp.hear_not", "Still nothing", "ما زلت لا أسمع"),
     ("hp.undo", "Undo", "تراجع"),
     ("hp.undone", "Put back as it was", "أُعيد كما كان"),
     ("hp.working", "This may take a moment.", "قد يستغرق هذا لحظات."),

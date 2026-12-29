@@ -3,6 +3,10 @@
 # Plasma shell (your windows stay open), or clear Plasma's caches.
 . "$(dirname "$0")/lib.sh"
 
+# Andalus' own bar runs as a service of the session, beside Plasma's shell
+bar() { systemctl --user is-enabled --quiet noctalia.service 2>/dev/null; }
+bar_runs() { pgrep -u "$(id -u)" -x noctalia >/dev/null; }
+
 caches() {
     local h c
     h=$(uhome)/.cache
@@ -21,6 +25,7 @@ case "${1:-check}" in
         [ -n "$v" ] && fact ts_plasma "$v"
         [ -n "${WAYLAND_DISPLAY:-}" ] && fact ts_session Wayland || fact ts_session X11
         if pgrep -u "$(id -u)" -x plasmashell >/dev/null; then say ok plasma_running; else say fail plasma_not_running; fi
+        if bar && ! bar_runs; then say fail bar_not_running; fi
         offer restart-shell
         if [ -z "${WAYLAND_DISPLAY:-}" ] && have kwin_x11; then offer restart-kwin; fi
         total=0
@@ -41,7 +46,12 @@ case "${1:-check}" in
             sleep 2
             if have kstart; then kstart plasmashell >/dev/null 2>&1 & else setsid plasmashell >/dev/null 2>&1 & fi
         fi
+        if bar; then
+            systemctl --user reset-failed noctalia.service 2>/dev/null
+            run systemctl --user restart noctalia.service || { say fail bar_not_running; exit 1; }
+        fi
         sleep 4
+        if bar && ! bar_runs; then say fail bar_not_running; exit 1; fi
         if pgrep -u "$(id -u)" -x plasmashell >/dev/null; then say done plasma_restarted; else say fail plasma_not_running; exit 1; fi
         ;;
     restart-kwin)

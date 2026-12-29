@@ -400,6 +400,11 @@ fn run_update(st: &Rc<Studio>, packages: bool, flatpak: bool) {
     }
 }
 
+/// Update everything there is, from another page: in the same terminal, which asks before it begins.
+pub(super) fn everything(st: &Rc<Studio>) {
+    run_update(st, true, andalus_core::system::have("flatpak"));
+}
+
 fn script(packages: bool, flatpak: bool) -> String {
     const PACKAGES: &str = "if command -v paru >/dev/null 2>&1; then paru -Syu; else sudo pacman -Syu; fi\ns=$?\n";
     const FLATPAK: &str = "if [ \"$s\" -eq 0 ]; then printf '\\n\\033[1mFlatpak\\033[0m\\n'; flatpak update; s=$?; fi\n";
