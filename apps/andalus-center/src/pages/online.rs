@@ -16,20 +16,27 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 
-/// Games many people ask about: only their names and Steam's numbers. What is so stands in the table.
-const KNOWN: [(&str, Option<u32>); 12] = [
-    ("Counter-Strike 2", Some(730)),
-    ("Overwatch 2", Some(2_357_570)),
-    ("Dead by Daylight", Some(381_210)),
-    ("Marvel Rivals", Some(2_767_030)),
-    ("Helldivers 2", Some(553_850)),
-    ("Apex Legends", Some(1_172_470)),
-    ("PUBG: Battlegrounds", Some(578_080)),
-    ("Rust", Some(252_490)),
-    ("Grand Theft Auto V", Some(271_590)),
-    ("Battlefield 6", Some(2_807_960)),
-    ("Valorant", None),
-    ("League of Legends", None),
+/// Games people ask about most, the most asked first (our choice, no count): what we call them, what
+/// the table does (""; the same), what else people type, Steam's number. What is so stands in the table.
+const KNOWN: [(&str, &str, &str, Option<u32>); 18] = [
+    ("Fortnite", "", "", None),
+    ("Valorant", "", "", None),
+    ("EA Sports FC 26", "EA SPORTS FC™ 26", "fifa", None),
+    ("Call of Duty: Warzone", "", "cod", None),
+    ("GTA Online", "Grand Theft Auto V", "grand theft auto gta 5 gta v", None),
+    ("Roblox", "", "", None),
+    ("Minecraft", "", "", None),
+    ("Counter-Strike 2", "", "cs2 csgo", Some(730)),
+    ("PUBG: Battlegrounds", "", "", Some(578_080)),
+    ("League of Legends", "", "lol", None),
+    ("Rust", "", "", Some(252_490)),
+    ("Apex Legends", "", "", Some(1_172_470)),
+    ("Battlefield 6", "", "bf6", Some(2_807_960)),
+    ("Overwatch 2", "", "", Some(2_357_570)),
+    ("Marvel Rivals", "", "", Some(2_767_030)),
+    ("Rocket League", "Rocket League®", "", None),
+    ("Dead by Daylight", "", "dbd", Some(381_210)),
+    ("Helldivers 2", "", "", Some(553_850)),
 ];
 
 /// What the table weighs.
@@ -42,6 +49,8 @@ const MOST: usize = 24;
 /// trying, "Does not work" may. With its place in the list.
 fn online(g: &Game) -> (u8, &'static str, Level, &'static str) {
     match (g.verdict, g.entry.as_ref().map(|e| e.status)) {
+        (Verdict::Setting(Way::App), _) => (1, "check", Level::Ok, tr("g7.o_app")),
+        (Verdict::Works, _) => (0, "check", Level::Ok, tr("g7.o_works")),
         (Verdict::Setting(_), _) => (1, "tool", Level::Warn, tr("g7.v_step")),
         (_, Some(Lets::Supported | Lets::Running)) => (0, "check", Level::Ok, tr("g7.o_works")),
         (_, Some(Lets::Planned)) => (2, "clock", Level::Info, tr("g7.o_plan")),
@@ -51,7 +60,7 @@ fn online(g: &Game) -> (u8, &'static str, Level, &'static str) {
     }
 }
 
-/// The well-known games, or those a typed name finds; the ones that work first.
+/// The well-known games, the most asked first; or those a typed name finds, the ones that work first.
 fn list(q: &str, t: Option<&Table>, mine: &HashSet<u32>) -> Vec<Game> {
     let p = anticheat::plain(q);
     let of = |name: &str, id: Option<u32>, e| Game { mine: id.is_some_and(|i| mine.contains(&i)), ..Game::new(name, id, e) };
@@ -60,15 +69,18 @@ fn list(q: &str, t: Option<&Table>, mine: &HashSet<u32>) -> Vec<Game> {
         let plain = anticheat::plain(name);
         id.and_then(|i| t.steam(i, name)).or_else(|| t.search(name, MOST).into_iter().find(|e| anticheat::plain(&e.name) == plain))
     };
-    let mut v: Vec<Game> = KNOWN.iter().map(|(n, i)| of(n, *i, entry(n, *i))).filter(|g| anticheat::plain(&g.name).contains(&p)).collect();
-    if !p.is_empty() {
-        for e in t.map(|t| t.search(q, MOST)).unwrap_or_default() {
-            if !v.iter().any(|g| g.steam.is_some() && g.steam == e.steam || anticheat::plain(&g.name) == anticheat::plain(&e.name)) {
-                v.push(of(&e.name, e.steam, Some(e)));
-            }
-        }
-        if "fortnite".starts_with(&p) && !v.iter().any(|g| anticheat::has_guide(&g.name)) {
-            v.push(of("Fortnite", None, None));
+    let mut v: Vec<Game> = KNOWN
+        .iter()
+        .filter(|(n, table, also, _)| [n, table, also].iter().any(|x| anticheat::plain(x).contains(&p)))
+        .map(|(n, table, _, i)| of(n, *i, entry(if table.is_empty() { n } else { table }, *i)))
+        .collect();
+    if p.is_empty() {
+        return v;
+    }
+    let had: HashSet<String> = v.iter().flat_map(|g| [Some(&g.name), g.entry.as_ref().map(|e| &e.name)]).flatten().map(|n| anticheat::plain(n)).collect();
+    for e in t.map(|t| t.search(q, MOST)).unwrap_or_default() {
+        if !had.contains(&anticheat::plain(&e.name)) && !v.iter().any(|g| g.steam.is_some() && g.steam == e.steam) {
+            v.push(of(&e.name, e.steam, Some(e)));
         }
     }
     v.sort_by_cached_key(|g| (online(g).0, g.name.to_lowercase()));
@@ -81,12 +93,15 @@ struct Ui {
     head: Rc<Status>,
     entry: gtk::SearchEntry,
     list: gtk::Box,
-    get: gtk::Button,
+    /// the table is not here: what it answers, and the download
+    get: gtk::Box,
     fortnite: gtk::Box,
     source: RefCell<Option<Row>>,
     mine: RefCell<HashSet<u32>>,
     ge: RefCell<Option<String>>,
     read: Cell<bool>,
+    /// Fortnite's setup was begun
+    begun: Cell<bool>,
     /// the list, or the guide
     both: gtk::Stack,
     guide: gtk::Box,
@@ -99,13 +114,16 @@ impl Ui {
         }
         let q = self.entry.text();
         let table = self.know.table.borrow();
-        let v = list(&q, table.as_ref(), &self.mine.borrow());
+        let mut v = list(&q, table.as_ref(), &self.mine.borrow());
+        if self.begun.get() && q.trim().is_empty() {
+            v.retain(|g| !anticheat::has_guide(&g.name));
+        }
         // (the keyboard stays where it is while the answers come)
         widgets::clear(&self.list);
         let g = group(tr(if q.trim().is_empty() { "g7.known" } else { "g7.o_found" }), "");
-        self.get.set_label(&if self.know.loading.get() { tr("gl.getting").to_string() } else { trf("g7.get_table", &[&widgets::ltr(SIZE)]) });
-        self.get.set_sensitive(!self.know.loading.get());
-        self.get.set_visible(table.is_none());
+        self.say_get(table.is_none());
+        // (it stands in the list; as a room only while the list is not here, or once it was begun)
+        self.fortnite.set_visible(self.begun.get() || table.is_none());
         self.head.say(tr("or.eac"), tr(if table.is_none() { "g7.o_none" } else { "g7.o_sub" }));
         let c = crate::column::Cols::with(330, 3, 2);
         for x in &v {
@@ -138,6 +156,29 @@ impl Ui {
             self.list.append(&g.root);
         }
         self.say_source();
+    }
+
+    /// Without the table: what one would learn, and the one button.
+    fn say_get(self: &Rc<Self>, wanted: bool) {
+        widgets::clear(&self.get);
+        self.get.set_visible(wanted);
+        if !wanted {
+            return;
+        }
+        let busy = self.know.loading.get();
+        let b = main_button(&if busy { tr("gl.getting").to_string() } else { trf("g7.get_size", &[&widgets::ltr(SIZE)]) });
+        b.set_sensitive(!busy);
+        let u = Rc::downgrade(self);
+        b.connect_clicked(move |_| {
+            if let Some(u) = u.upgrade() {
+                u.know.download();
+            }
+        });
+        let g = group("", "");
+        let r = Row::new(Sign::Glyph("globe"), tr("g7.get_t"), tr("g7.get_d"));
+        r.end_named(&b, None);
+        g.add(&r);
+        self.get.append(&g.root);
     }
 
     fn say_source(&self) {
@@ -184,8 +225,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let p = page(st, &head);
     let v = || gtk::Box::new(gtk::Orientation::Vertical, 0);
     let (first, l, second, guide) = (v(), v(), v(), v());
-    let get = main_button("");
-    get.set_halign(gtk::Align::Start);
+    let get = v();
     get.set_visible(false);
     let fortnite = v();
     l.append(&loading(6));
@@ -208,7 +248,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     sc.add_css_class("shelf-in");
     both.add_named(&sc, Some("guide"));
     let know = Know::new(st);
-    let ui = Rc::new(Ui { st: Rc::downgrade(st), know: know.clone(), head, entry: entry.clone(), list: l, get, fortnite, source: RefCell::default(), mine: RefCell::default(), ge: RefCell::default(), read: Cell::new(false), both: both.clone(), guide });
+    let ui = Rc::new(Ui { st: Rc::downgrade(st), know: know.clone(), head, entry: entry.clone(), list: l, get, fortnite, source: RefCell::default(), mine: RefCell::default(), ge: RefCell::default(), read: Cell::new(false), begun: Cell::new(false), both: both.clone(), guide });
     st.keep(ui.clone());
     let u = Rc::downgrade(&ui);
     let up = move || {
@@ -219,12 +259,6 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     st.on_up(up.clone());
     back.connect_clicked(move |_| {
         up();
-    });
-    let u = Rc::downgrade(&ui);
-    ui.get.connect_clicked(move |_| {
-        if let Some(u) = u.upgrade() {
-            u.know.download();
-        }
     });
     let u = Rc::downgrade(&ui);
     let (src, row) = link_open(Sign::Glyph("globe"), tr("g7.l_src"), "", move || {
@@ -281,6 +315,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let e = engine::bg(eac::read_state).await;
         let Some(u) = u.upgrade() else { return };
         u.say_fortnite(&e);
+        u.begun.set(e.started());
+        u.fill();
         if e.started() { first.append(&u.fortnite) } else { second.append(&u.fortnite) }
         if e.in_eac {
             u.open(true);
@@ -309,18 +345,21 @@ mod tests {
     }
 
     #[test]
-    fn what_works_comes_first_and_the_words_keep_no_apart() {
+    fn the_most_asked_come_first_and_the_words_keep_no_apart() {
         let v = list("", Some(&table()), &HashSet::from([730]));
-        assert_eq!(v.len(), KNOWN.len());
-        assert_eq!((v[0].name.as_str(), v[0].mine, online(&v[0]).3), ("Counter-Strike 2", true, tr("g7.o_works")));
+        assert_eq!(v.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), KNOWN.map(|k| k.0));
+        assert_eq!((v[7].mine, online(&v[7]).3), (true, tr("g7.o_works")));
         let of = |n: &str| online(v.iter().find(|g| g.name == n).unwrap()).3;
         assert_eq!((of("PUBG: Battlegrounds"), of("Apex Legends"), of("Valorant")), (tr("g7.o_no"), tr("g7.denied"), tr("g7.denied")));
         assert_eq!(of("Rust"), tr("g7.v_unknown"), "not in the table: nothing is claimed");
+        // (not the table's word: apps of our own catalogue play these)
+        assert_eq!((of("Minecraft"), of("Roblox")), (tr("g7.o_works"), tr("g7.o_app")));
     }
 
     #[test]
     fn without_the_table_nothing_is_known_and_our_data_has_no_answers() {
-        assert!(list("", None, &HashSet::new()).iter().all(|g| online(g).0 == 5));
+        let own = |g: &Game| anticheat::app_for(&g.name).is_some() || anticheat::has_guide(&g.name);
+        assert!(list("", None, &HashSet::new()).iter().all(|g| own(g) || online(g).0 == 5));
         assert_eq!(list("fortn", None, &HashSet::new())[0].verdict, Verdict::Setting(Way::Guide));
     }
 
@@ -329,6 +368,7 @@ mod tests {
         let t = table();
         let names = |q: &str| list(q, Some(&t), &HashSet::new()).into_iter().map(|g| g.name).collect::<Vec<_>>();
         assert_eq!(names("war th"), ["War Thunder"]);
+        assert_eq!(names("fifa"), ["EA Sports FC 26"], "the name people know");
         assert_eq!(names("apex"), ["Apex Legends"], "not twice");
         assert!(names("zzz").is_empty());
     }
