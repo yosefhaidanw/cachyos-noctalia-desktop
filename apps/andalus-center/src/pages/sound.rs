@@ -291,7 +291,7 @@ impl Playing {
             self.row.set_end_there(false);
             if to.len() > 1 {
                 let c = list(to, &kept);
-                c.control().update_property(&[gtk::accessible::Property::Label(&trf("so.where", &[&self.row.name()]))]);
+                list_is(c.control(), &trf("so.where", &[&self.row.name()]));
                 let (e, n) = (Rc::downgrade(ear), self.now.clone());
                 c.on_change(move |id| {
                     if let Some(e) = e.upgrade() {

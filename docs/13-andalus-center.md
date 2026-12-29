@@ -188,12 +188,15 @@ Help, Andalus settings), their parts in a strip under the search, and in Help a 
 | Apps → Coming from Windows | what does the job of the programs you used there, said honestly when it is not the same; where the places of Windows are here; your files on a Windows disk, which is only ever opened for reading and only when you press the button; the way to the browser's own import (passwords are never read). Its texts are in `data/guides`. |
 | Network & phone → Phone and sharing | LocalSend for files now and then, or KDE Connect for phone and PC working together, step by step with what is really so on this PC, and what to look at when the phone is not found. See the last section. |
 | Computer → Parts, Heat and fans, Storage | every part with its value; each part's page shows the last two minutes, what you can do and where to look when something is wrong. "All sensors" lists every temperature and fan. "Starts with the PC" (in Apps) shows what opens at login, what it is and the memory it uses now, with a switch for each: a system entry is switched off by a copy with `Hidden=true` in `~/.config/autostart`, your own entry changes in that one line, a service of yours loses its link in `~/.config/systemd/user/*.wants`. Undo puts back the same bytes. "Add a program" copies a program's menu entry into `~/.config/autostart` (never over a file that is there), with its own argument for starting without a window where `data/guides/startup.toml` names one; what was added there can be taken out again as long as nobody changed it. Nothing that runs is stopped, and the desktop's own parts have no switch. The disk's page leads to "Where did my space go?": after a press it counts the home folder and the big places of the system by kind and by folder, at the lowest priority, on the same disk only, without following links; hard links count once, folders you may not open are named, and it never deletes: a row opens the folder or the fix that exists |
-| Help → What does not work? | checks and repairs by area; those of sound, Bluetooth, printers and the network also stand with their thing, and "Something wrong?" at the end of a strip leads to the ones of the open part |
+| Help → What does not work? | checks and repairs by area; those of the network also stand with their thing, and "Something wrong?" at the end of a strip leads to the ones of the open part |
 | the single settings | each with what it is about: a keyboard setting under Keyboard, a speed setting under Computer → Speed |
 | Devices → Keyboard | languages, switch keys, easy key changes, repeat, shortcuts, the light behind the keys. Languages, keys and light work at once through KDE's own settings and each has Undo; the shortcut switches wait for the review |
 | Devices → Mouse and touchpad | for each device: speed, acceleration, scrolling speed and direction, left hand; a touchpad also has taps, the right click, and rest while typing. KWin keeps them; what it does not take is put back |
 | Devices → Night light, Computer → Power and sleep | the night light (from sunset in a city you pick, at fixed times, or off; how warm) and when the screen dims, turns off and the computer sleeps, with the power button and the lid, apart for mains and battery. KDE's own settings, each with Undo. The city is never looked up on the internet; charge limits and brightness are not touched |
-| Devices → My devices | the mice, keyboards, headsets, controllers and drawing tablets that are connected: how, their battery where the system knows it, and at most one app made for that model. It only reads: no device is opened or asked |
+| Devices → Sound | how loud, where the sound comes from, the programs that play and the microphone; under "More" the balance and the sound of a Bluetooth headset. Works at once through the sound service (`pactl`), as the volume keys do, so there is nothing to undo. The microphone is opened by its test only |
+| Devices → Bluetooth | your devices with Connect and Disconnect, looking for new ones (a minute, and only when asked), pairing with its number or code, and how each kind of device is made ready. Before the last mouse or keyboard goes, it asks |
+| Devices → Printers | which printer is ready, a test page, the one programs print on, what waits. Where printing is not set up, one button leads to the review of the setting that does it; adding a printer happens on KDE's page |
+| Devices → Connected now | the mice, keyboards, headsets, controllers and drawing tablets that are connected, those with a battery first; behind each how it is connected and the apps made for that model, as an offer. It only reads: no device is opened or asked |
 | Appearance | the look of the desktop, part by part, with presets, Undo and save / load (see [Desktop look](#desktop-look)) |
 | Updates & undo → What changed | past runs, each change with its value from before, and **Undo** for each run |
 | Games > The lab | hidden until it is turned on: Cheat Engine in a running game, copies of a game's files ([docs/18](18-lab.md)) |
@@ -351,7 +354,7 @@ the pages and the test switches.
 - **For testers:** run `andalus plan <profile>` first and send the output along with any problem.
   The logs of every run are in `~/.local/state/andalus/runs/`.
 
-### My devices
+### Connected now
 
 `andalus_core::gear` reads the kernel's list of input devices, the USB and power folders of `/sys`,
 and what UPower holds ready. One device appears once, however many entries it has. The case's
@@ -360,7 +363,7 @@ out. Serial numbers and addresses never leave the module.
 
 Which app suits which model is in `data/hardware/devices.toml`: vendor and product numbers taken from
 each app's own list, with the version, the source and the date. A model on no list gets no suggestion;
-the page says that it works as it is. `andalus data check` checks the file. To add models, take them
+the page says that it works as it is. What is built into the PC is not shown. `andalus data check` checks the file. To add models, take them
 from the app's list, never from a similar name.
 
 While the page is seen, the list is compared every two seconds and batteries are read every ten;

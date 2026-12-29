@@ -396,6 +396,7 @@ impl Page {
         t.say(&line, if low { Level::Warn } else { Level::Info });
         if let Some(x) = self.tanks.borrow().get(t.row.widget_name().as_str()) {
             x.basin.set(full);
+            t.row.shows(&if full.is_some() { format!("{} {word}", tr("gr.battery")) } else { String::new() });
             x.basin.set_visible(full.is_some());
             x.word.set_text(if full.is_some() { &word } else { "" });
         }

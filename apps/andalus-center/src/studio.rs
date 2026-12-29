@@ -972,6 +972,8 @@ impl Studio {
                 "dashboard" => sh.ground.set_light(0.78, Some(crate::pages::home::court)),
                 "perf" => sh.ground.set_light(0.74, Some(crate::pages::perf::court)),
                 "games" => sh.ground.set_light(0.78, Some(crate::pages::games::court)),
+                // (a page of the kit, as those beside it)
+                "devices" if self.part.get().is_some_and(|p| p.id == "mine") => sh.ground.set_light(0.96, None),
                 "devices" => sh.ground.set_light(0.8, Some(crate::pages::devices::court)),
                 "settings" => sh.ground.set_light(0.8, Some(crate::pages::settings::court)),
                 "history" | "profiles" => sh.ground.set_light(0.8, Some(crate::pages::center::court)),

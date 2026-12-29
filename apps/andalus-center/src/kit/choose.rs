@@ -572,6 +572,7 @@ pub fn list(choices: Vec<(String, String)>, now: &str) -> Choice {
     });
     put(now);
     d.connect_selected_notify(move |d| {
+        list_says(d);
         let v = i2.borrow().get(d.selected() as usize).cloned();
         if let Some(v) = v {
             s2.has(v);
@@ -579,6 +580,23 @@ pub fn list(choices: Vec<(String, String)>, now: &str) -> Choice {
     });
     let d3 = d.clone();
     Choice { root: d.upcast(), row: None, put, enable: Rc::new(move |_, on, _| d3.set_sensitive(on)), count: Rc::new(|_, _| {}), s }
+}
+
+/// What the list is for, said with the choice it shows (its button has the focus and takes the name
+/// of the list).
+pub fn list_is(list: &gtk::Widget, name: &str) {
+    let Some(d) = list.downcast_ref::<gtk::DropDown>() else { return };
+    // (GTK names it after the choice alone; the widget's own name keeps ours for the next choice)
+    d.reset_relation(gtk::AccessibleRelation::LabelledBy);
+    d.set_widget_name(name);
+    list_says(d);
+}
+
+fn list_says(d: &gtk::DropDown) {
+    let (name, now) = (d.widget_name(), d.selected_item().and_downcast::<gtk::StringObject>().map(|s| s.string()).unwrap_or_default());
+    if name != "GtkDropDown" {
+        d.update_property(&[gtk::accessible::Property::Label(&crate::widgets::plain(&format!("{name}: {now}")))]);
+    }
 }
 
 /// As wide as its longest word, in the letters it has here: nothing beside it moves when another is
