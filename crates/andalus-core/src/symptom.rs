@@ -104,6 +104,9 @@ pub struct Symptom {
     pub steps: Vec<String>,
     #[serde(default)]
     pub near: Vec<String>,
+    /// comes and goes: the PC knows the most right after it happened
+    #[serde(default)]
+    pub fleeting: bool,
 }
 
 impl Symptom {

@@ -1,6 +1,6 @@
 #!/bin/bash
 # SSD trim: whether the SSD is trimmed by itself (weekly fstrim.timer, or Btrfs discard=async,
-# the CachyOS default); trim now, or switch the weekly timer on.
+# the CachyOS default); switch the weekly timer on.
 . "$(dirname "$0")/lib.sh"
 
 ssd() {
@@ -24,13 +24,6 @@ case "${1:-check}" in
         if [ $auto = 0 ]; then say warn trim_off; offer enable-timer; fi
         echo "\$ findmnt -n -o OPTIONS /"; echo "$opts"
         systemctl list-timers fstrim.timer --no-pager 2>&1 | head -3
-        offer trim-now
-        ;;
-    trim-now)
-        need_root
-        # 64: some file systems were trimmed, others not
-        run fstrim -av || { [ $? = 64 ] && say fail trim_partly || say fail trim_failed; exit 1; }
-        say done trim_done
         ;;
     enable-timer)
         need_root

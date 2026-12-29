@@ -566,7 +566,7 @@ mod tests {
     #[test]
     fn risky_fixes_ask_first() {
         let m = Manifest::load().expect("manifest");
-        for (t, a) in [("boot", "rebuild"), ("boot", "update-menu"), ("network", "restart"), ("wifi", "reload"), ("bluetooth", "reload"), ("btrfs", "balance"), ("pacman-lock", "remove-lock"), ("keyring", "refresh"), ("packages", "update")] {
+        for (t, a) in [("boot", "rebuild"), ("boot", "update-menu"), ("network", "restart"), ("wifi", "reload"), ("bluetooth", "reload"), ("btrfs", "balance"), ("pacman-lock", "remove-lock"), ("keyring", "refresh"), ("packages", "reinstall")] {
             assert!(m.tool(t).and_then(|t| t.action(a)).expect("action").confirm.is_some(), "{t} {a}");
         }
         assert!(m.tool("boot").and_then(|t| t.action("rebuild")).expect("rebuild").on_offer, "only after a finding");

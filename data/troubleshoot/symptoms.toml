@@ -58,6 +58,7 @@ near = ["black-flicker", "no-start", "freeze"]
 
 [[symptom]]
 id = "game-slow"
+fleeting = true
 thing = "games"
 needs = "games"
 name = { en = "A game is slow or stutters", ar = "لعبة بطيئة أو تتقطع" }
@@ -80,6 +81,7 @@ near = ["game-slow", "controller", "app-crash"]
 
 [[symptom]]
 id = "freeze"
+fleeting = true
 thing = "system"
 name = { en = "The PC freezes or restarts", ar = "الحاسوب يتجمّد أو يعيد التشغيل" }
 what = { en = "Nothing moves any more, or it goes off by itself", ar = "لا يتحرك شيء أو ينطفئ وحده" }
@@ -90,12 +92,13 @@ near = ["slow-pc", "no-wake", "app-crash"]
 
 [[symptom]]
 id = "app-crash"
+fleeting = true
 thing = "system"
 name = { en = "A program won't open, or closes", ar = "برنامج لا يفتح أو يُغلق وحده" }
 what = { en = "You press it and nothing comes, or it is gone", ar = "تضغط عليه فلا يظهر، أو يختفي" }
 say = ["program dead", "program opens dead", "program closes", "program closes itself", "program freeze", "closes", "closes itself", "opens dead", "program works dead opens"]
-look = ["crashes", "failed-units"]
-steps = ["from-start", "update-all", "retry-mine", "repair-packages", "repair-flatpak", "fresh-user"]
+look = ["crashes", "failed-units", "flatpak"]
+steps = ["from-start", "update-all", "retry-mine", "repair-packages", "repair-flatpak?", "repair-flatpak-own?", "fresh-user"]
 near = ["game-start", "desktop-gone", "freeze", "get-app"]
 
 [[symptom]]
@@ -121,6 +124,7 @@ near = ["game-slow", "freeze", "slow-start"]
 
 [[symptom]]
 id = "black-flicker"
+fleeting = true
 thing = "display"
 name = { en = "The screen goes black or flickers", ar = "الشاشة تسودّ أو ترمش" }
 what = { en = "Black for a moment, or for good", ar = "سوداء للحظة أو دائمًا" }
@@ -132,6 +136,7 @@ near = ["no-wake", "no-start", "second-screen"]
 # ---------------------------------------------------------------- the rest, by thing
 [[symptom]]
 id = "crackle"
+fleeting = true
 thing = "sound"
 name = { en = "Sound crackles or cuts out", ar = "الصوت يخشخش أو يتقطّع" }
 say = ["crackle", "crackle sound", "sound cut !dead", "crackle headset"]
@@ -150,6 +155,7 @@ near = ["no-sound", "bt-sound"]
 
 [[symptom]]
 id = "wifi"
+fleeting = true
 thing = "network"
 needs = "wifi"
 name = { en = "Wi-Fi is missing or drops", ar = "الواي فاي لا يظهر أو ينقطع" }
@@ -172,6 +178,7 @@ near = ["bt-sound", "controller"]
 
 [[symptom]]
 id = "bt-sound"
+fleeting = true
 thing = "bluetooth"
 needs = "bluetooth"
 name = { en = "Bluetooth sound is poor or cuts out", ar = "صوت البلوتوث رديء أو يتقطّع" }
@@ -195,7 +202,7 @@ thing = "updates"
 name = { en = "An app won't install", ar = "تطبيق لا يُثبَّت" }
 say = ["install opens dead", "install program dead", "install dead", "install program wrong"]
 look = ["pacman-lock", "flatpak", "net:update-try"]
-steps = ["free-space?", "remove-lock", "update-all", "repair-flatpak"]
+steps = ["free-space?", "remove-lock", "update-all", "repair-flatpak?", "repair-flatpak-own?"]
 near = ["update-fails", "app-crash"]
 
 [[symptom]]
@@ -223,7 +230,7 @@ name = { en = "The disk is full", ar = "القرص ممتلئ" }
 what = { en = "Nothing can be saved any more", ar = "لم يعد يمكن حفظ شيء" }
 say = ["disk full", "disk dead", "disk", "disk full dead"]
 look = ["disk-space", "temp-files", "btrfs"]
-steps = ["go-space", "clean-packages", "empty-bin"]
+steps = ["go-space", "clean-packages", "clean-temp?", "empty-bin", "pack-space?"]
 near = ["update-fails", "slow-pc"]
 
 [[symptom]]
@@ -291,6 +298,7 @@ near = ["black-flicker", "screen-wrong"]
 
 [[symptom]]
 id = "desktop-gone"
+fleeting = true
 thing = "desktop"
 name = { en = "The taskbar or desktop is gone or frozen", ar = "الشريط أو سطح المكتب اختفى أو تجمّد" }
 what = { en = "Away for a moment, or it does not react", ar = "يغيب لحظة، أو لا يستجيب" }
@@ -391,6 +399,9 @@ conflict = { when = ["try_conflict", "try_holds"], tell = true, en = "Two packag
 what-changed = { go = "undo:updates", en = "See what the update changed", ar = "انظر ماذا غيّر التحديث" }
 go-back = { do = "undo.before-update", en = "Go back to before the update…", ar = "ارجع إلى ما قبل التحديث…" }
 repair-flatpak = { do = "flatpak.repair", undo = "none", en = "Repair Flatpak apps", ar = "أصلح تطبيقات Flatpak" }
+repair-flatpak-own = { do = "flatpak.repair-user", undo = "none", en = "Repair the Flatpak apps only you have", ar = "أصلح تطبيقات Flatpak الخاصة بك وحدك" }
+clean-temp = { when = ["temp_full", "temp_heavy"], do = "temp-files.clean", undo = "gone", en = "Remove temporary files nobody uses…", ar = "احذف الملفات المؤقتة التي لا يستعملها أحد…", why = { en = "Only what is old and not open is removed. You see the list first.", ar = "لا يُحذف إلا القديم غير المفتوح، وترى القائمة أولًا." } }
+pack-space = { when = ["btrfs_unallocated"], do = "btrfs.balance", undo = "none", en = "Pack the files closer together…", ar = "اجمع الملفات بعضها إلى بعض…", why = { en = "It gives room back without deleting anything. It can take long; leave the PC on.", ar = "يعيد مساحة دون حذف شيء. قد يطول، فاترك الحاسوب يعمل." } }
 repair-packages = { when = ["pkg_broken"], do = "packages.reinstall", undo = "update", en = "Install damaged packages again…", ar = "أعد تثبيت الحزم المعطوبة…" }
 # sleep and start
 wake-keys = { tell = true, en = "Press the power button briefly, wait ten seconds", ar = "اضغط زر الطاقة ضغطة قصيرة وانتظر عشر ثوانٍ", why = { en = "Not every keyboard or mouse may wake this PC.", ar = "ليست كل لوحة مفاتيح أو فأرة قادرة على إيقاظ هذا الحاسوب." } }

@@ -27,7 +27,6 @@ case "${1:-check}" in
         if pgrep -u "$(id -u)" -x plasmashell >/dev/null; then say ok plasma_running; else say fail plasma_not_running; fi
         if bar && ! bar_runs; then say fail bar_not_running; fi
         offer restart-shell
-        if [ -z "${WAYLAND_DISPLAY:-}" ] && have kwin_x11; then offer restart-kwin; fi
         total=0
         while read -r c; do
             [ -n "$c" ] || continue
@@ -53,13 +52,6 @@ case "${1:-check}" in
         sleep 4
         if bar && ! bar_runs; then say fail bar_not_running; exit 1; fi
         if pgrep -u "$(id -u)" -x plasmashell >/dev/null; then say done plasma_restarted; else say fail plasma_not_running; exit 1; fi
-        ;;
-    restart-kwin)
-        [ -z "${WAYLAND_DISPLAY:-}" ] || exit 3
-        setsid kwin_x11 --replace >/dev/null 2>&1 &
-        sleep 3
-        pgrep -u "$(id -u)" -x kwin_x11 >/dev/null || { say fail plasma_kwin_failed; exit 1; }
-        say done plasma_kwin_restarted
         ;;
     clear-cache)
         while read -r c; do

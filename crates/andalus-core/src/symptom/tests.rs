@@ -18,6 +18,21 @@ fn everything_named_is_there() {
     }
 }
 
+/// A repair that no step and no page offers helps nobody.
+#[test]
+fn every_repair_is_reached() {
+    let (s, m) = (all().0, Manifest::load().unwrap());
+    // (the rows of Storage)
+    let space = ["disk-space.vacuum-journal", "disk-space.clear-thumbnails", "disk-space.remove-orphans"];
+    let used: Vec<&str> = s.symptom.iter().flat_map(|x| x.all_steps()).filter_map(|(id, _)| s.step.get(id)).flat_map(|x| x.run.iter().chain(&x.back)).map(String::as_str).chain(space).collect();
+    for t in &m.tool {
+        for a in &t.action {
+            let id = format!("{}.{}", t.id, a.id);
+            assert!(used.contains(&id.as_str()), "{id}");
+        }
+    }
+}
+
 /// How many of the lines "from, right ones, sentence" are right at first and in the first three.
 fn count(m: &Matcher, text: &str, show: bool) -> (usize, usize, usize) {
     let mut n = (0, 0, 0);

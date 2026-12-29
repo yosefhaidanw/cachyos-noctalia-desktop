@@ -1,6 +1,6 @@
 #!/bin/bash
 # Btrfs (the CachyOS default): space as Btrfs counts it, read/write errors the file system
-# recorded, the last scrub; start a scrub (checks every block) or free half-empty chunks.
+# recorded, the last scrub; free half-empty chunks.
 . "$(dirname "$0")/lib.sh"
 
 uuid() { findmnt -n -o UUID / 2>/dev/null; }
@@ -51,21 +51,13 @@ case "${1:-check}" in
         echo "\$ btrfs scrub status /"; echo "$s"
         # reading the scrub record may need root: then nothing is said about it
         echo "$s" | grep -qiE 'not permitted|permission denied|^ERROR' && s=
-        if echo "$s" | grep -q 'no stats available'; then say info btrfs_never_scrubbed
-        elif echo "$s" | grep -qiE 'Status:\s+running'; then say info btrfs_scrub_running
-        elif [ -n "$s" ]; then
+        if echo "$s" | grep -qiE 'Status:\s+running'; then say info btrfs_scrub_running
+        elif [ -n "$s" ] && ! echo "$s" | grep -q 'no stats available'; then
             when=$(echo "$s" | sed -n 's/^Scrub started:[[:space:]]*//p')
             [ -n "$when" ] && fact ts_last_scrub "$when"
             echo "$s" | grep -qE 'Error summary:[[:space:]]+no errors found' && say ok btrfs_scrub_clean
             echo "$s" | grep -qE 'Error summary:.*(csum|read|verify|super)=' && say fail btrfs_scrub_errors
         fi
-        echo "$s" | grep -qiE 'Status:\s+running' || offer scrub
-        ;;
-    scrub)
-        need_root
-        if btrfs scrub status / 2>/dev/null | grep -qiE 'Status:\s+running'; then say info btrfs_scrub_running; exit 3; fi
-        run btrfs scrub start / || { say fail btrfs_scrub_failed; exit 1; }
-        say done btrfs_scrub_started
         ;;
     balance)
         need_root

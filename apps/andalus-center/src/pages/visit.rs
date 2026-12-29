@@ -484,6 +484,9 @@ impl Visit {
             }
             Stage::End => {
                 words("", tr("hp.end"), tr("hp.end_d"));
+                if d.s.get(&self.id).is_some_and(|s| s.fleeting) {
+                    self.room.append(&label(tr("hp.fleeting"), &["h7-why"]));
+                }
                 let (go, over) = (main_button(tr("hp.end_go")), quiet_button(tr("hp.over")));
                 self.on(&go, "main", |v, st| {
                     help::leave(&v.id);

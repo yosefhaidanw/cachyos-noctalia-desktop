@@ -78,8 +78,9 @@ impl Data {
     /// The troubles a sentence is about, the closest first.
     fn about(&self, q: &str) -> Vec<&Symptom> {
         let mut v: Vec<&Symptom> = self.words.rank(q, false).into_iter().filter_map(|id| self.s.get(id)).filter(|s| self.possible(s)).collect();
-        // (a word that is only half typed yet: by the names)
-        let all: Vec<&Symptom> = self.s.symptom.iter().filter(|s| self.possible(s)).collect();
+        // (a word that is only half typed yet: by the names. In a sentence "ate" would find "update")
+        let short = q.split_whitespace().count() <= 2;
+        let all: Vec<&Symptom> = self.s.symptom.iter().filter(|s| short && self.possible(s)).collect();
         let names: Vec<(String, String)> = all.iter().map(|s| (format!("{}\n{}", s.name.get(Lang::En), s.name.get(Lang::Ar)), String::new())).collect();
         for i in crate::find::fitting(q, &names) {
             if !v.iter().any(|s| s.id == all[i].id) {

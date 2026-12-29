@@ -77,6 +77,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("hp.home", "Back to Help", "العودة إلى المساعدة"),
     ("hp.end", "This is as far as we can look", "هذا أقصى ما نستطيع فحصه"),
     ("hp.end_d", "A report tells somebody who can help what you saw and what you tried.", "يخبر التقرير من يستطيع المساعدة بما رأيته وما جرّبته."),
+    ("hp.fleeting", "If it comes and goes: open this page right after it happens. We can see the most then.", "إن كانت تأتي وتذهب فافتح هذه الصفحة فور حدوثها، فعندها نرى أكثر."),
     ("hp.end_go", "Make the report", "أنشئ التقرير"),
     ("hp.over", "Start over", "ابدأ من جديد"),
     ("hp.tried", "Already tried", "جُرّبت"),
