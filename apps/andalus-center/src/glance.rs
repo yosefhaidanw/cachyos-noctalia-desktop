@@ -6,7 +6,8 @@
 //! became another. None: there is nothing to tell (no Bluetooth here, no printer, not read yet). Nothing
 //! is started for it: a BlueZ or CUPS that does not run is not asked.
 use crate::bluez::{self, Blue, Radio, State};
-use crate::i18n::{percent, tr, trf, trn};
+use crate::i18n::{tr, trf, trn};
+use crate::pages::machine::percent;
 use crate::pages::gear;
 use crate::studio::Studio;
 use andalus_core::audio::{self, Audio, Place};
@@ -116,7 +117,7 @@ pub fn place(p: Place) -> &'static str {
 
 fn say_sound(a: Option<&Audio>) -> Short {
     let Some(d) = a?.out() else { return Some((tr("gl7.no_sound").into(), true)) };
-    let how = if d.muted { tr("so.muted").to_string() } else { percent((d.volume.level() * 100.0).round() as u32) };
+    let how = if d.muted { tr("so.muted").to_string() } else { percent(d.volume.level() * 100.0) };
     Some((trf("gl7.sound", &[&sound_name(d), &how]), !d.there))
 }
 
@@ -184,7 +185,8 @@ mod tests {
             (d.name, d.link, d.battery) = ("Mouse X".into(), link, Some(Battery::Has { left: Left::Percent(p), charge }));
             d
         };
-        assert_eq!(said(say_mine(&[mouse(60, Charge::Discharging, Link::Receiver), mouse(12, Charge::Discharging, Link::Receiver)])), ("Mouse X, 12%".into(), true));
+        let (low, look) = said(say_mine(&[mouse(60, Charge::Discharging, Link::Receiver), mouse(12, Charge::Discharging, Link::Receiver)]));
+        assert_eq!((crate::widgets::plain(&low).replace('\u{a0}', " "), look), ("Mouse X, 12 %".into(), true));
         assert_eq!(said(say_mine(&[mouse(12, Charge::Charging, Link::Receiver)])), ("1 connected".into(), false));
         assert_eq!(say_mine(&[mouse(80, Charge::Full, Link::Inside)]), None);
         let p = |name: &str, stopped, jobs, usual| Printer { id: name.into(), name: name.into(), stopped, usual, jobs };

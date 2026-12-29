@@ -49,6 +49,7 @@ pub mod sensors;
 pub mod settings;
 pub mod shop;
 pub mod sleep;
+pub mod sound;
 pub mod space;
 pub mod startup;
 pub mod thing;

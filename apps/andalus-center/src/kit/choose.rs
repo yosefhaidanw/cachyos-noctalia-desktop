@@ -479,7 +479,8 @@ pub fn radio_rows(name: &str, choices: &[(&str, &str, &str)], now: &str) -> Choi
     b.update_property(&[gtk::accessible::Property::Label(name)]);
     let s = Told::new(now.to_string());
     let mut all: HashMap<String, (gtk::CheckButton, gtk::Label, String)> = HashMap::new();
-    let mut first: Option<gtk::CheckButton> = None;
+    // (never shown: a button alone in its group would be drawn as a tick)
+    let first = gtk::CheckButton::new();
     for (id, name, what) in choices {
         let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
         v.append(&label(name, &["k-name"]));
@@ -488,8 +489,7 @@ pub fn radio_rows(name: &str, choices: &[(&str, &str, &str)], now: &str) -> Choi
         v.append(&w);
         let c = gtk::CheckButton::builder().child(&v).build();
         c.add_css_class("k-radio");
-        c.set_group(first.as_ref());
-        first.get_or_insert_with(|| c.clone());
+        c.set_group(Some(&first));
         c.set_active(*id == now);
         c.update_property(&[gtk::accessible::Property::Label(name), gtk::accessible::Property::Description(what)]);
         let (s2, id2) = (s.clone(), id.to_string());
@@ -509,7 +509,7 @@ pub fn radio_rows(name: &str, choices: &[(&str, &str, &str)], now: &str) -> Choi
         put: Rc::new(move |id| match all.get(id) {
             Some((c, ..)) => c.set_active(true),
             // (what is set elsewhere is none of these)
-            None => all.values().for_each(|c| c.0.set_active(false)),
+            None => first.set_active(true),
         }),
         enable: Rc::new(move |id, on, why| {
             if let Some((c, l, what)) = a2.get(id) {
@@ -544,7 +544,8 @@ pub fn list_row(name: &str, what: &str, choices: Vec<(String, String)>, now: &st
     Choice { row: Some(row), ..c }
 }
 
-fn list(choices: Vec<(String, String)>, now: &str) -> Choice {
+/// The list alone, for a row that has more in it.
+pub fn list(choices: Vec<(String, String)>, now: &str) -> Choice {
     let model = gtk::StringList::new(&choices.iter().map(|c| c.1.as_str()).collect::<Vec<_>>());
     let d = gtk::DropDown::new(Some(model.clone()), gtk::Expression::NONE);
     d.add_css_class("k-list");

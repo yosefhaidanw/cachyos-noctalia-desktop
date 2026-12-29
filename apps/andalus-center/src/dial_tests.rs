@@ -66,7 +66,7 @@ fn pictures_and_behaviour() {
     assert!(!d.mute.is_active());
     // louder than normal: shown as it is, and one press leads back
     d.show("Sample Cloud", 1.3, false);
-    assert!(d.loud.is_visible() && d.number.text() == "130%");
+    assert!(d.loud.is_visible() && crate::widgets::plain(&d.number.text()) == "130\u{a0}%");
     d.groove.hand(1.0);
     assert_eq!(take(), [Said::Loud(1.0)]);
     assert!(!d.loud.is_visible());

@@ -67,6 +67,7 @@
 //! Devices page; no program is started. ANDALUS_CENTER_SCREENS_TRY=<right|left|mirror|game> presses
 //! that setup when the page opens, ANDALUS_CENTER_ASK_SHOT=<file.png> saves the question that follows.
 mod apply_view;
+mod audio;
 // (the page Bluetooth comes next)
 #[cfg_attr(not(test), allow(dead_code))]
 mod bluez;
@@ -78,8 +79,6 @@ mod config;
 mod court;
 mod disks;
 mod desktop;
-// (the page Sound comes next)
-#[cfg_attr(not(test), allow(dead_code))]
 mod dial;
 mod engine;
 mod find;
@@ -246,6 +245,7 @@ fn main() -> glib::ExitCode {
         pages::tour::load_css();
         pages::trouble::load_css();
         pages::devices::load_css();
+        pages::sound::load_css();
         pages::startup::load_css();
         pages::space::load_css();
         pages::phone::load_css();

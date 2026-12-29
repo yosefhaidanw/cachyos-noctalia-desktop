@@ -1,6 +1,6 @@
 //! Strings of Devices > My devices (pages/gear.rs). (key, English, Arabic).
 pub const STRINGS: &[(&str, &str, &str)] = &[
-    ("dev.mine", "My devices", "أجهزتي"),
+    ("dev.mine", "Connected now", "المتصل الآن"),
     ("gr.sub", "What is connected now, its battery, and the app made for it", "ما هو متصل الآن، وبطاريته، والتطبيق المناسب له"),
     // what it is
     ("gr.k_mouse", "Mouse", "فأرة"),
