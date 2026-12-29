@@ -96,7 +96,7 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, title: &gtk::Box, lc:
     all.extend(lc.look.presets.iter().filter(|p| !p.picks.is_empty()).map(|p| (p.id.clone(), p.name_in(lang()).to_string())));
     for (id, name) in all {
         let face = gtk::Button::new();
-        let card = Card::new(&face, &desk(ctx, &lc, &id).small_pic(), &name, None);
+        let card = Card::new(&face, &desk(ctx, &lc, &id).near_pic(), &name, None);
         card.no_signs();
         let (u, w, i) = (Rc::downgrade(&ui), Rc::downgrade(st), id.clone());
         face.connect_clicked(move |_| {

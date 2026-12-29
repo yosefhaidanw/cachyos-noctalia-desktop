@@ -440,11 +440,6 @@ impl Desk {
         self.pic_of(H)
     }
 
-    /// For a small card: a desk with less room on it, so that all on it is larger.
-    pub fn small_pic(self) -> Pic {
-        self.pic_of(225.0)
-    }
-
     /// For the card of a ready look.
     pub fn near_pic(mut self) -> Pic {
         self.scene = Scene::Near;
