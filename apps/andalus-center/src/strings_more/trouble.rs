@@ -2,7 +2,6 @@
 //! own names and findings are in data/troubleshoot/manifest.toml.
 pub const STRINGS: &[(&str, &str, &str)] = &[
     // ---------------------------------------------------------------- Troubleshoot
-    ("page.troubleshoot", "Troubleshoot", "استكشاف الأعطال"),
     ("ts.details", "Details", "التفاصيل"),
     ("ts.lv_ok", "Fine", "سليم"),
     ("ts.lv_info", "Note", "ملاحظة"),

@@ -2,8 +2,6 @@
 list.boxed-list.dash-checks { background: none; box-shadow: none; border: none; border-radius: 0; }
 list.dash-checks row { background: none; border-radius: 0; padding: 0; border-bottom: 1px solid var(--in2); }
 list.dash-checks row button.ledge { min-width: 7.5rem; min-height: 2.3rem; padding: 0 1rem; }
-row.dash-detail .title { font-family: "IBM Plex Mono", monospace; font-size: .88rem; }
-row.dash-detail .subtitle { font-family: "IBM Plex Mono", monospace; font-size: .84rem; }
 .answer-line > image, .answer-line > box > image { -gtk-icon-size: 1.9rem; }
 .dash-storage { margin: .9rem 0 .4rem 0; }
 levelbar.dash-disk > trough { min-height: .7rem; padding: 0; border-radius: .2rem; background: var(--in2); box-shadow: none; }
@@ -11,7 +9,6 @@ levelbar.dash-disk > trough > block { min-height: .7rem; border-radius: .2rem; b
 levelbar.dash-disk > trough > block.filled { background: linear-gradient(var(--water0), var(--water1)); }
 levelbar.dash-disk > trough > block.empty { background: none; }
 /* the update lines: ordinary ones quiet, important ones in ink with their own icon */
-.level-notice { color: var(--ink); }
+
 /* good practice while updates wait: one quiet line under the checks */
-.dash-tip { padding: .7rem 0; }
-.dash-tip-text { color: var(--ink-2); font-size: .94rem; }
+

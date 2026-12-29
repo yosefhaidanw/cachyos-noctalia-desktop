@@ -3,5 +3,4 @@
 pub const STRINGS: &[(&str, &str, &str)] = &[
     ("cat.other", "Other", "أخرى"),
     ("cat.other.d", "Apps that fit none of the categories above.", "تطبيقات لا تندرج تحت أيّ من الفئات السابقة."),
-    ("apps.alternatives", "More choices", "خيارات أخرى"),
 ];

@@ -10,7 +10,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // restart
     ("dash6.restart_go", "Restart…", "إعادة التشغيل…"),
     // snapshots
-    ("dash6.snaps", "Snapshots", "اللقطات"),
     // disk
     ("dash6.temp", "Temporary files fill the memory", "ملفات مؤقتة تملأ الذاكرة"),
     ("dash6.temp_d", "{} of them is useless and can go.", "‏{} منها غير مفيد ويمكن حذفه."),

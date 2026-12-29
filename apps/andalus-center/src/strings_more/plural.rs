@@ -48,16 +48,6 @@ pub const PLURALS: &[Plural] = &[
     ("pk.skipped", ["1 thing in it is not known here and was left out", "{n} things in it are not known here and were left out"], ["لم يُترك شيء", "شيء واحد فيها غير معروف هنا فتُرك", "شيئان فيها غير معروفين هنا فتُركا", "{n} أشياء فيها غير معروفة هنا فتُركت", "{n} شيئًا فيها غير معروف هنا فتُرك", "{n} شيء فيها غير معروف هنا فتُرك"]),
     ("tiles.settings", ["1 setting", "{n} settings"], ["لا إعدادات", "إعداد واحد", "إعدادان", "{n} إعدادات", "{n} إعدادًا", "{n} إعداد"]),
     (
-        "pre.some_warn",
-        ["1 thing to look at", "{n} things to look at"],
-        ["لا شيء يستحق الانتباه", "أمر واحد يستحق الانتباه", "أمران يستحقان الانتباه", "{n} أمور تستحق الانتباه", "{n} أمرًا يستحق الانتباه", "{n} أمر يستحق الانتباه"],
-    ),
-    (
-        "pre.some_fail",
-        ["1 problem to fix first", "{n} problems to fix first"],
-        ["لا مشكلات يجب حلها", "مشكلة واحدة يجب حلها أولًا", "مشكلتان يجب حلهما أولًا", "{n} مشكلات يجب حلها أولًا", "{n} مشكلةً يجب حلها أولًا", "{n} مشكلة يجب حلها أولًا"],
-    ),
-    (
         "apply.finished_fail",
         ["Finished — 1 step needs attention", "Finished — {n} steps need attention"],
         [
@@ -78,11 +68,6 @@ pub const PLURALS: &[Plural] = &[
         "dash.pending",
         ["1 difference from your setup", "{n} differences from your setup"],
         ["مطابق لإعدادك", "اختلاف واحد عن إعدادك", "اختلافان عن إعدادك", "{n} اختلافات عن إعدادك", "{n} اختلافًا عن إعدادك", "{n} اختلاف عن إعدادك"],
-    ),
-    (
-        "ask.here",
-        ["One part is here already.", "{n} parts are here already."],
-        ["لا شيء موجود مسبقًا.", "جزء واحد موجود مسبقًا.", "جزآن موجودان مسبقًا.", "{n} أجزاء موجودة مسبقًا.", "{n} جزءًا موجودًا مسبقًا.", "{n} جزء موجود مسبقًا."],
     ),
     (
         "tr.apps",

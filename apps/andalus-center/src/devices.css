@@ -1,6 +1,5 @@
 /* Devices: the screens as they stand, their options, and the question after a change. */
 .dev-head { padding: .6rem 1.75rem .2rem 1.75rem; }
-.dev-body.pg { padding-top: .4rem; }
 
 /* the screens stand on the floor of a room, each one a ledge */
 wall { min-height: 5rem; }
@@ -19,13 +18,11 @@ button.scr.off:checked { box-shadow: 0 0 0 3px var(--act); }
 .scr-main { font-size: .74rem; font-weight: 600; }
 .small .scr-name { font-size: .82rem; }
 .small .scr-what, .small .scr-main { font-size: .72rem; }
-.wall-foot { margin: .7rem 0 0 0; }
 
 
 button.ledge.setup { padding: .6rem .7rem; font-weight: 400; min-height: 0; }
 .setup-pic { min-height: 3.2rem; color: var(--act); }
 .k-look.use .setup-pic { color: #125763; }
-.scr-room .buttons > * { margin: 0; }
 
 /* the question, on every screen */
 window.ask-win { background: rgba(12, 10, 8, .72); }
@@ -34,16 +31,9 @@ window.ask-win { background: rgba(12, 10, 8, .72); }
 .ask-sub { font-size: 1.05rem; color: var(--ink-2); margin: .3rem 0 1.4rem 0; }
 .ask-box button { min-height: 3rem; min-width: 10rem; font-size: 1rem; }
 .ask-box button.basket-go { margin: 0; }
-.opt.listed > *:last-child, .opt.listed:dir(rtl) > *:last-child { margin: 0; }
-.opt.listed dropdown { margin: 0 0 0 .8rem; }
-.opt.listed:dir(rtl) dropdown { margin: 0 .8rem 0 0; }
 
 /* a tab with tabs of its own (the keyboard): small ones, on one ledge */
-.head-in { padding: 0 0 .7rem 0; }
-.head-in .tabs { margin: 0; }
-.head-in button.tab, .small .head-in button.tab { min-height: 1.75rem; margin: 0 .35rem 0 0; padding: .1rem .85rem; border: none; border-radius: .45rem; font-size: .92rem; background: var(--subtle); }
-.head-in button.tab:dir(rtl), .small .head-in button.tab:dir(rtl) { margin: 0 0 0 .35rem; }
-.head-in button.tab:checked { background: var(--act); color: var(--act-ink); }
+
 
 /* a sentence at the end of a room's rows */
-.ev-state { margin: .6rem 0 .2rem 0; min-height: 1.4rem; }
+

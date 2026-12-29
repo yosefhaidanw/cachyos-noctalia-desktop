@@ -5,7 +5,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("p6.tech_settings", "Settings, step by step ({})", "الإعدادات خطوة بخطوة ({})"),
     ("p6.tech_settings_d", "What each setting changes: services, files and keys. A lock means it needs your password.", "ما يغيّره كل إعداد: الخدمات والملفات والمفاتيح. القفل يعني أنه يحتاج كلمة مرورك."),
     // the categories' full names (tile tooltips and the opened category's heading)
-    ("catf.desktop", "Desktop Defaults", "تطبيقات سطح المكتب الأساسية"),
     // Done with nothing done
     ("p6.done_none_d", "Your PC is as it was. Pick apps or settings, then review them here.", "حاسوبك كما كان. اختر تطبيقات أو إعدادات ثم راجعها هنا."),
     // Tweaks: what "Apply recommended" really does here
@@ -29,7 +28,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // Dashboard
     ("p6.last_update", "Last full update: {}", "آخر تحديث كامل: {}"),
     // drivers in words (chwd's profile names and lspci strings stay in tooltips)
-    ("p6.microcode_missing", "CPU microcode missing", "تحديثات المعالج غير مثبّتة"),
     ("p6.drv_open", "{} (open source)", "{} (مفتوحة المصدر)"),
     ("p6.drv_nvidia_open", "NVIDIA (open kernel modules)", "NVIDIA (وحدات نواة مفتوحة)"),
     ("p6.drv_nvidia", "NVIDIA", "NVIDIA"),

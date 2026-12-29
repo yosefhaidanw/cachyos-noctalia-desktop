@@ -125,8 +125,6 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .small .begin-lines:dir(rtl) { padding: 0 0 0 2.4rem; }
 .rec-does { font-size: .82rem; font-weight: 600; color: #125763; }
 .court .home-title.second { font-size: 1.6rem; margin-top: .6rem; }
-.court .home-title.hot-title { font-size: 2.6rem; }
-.small .court .home-title.hot-title { font-size: 1.9rem; }
 .court .home-sub { font-size: 1.125rem; color: var(--ink-2); margin: .3rem 0 0 0; }
 .things { margin-top: 1.1rem; }
 .thing { padding: .4rem 0; }
@@ -149,11 +147,6 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .small .run { margin-top: .3rem; }
 
 .store { padding: .75rem .9rem; }
-.store-part { padding: .4rem .5rem; margin: 0 .1rem; border-radius: .4rem; background: none; box-shadow: none; color: var(--ink); font-weight: 400; min-height: 0; }
-.store-part:hover { background-color: var(--subtle); }
-.store-part basin { margin: .5rem 0 .4rem 0; }
-.small .store-part basin { min-width: 4.2rem; min-height: 4.4rem; margin: 0 1rem 0 0; }
-.small .store-part:dir(rtl) basin { margin: 0 0 0 1rem; }
 .store-n { font-size: 1.25rem; font-weight: 600; font-feature-settings: "tnum"; }
 
 .change { padding: .5rem 0; }
@@ -161,8 +154,6 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .change button { margin: 0 0 0 .8rem; }
 .change:dir(rtl) button { margin: 0 .8rem 0 0; }
 .change button.ledge { min-height: 2.3rem; padding: 0 1rem; }
-
-.recs { margin: .5rem -.45rem 0 -.45rem; min-width: 1rem; }
 .room stage { margin: 0 -1.3rem -1.15rem -1.3rem; min-width: 4rem; min-height: 3rem; }
 button.ledge.rec { min-height: 3.6rem; margin: 0 .45rem .2rem .45rem; padding: 0 .9rem; font-weight: 400; }
 .rec glyph { color: #125763; margin: 0 .8rem 0 0; }
@@ -216,8 +207,6 @@ rail:dir(ltr) { background: linear-gradient(to left, var(--in2), transparent .5r
 .steps { padding: 10px 8px; }
 .steps list { background: none; }
 .steps row { border-radius: 14px; }
-.step-row.current .step-num { background-color: var(--acc); color: var(--acc-ink); }
-.step-row.done .step-num { color: var(--acc); box-shadow: inset 0 0 0 1.5px var(--acc); }
 
 .up-button { padding: 0 14px; min-height: 42px; border-radius: 21px; font-weight: 600; color: var(--ink); }
 .up-button .keycap { font-weight: 500; }
@@ -241,8 +230,7 @@ button.dialog-close:hover { color: var(--ink); }
 .find-kind { color: var(--ink-3); font-size: var(--fs-caption); }
 
 /* ---------- shared by every page ---------- */
-.page-title, :dir(rtl) .page-title { font-family: "IBM Plex Sans", "IBM Plex Sans Arabic", sans-serif; font-weight: 600; letter-spacing: 0; }
-:dir(rtl) .page-title { font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", sans-serif; }
+
 
 /* lists lie on the ground: no box around them, a hairline between the rows */
 .boxed-list, list.boxed-list { background: none; box-shadow: none; border-radius: 0; }
@@ -327,13 +315,6 @@ button.door.low { padding: .5rem .9rem; }
 
 
 .part-rooms > *:not(:first-child) { margin-top: 1.1rem; }
-.val:not(:first-child) { margin-top: .7rem; }
-.short .val:not(:first-child) { margin-top: .25rem; }
-.val-n { font-size: 1.9rem; font-weight: 600; font-feature-settings: "tnum"; }
-.val-w { font-size: 1.35rem; font-weight: 600; }
-.val-k { color: var(--ink-2); font-size: .9rem; }
-.val:not(:first-child) .val-n { font-size: 1.4rem; }
-.small .val-n { font-size: 1.5rem; }
 
 .fine { padding: .35rem 0; }
 .short .part-rooms > *:not(:first-child) { margin-top: .8rem; }
@@ -363,7 +344,6 @@ levelbar.heat block.empty, levelbar.use block.empty { background: none; }
 .way-row .need-title { font-size: 1rem; }
 .way-row .need-sub { font-size: .86rem; color: var(--ledge-ink2); }
 .way-row glyph { color: var(--ledge-ink2); }
-.row-num { font-size: 15.5pt; font-weight: 500; font-feature-settings: "tnum"; }
 .row-word { color: var(--ink-2); font-size: 11.25pt; }
 
 
@@ -374,7 +354,6 @@ pic { color: var(--ink); }
 .shelf-title:dir(rtl) { line-height: 1.3; }
 .wide .shelf-title, .widest .shelf-title { font-size: 2.2rem; }
 .small .shelf-title { font-size: 1.45rem; }
-.shelf-line { margin: 0; }
 button.head-link { margin: 0 .5rem; }
 .shelf-sub { font-size: 1.06rem; color: var(--ink-2); margin: 0 0 .5rem 0; }
 .small .shelf-sub { font-size: .95rem; }
@@ -477,9 +456,7 @@ tile.tried { box-shadow: 0 0 0 2px var(--ink-2); }
 .look-said { min-height: 4.2rem; margin: .5rem 0 .3rem 0; font-size: .92rem; color: var(--ink-2); }
 .small .look-said { font-size: .9rem; min-height: 6.6rem; }
 /* the bar lies over the end of the page: nothing gets another size when it comes */
-.has-sill .pg.look-pg { padding-bottom: 1.75rem; }
-.small .has-sill .pg.look-pg { padding-bottom: 1rem; }
-.has-sill .look-end { margin-bottom: 4.8rem; }
+
 .look-wall { border-radius: .35rem; box-shadow: 0 1px 4px rgb(0 0 0 / .3); }
 .look-sample-room { padding: .5rem .9rem .4rem .9rem; border-radius: .5rem; background: color-mix(in srgb, var(--well) 40%, transparent); box-shadow: inset 0 0 0 1px var(--in2); }
 .look-key { padding: .15rem .6rem .2rem .6rem; border-radius: .35rem; font-weight: 600; font-size: .9rem; box-shadow: inset 0 0 0 1px var(--in2), 0 1.5px 0 var(--rim); }
@@ -496,9 +473,6 @@ tile.tried { box-shadow: 0 0 0 2px var(--ink-2); }
 .small .app-pic { -gtk-icon-size: 2.5rem; min-width: 2.5rem; min-height: 2.5rem; font-size: 1.05rem; }
 .app-row { border-bottom: 1px solid var(--in2); padding: .15rem 0; }
 .app-row.found { box-shadow: 0 0 0 2.5px var(--need); border-radius: .4rem; }
-.app-words { margin: 0 .85rem; }
-.app-name { font-size: 1.05rem; font-weight: 600; }
-.small .app-name { font-size: .95rem; }
 button.ledge.app-add { min-width: 2.35rem; min-height: 2.35rem; padding: 0; margin: 0 .35rem; }
 button.ledge.app-add.on { background: var(--act); color: var(--act-ink); box-shadow: 0 2px 0 var(--ledge-sh); }
 button.app-add glyph { margin: 0; }
@@ -515,7 +489,6 @@ button.basket-go { background: #125763; color: #fffaf0; min-height: 2.7rem; bord
 button.basket-go:hover { background: #0e4853; }
 button.ledge.set { padding: .7rem 1rem; margin: 0 0 .75rem 0; font-weight: 400; }
 shelf button.ledge.set { margin: 0; }
-.set-n { font-size: .86rem; font-weight: 600; margin: .25rem 0 0 0; }
 .about-names { margin: 0 1rem; }
 .about-names .about-title { margin: 0; }
 .about-names .basket-sub { margin: 0; }
@@ -546,9 +519,6 @@ shelf button.ledge.set { margin: 0; }
 /* ---------- keyboard ---------- */
 .kb-board { border-radius: .6rem; margin: 0 0 1.3rem 0; box-shadow: 0 1px 0 var(--rim); }
 .small .kb-board { margin-bottom: .8rem; }
-button.kb-small { min-width: 2.1rem; min-height: 2.1rem; padding: 0; margin: 0 0 0 .2rem; border-radius: .4rem; }
-button.kb-small:hover { background: var(--subtle); }
-button.kb-small:disabled { opacity: .3; }
 checkbutton.kb-one { margin: 0; border-radius: 0; }
 checkbutton.kb-one > radio:not(:checked) { box-shadow: inset 0 0 0 1.5px var(--ink-2); }
 checkbutton.kb-one > radio { margin: 0 .8rem 0 0; }
@@ -569,19 +539,13 @@ button.kb-colour:checked { background: none; box-shadow: 0 0 0 2.5px var(--act);
 /* ---------- games ---------- */
 .line-box { padding: .5rem .5rem .5rem 1.1rem; border-radius: .5rem; background: var(--well); box-shadow: inset 0 .5rem .9rem -.5rem var(--in), inset 0 0 0 1px var(--in2), 0 1px 0 var(--rim); min-height: 3.4rem; }
 .lo-cmd { font-family: "IBM Plex Mono", monospace; font-size: 1.12rem; color: var(--ink); }
-.line-room { min-height: 5.1rem; }
-.small .line-room { min-height: 4.6rem; }
 .small .lo-cmd { font-size: .98rem; }
 .lo-cmd.lo-none { font-family: inherit; font-size: 1.02rem; color: var(--ink-2); }
-.line-under { margin: .7rem 0 0 0; }
-.line-under .line-steps { margin: 0 .2rem; }
 .prop-box { margin: .2rem 1.6rem 1.4rem 1.6rem; }
 .prop-steps .line-step { font-size: 1.02rem; color: var(--ink); }
 .prop-box .line-box { margin: .35rem 0 0 0; padding: .5rem .5rem .5rem 1rem; min-height: 2.6rem; }
 .prop-box .lo-cmd { font-size: 1rem; }
 .prop-box .line-box button { margin: 0 0 0 .8rem; }
-button.basket-go.line-copy { margin: 0 0 0 1rem; padding: 0 1.6rem; }
-.line-steps { margin: .6rem .2rem 0 .2rem; }
 .nth { min-width: 1.45rem; min-height: 1.45rem; border-radius: .73rem; background: var(--act); color: var(--act-ink); font-size: .82rem; font-weight: 700; }
 .line-step { margin: 0 .5rem; font-size: .94rem; color: var(--ink-2); }
 .opt { min-height: 2.7rem; padding: .2rem 0; border-bottom: 1px solid var(--in2); }
@@ -590,7 +554,6 @@ button.basket-go.line-copy { margin: 0 0 0 1rem; padding: 0 1.6rem; }
 .opt > *:last-child { margin: 0 0 0 1rem; }
 .opt:dir(rtl) > *:last-child { margin: 0 1rem 0 0; }
 .opt:disabled { opacity: .55; }
-label.opt-h { margin: .75rem 0 0 0; }
 .small .opt { min-height: 2.6rem; padding: .15rem 0; }
 .small .opt-name { font-size: .92rem; }
 .small .opt-what { font-size: .8rem; }
@@ -603,12 +566,7 @@ button.way-in { margin: .6rem 0 0 0; }
 button.room-end { margin: 1rem 0 .2rem 0; }
 
 /* ---------- troubleshoot ---------- */
-button.ledge.area { min-height: 4.1rem; padding: .6rem 1.1rem; }
-.area image { -gtk-icon-size: 1.8rem; }
-.small button.ledge.area { min-height: 3.5rem; padding: .4rem .8rem; }
-.area.needs .need-sub { color: #8a2c0a; font-weight: 600; }
-.found-room .level-warn, .found-room .level-fail { color: #8a2c0a; }
-basin.so-far { min-height: 7rem; margin: .4rem 0; }
+
 .shelf-head .up-button, .pg > .up-button { margin: 0 -.6rem .3rem -.6rem; }
 .boxed-list.ts-card {
   border-radius: .45rem; padding: .2rem .8rem; background: var(--room);
@@ -654,7 +612,6 @@ button.when:checked .when-sign { color: #125763; }
 .was button.ledge { min-height: 2rem; padding: 0 .9rem; margin: 0 .3rem 3px .9rem; }
 .was:dir(rtl) button.ledge { margin: 0 .9rem 3px .3rem; }
 .was-key { font-size: .84rem; color: var(--ink-2); }
-.room-gap { min-height: 1.6rem; }
 
 /* ---------- review, the run and its end ---------- */
 .court-list { padding: 0 1rem .6rem .3rem; }
@@ -691,7 +648,6 @@ basin.through { min-height: 2.4rem; margin: .8rem 0 1rem 0; }
 .run-part list, .run-part list > row { background: none; box-shadow: none; border-radius: 0; }
 .run-part list > row { border-bottom: 1px solid var(--in2); }
 .run-part list > row.running { background: var(--subtle); }
-.steps-nav { padding: .8rem 1rem 1.2rem 1rem; }
 .chg-card > overlay { margin: 0 .8rem 0 0; }
 .chg-card:dir(rtl) > overlay { margin: 0 0 0 .8rem; }
 
@@ -715,20 +671,10 @@ label.ask-next { margin: .4rem 0 .7rem 0; }
 .answer glyph { margin: 0 1rem 0 0; color: var(--ledge-ink2); }
 .answer:dir(rtl) glyph { margin: 0 0 0 1rem; }
 .brings.off { opacity: .72; }
-.steps-side { background: linear-gradient(to left, var(--in2), transparent .5rem), var(--rail); min-width: 14rem; }
-.steps-side:dir(rtl) { background: linear-gradient(to right, var(--in2), transparent .5rem), var(--rail); }
 .steps { padding: .4rem .4rem; }
 .steps row { border-radius: .5rem; }
-.steps .step-row { padding: .35rem .5rem; margin: 0; }
 .steps .step-num { min-width: 1.6rem; min-height: 1.6rem; border-radius: .8rem; font-size: .82rem; }
-.steps .step-label { font-size: 1rem; }
-.step-row.current { font-weight: 600; }
 .steps row.step.current { background: var(--rail); background: color-mix(in srgb, var(--in) 45%, transparent); box-shadow: none; }
-.steps-nav button { min-height: 2.7rem; border-radius: .45rem; font-weight: 600; }
-.steps-nav button.suggested-action { background: #125763; color: #fffaf0; box-shadow: 0 2px 0 var(--ledge-sh); }
-.steps-nav button.suggested-action:hover { background: #0e4853; }
-.steps-nav button:not(.suggested-action) { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 2px 0 var(--ledge-sh); margin: 0 .5rem 0 0; }
-.steps-nav:dir(rtl) button:not(.suggested-action) { margin: 0 0 0 .5rem; }
 
 /* ---------- settings ---------- */
 .picks { margin: 0 0 1.6rem 0; }
@@ -757,11 +703,6 @@ button.pick:checked { background: linear-gradient(var(--ledge0), var(--ledge1));
 /* ---------- all sensors ---------- */
 .sn-part image { color: var(--ink-2); }
 .sn-what { margin: 0 0 .3rem 0; }
-.sn-row { padding: .24rem 0; border-bottom: 1px solid var(--in2); }
-.sn-value { font-size: 1.05rem; font-weight: 600; }
-.sn-value.level-warn { color: var(--warning-color); }
-.sn-value.level-fail { color: var(--error-color); }
-.sn-only { margin: .9rem 0 0 0; }
 
 /* ---------- I come from Windows; will my game run ---------- */
 entry.page-find { min-width: 20rem; }
@@ -779,5 +720,4 @@ entry.page-find { min-width: 20rem; }
 .up-top { margin: .3rem 0 0 0; }
 .up-top:dir(ltr) { margin-left: 6.9rem; }
 .up-top:dir(rtl) { margin-right: 6.9rem; }
-.wrong-line { margin: .3rem 0 .6rem 0; }
 .rail-row label { line-height: 1.05; margin-top: -.05rem; }

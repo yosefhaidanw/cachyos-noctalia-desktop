@@ -1,6 +1,5 @@
 //! Strings added for the eac work (same format as strings.rs: key, English, Arabic).
 pub const STRINGS: &[(&str, &str, &str)] = &[
-    ("page.eac", "Easy Anti-Cheat", "مكافحة الغش \u{2066}EAC\u{2069}"),
     ("eac.title", "Set up Fortnite", "تجهيز Fortnite"),
     ("eac.sub", "Also for another game that asks for the EAC start-up", "وأيضًا للعبة أخرى تطلب إقلاع EAC"),
     ("eac.recheck", "Check again", "إعادة الفحص"),
