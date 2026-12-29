@@ -203,7 +203,8 @@ impl FactRow {
     /// without a value there is nothing at the row's end.
     pub fn copy(&self) {
         self.row.no_end();
-        if self.value.text().is_empty() {
+        // (an empty one still has its marks for the direction)
+        if !self.value.text().chars().any(char::is_alphanumeric) {
             return;
         }
         let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
