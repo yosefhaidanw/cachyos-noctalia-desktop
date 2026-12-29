@@ -165,17 +165,19 @@ impl Page {
 
     /// Take away a language or give it another keyboard; first a question, when no keyboard with a
     /// to z would be left.
-    pub fn may_lose_latin(self: &Rc<Self>, f: impl Fn(&mut Keyboard) + 'static) {
+    pub fn may_lose_latin(self: &Rc<Self>, said: String, f: impl Fn(&mut Keyboard) + 'static) {
         let was = self.live.want.borrow().clone();
         let mut new = was.clone();
         f(&mut new);
         if !new.loses_latin(&was, latin) {
+            self.live.say_next(said);
             return self.live.change(f);
         }
         let Some(st) = self.st.upgrade() else { return };
         let w = Rc::downgrade(self);
         kit::ask(&st, Ask { title: tr("in.no_latin").into(), text: tr("in.no_latin_d").into(), verb: tr("in.no_latin_go").into(), danger: true }, move |_| {
             if let Some(p) = w.upgrade() {
+                p.live.say_next(said.clone());
                 p.live.change(f);
             }
         });
@@ -285,17 +287,20 @@ fn language(p: &Rc<Page>, l: &Layout, i: usize, n: usize) -> kit::ThingRow {
     if items.is_empty() {
         return r;
     }
-    let w = Rc::downgrade(p);
+    let (w, r2) = (Rc::downgrade(p), p.name(l));
     r.more(&items, move |id| {
         let Some(p) = w.upgrade() else { return };
         match id {
-            "first" => p.live.change(|k| {
-                for j in (1..=i).rev() {
-                    k.earlier(j);
-                }
-            }),
+            "first" => {
+                p.live.say_next(trf("in.is_first", &[&r2]));
+                p.live.change(|k| {
+                    for j in (1..=i).rev() {
+                        k.earlier(j);
+                    }
+                });
+            }
             "kind" => add_language::open(&p, Some(i)),
-            _ => p.may_lose_latin(move |k| {
+            _ => p.may_lose_latin(trf("in.is_out", &[&r2]), move |k| {
                 k.remove(i);
             }),
         }
@@ -310,6 +315,7 @@ fn digits(p: &Rc<Page>, into: &Group) {
     let w = Rc::downgrade(p);
     c.on_change(move |id| {
         let Some(p) = w.upgrade() else { return };
+        p.live.say_of("digits", live::pair(tr("in.digits"), if id == "1" { "١٢٣" } else { "123" }));
         p.live.change(|k| {
             for i in 0..k.layouts.len() {
                 if let Some(v) = k.layouts[i].with_digits(id == "1") {
@@ -506,6 +512,7 @@ fn keys(p: &Rc<Page>) {
     let w = Rc::downgrade(l);
     usual.connect_clicked(move |_| {
         if let Some(l) = w.upgrade() {
+            l.say_next(live::pair(tr("kb.repeat"), tr("in.as_usual")));
             l.change(|k| (k.delay, k.rate) = (kb::DELAY, kb::RATE));
         }
     });
@@ -575,6 +582,8 @@ fn light(p: &Rc<Page>) {
     let mut dots = vec![];
     let paint = |p: &Weak<Page>, c: Rgb| {
         if let Some(p) = p.upgrade() {
+            let name = COLOURS.iter().find(|x| x.1 == c).map_or(tr("in.own_colour"), |x| tr(x.0));
+            p.glow.say_of("colour", live::pair(tr("kb.colour"), name));
             p.glow.change(|g| *g = Glow { colour: Some(c), kde: false });
         }
     };

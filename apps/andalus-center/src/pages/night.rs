@@ -187,8 +187,9 @@ fn fill(st: &Rc<Studio>, paper: &Rc<Paper>, status: &Rc<Status>, (n, now): (Nigh
     let times = Row::new(Sign::None, tr("in.hours"), "");
     let two = gtk::Box::new(gtk::Orientation::Horizontal, crate::theme::rem(0.5));
     let halves = || (0..48).map(|i| (i * 30, clock(i * 30))).collect::<Vec<_>>();
-    let from = pick_alone(&p, halves(), |m| clock(*m), |n: &Night| n.evening, |n, m| n.evening = m);
-    let to = pick_alone(&p, halves(), |m| clock(*m), |n: &Night| n.morning, |n, m| n.morning = m);
+    let says = |end: &'static str| move |_: &u32, said: &str| live::pair(tr("in.hours"), &format!("{} {said}", tr(end)));
+    let from = pick_alone(&p, "from", halves(), |m| clock(*m), says("ev.from"), |n: &Night| n.evening, |n, m| n.evening = m);
+    let to = pick_alone(&p, "to", halves(), |m| clock(*m), says("ev.to"), |n: &Night| n.morning, |n, m| n.morning = m);
     list_is(&from, tr("ev.from"));
     list_is(&to, tr("ev.to"));
     two.append(&from);
@@ -224,6 +225,7 @@ fn fill(st: &Rc<Studio>, paper: &Rc<Paper>, status: &Rc<Status>, (n, now): (Nigh
     let w = Rc::downgrade(&p);
     usual.connect_clicked(move |_| {
         if let Some(p) = w.upgrade() {
+            p.say_of(tr("ev.warm"), live::pair(tr("ev.warm"), tr("in.as_usual")));
             p.change(|n| n.warmth = USUAL);
         }
     });

@@ -271,7 +271,7 @@ fn kinds(p: &Rc<Page>, d: &adw::Dialog, code: &str, now: Option<(usize, String)>
         }
     });
     let yes = main_button(&if now.is_some() { tr("in.use_this").to_string() } else { trf("in.add_it", &[&language]) });
-    let (w, d2, code) = (Rc::downgrade(p), d.downgrade(), code.to_string());
+    let (w, d2, code, name) = (Rc::downgrade(p), d.downgrade(), code.to_string(), language.clone());
     yes.connect_clicked(move |_| {
         let (Some(p), Some(d)) = (w.upgrade(), d2.upgrade()) else { return };
         d.close();
@@ -280,7 +280,7 @@ fn kinds(p: &Rc<Page>, d: &adw::Dialog, code: &str, now: Option<(usize, String)>
             Some((i, was)) => {
                 let i = *i;
                 if *was != variant {
-                    p.may_lose_latin(move |k| {
+                    p.may_lose_latin(trf("in.other_keys", &[&name]), move |k| {
                         k.set_variant(i, &variant);
                     });
                 }

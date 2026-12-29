@@ -691,7 +691,7 @@ async fn everything(st: &Rc<Studio>) -> Vec<Hit> {
 
 /// `ANDALUS_CENTER_SHOT_CHECK=find`: is every row and every group of every part found by its name, and
 /// does every result arrive? (`names` or `places` in ANDALUS_CENTER_FIND does one of them; `1/3` a
-/// third of the places.)
+/// third of the places; `tabs`: a tab that is only pressed must not ring anything.)
 pub async fn audit(st: &Rc<Studio>) {
     let how = std::env::var("ANDALUS_CENTER_FIND").unwrap_or_default();
     if let Some((page, at)) = how.split_once(':') {
@@ -701,8 +701,27 @@ pub async fn audit(st: &Rc<Studio>) {
         eprintln!("find: {at}: {}", if crate::kit::has_arrived(&st.win) { "marked" } else { "nothing marked" });
         return;
     }
-    let all = everything(st).await;
     let wait = |ms| glib::timeout_future(std::time::Duration::from_millis(ms));
+    if how == "tabs" {
+        let mut n = 0;
+        for (_, p) in crate::order::all() {
+            st.go("dashboard");
+            wait(100).await;
+            st.go_to(p);
+            let mut rang = false;
+            for _ in 0..14 {
+                wait(250).await;
+                rang |= crate::kit::has_arrived(&st.win);
+            }
+            n += 1;
+            if rang {
+                eprintln!("find: tab: {} rings a row of itself", p.id);
+            }
+        }
+        eprintln!("find: {n} tabs pressed");
+        return;
+    }
+    let all = everything(st).await;
     let part_of = |page: &str, at: Option<&str>| {
         let at = at.map(|a| a.split_once(ROW).map_or(a, |(p, _)| p)).filter(|a| !a.is_empty());
         let (p, a) = crate::order::lead(page, at.map(String::from));

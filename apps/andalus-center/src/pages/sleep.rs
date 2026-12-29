@@ -1,12 +1,13 @@
 //! Power and sleep: what the computer does when nobody uses it, and what its power button and lid do,
 //! with a drawing of what happens one after the other. With a battery: how long it lasts, and a table
 //! with a column for each source of power.
-use super::live::{flip, pick, pick_alone, Live};
+use super::canvas::Canvas;
+use super::live::{flip, pair, pick_alone, pick_saying, Live};
 use super::machine;
 use crate::court::{Areas, Plan, Track, GAP};
 use crate::i18n::{is_arabic, tr, trf, trn};
 use crate::kit::{self, *};
-use crate::pic::{Pic, Scene};
+use crate::pic::Scene;
 use crate::studio::Studio;
 use crate::theme::{self, rem, Width};
 use crate::widgets::{self, label, ltr};
@@ -22,6 +23,7 @@ use std::time::Duration;
 pub const PLACES: &[(&str, &str, &str)] = &[
     ("rest-sleep", "ev.sleep_tab", "power options sleep suspend hibernate screen off dim timeout never energy طاقة سكون نوم إطفاء الشاشة تعتيم مهلة"),
     ("rest-mode", "pw.mode_at", "power mode profile performance battery saver plugged in unplug وضع الطاقة أداء توفير البطارية شاحن"),
+    ("rest-after", "ev.sleeps", "idle timer مؤقت خمول"),
     ("rest-lid", "ev.lid", "lid close laptop clamshell غطاء إغلاق لابتوب"),
     ("rest-button", "ev.button", "power button shut down زر الطاقة إيقاف التشغيل"),
 ];
@@ -59,45 +61,85 @@ fn story(r: &Rest, can_dim: bool) -> Vec<(u32, u8)> {
     v
 }
 
+/// How the steps lie in the room there is, in pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Steps {
+    /// the middle of the first step, and from one to the next
+    first: f64,
+    gap: f64,
+    /// one source of power
+    each: f64,
+    /// the size of the screens (1: 48 wide)
+    z: f64,
+    /// what the words have: their width, and how many lines
+    words: Option<(f64, i32)>,
+}
+
+/// Four steps at most, always in the same places: only the one that is changed moves. `u`: a rem;
+/// `one`: the width of the longest words, `two`: the same on two lines; `line`: the height of a line.
+fn steps(w: f64, h: f64, sources: usize, u: f64, one: f64, two: f64, line: f64) -> Steps {
+    let lead = if sources > 1 { 2.8 * u } else { 0.0 };
+    let (slot, room) = (((w - lead) / 4.0).min(9.0 * u).max(1.0), 0.6 * u);
+    let each = (h / sources as f64).min(8.5 * u);
+    // (words that would lie on each other are left out: the table says the times too)
+    let words = [(one, 1), (two, 2)].into_iter().find(|(need, n)| need + room <= slot && f64::from(*n) * line + 2.4 * u <= each);
+    let under = words.map_or(0.0, |(_, n)| f64::from(n) * line + 0.3 * u);
+    let z = ((slot - room) / 48.0).min((each - under - 0.5 * u) / 36.0).clamp(0.2, 1.5 * u / 16.0);
+    Steps { first: lead + slot / 2.0, gap: slot, each, z, words: words.map(|(_, n)| (slot - room, n)) }
+}
+
 /// The steps with the time under each, for one source of power or two. `w` wide, `h` high.
 fn paint_sleep(s: &Scene, p: &Power, w: f64, h: f64) {
     let k = s.k;
+    let u = f64::from(rem(1.0));
     let lines: Vec<(&Rest, bool)> = [Some((&p.mains, false)), p.battery.as_ref().map(|b| (b, true))].into_iter().flatten().collect();
-    let each = h / lines.len() as f64;
-    // (a drawing made for lines of this height)
-    let z = (each / 84.0).min(1.5);
+    // as large as the words beside it, and never larger; the longest there are decide, so that a
+    // choice moves nothing
+    let size = 0.92 * u;
+    let mut all: Vec<String> = idle::DIM.iter().chain(&idle::OFF).chain(&idle::SLEEP).map(|t| span(*t)).collect();
+    all.extend(lines.iter().flat_map(|(r, _)| story(r, p.can.dim)).map(|x| span(x.0)));
+    all.push(tr("pw.now").into());
+    let widest = |v: &mut dyn Iterator<Item = &str>| v.map(|t| s.size_of(t, FONT, size).0).fold(0.0, f64::max);
+    let one = widest(&mut all.iter().map(String::as_str));
+    let two = widest(&mut all.iter().flat_map(|t| t.split(' ')));
+    let l = steps(w, h, lines.len(), u, one, two, s.size_of("0", FONT, size).1);
     let side = |x: f64| if is_arabic() { w - x } else { x };
-    let two = p.battery.is_some();
+    // (beside the table's head, also where the room goes on below)
+    let top = ((h - l.each * lines.len() as f64) / 2.0).min(1.2 * u);
+    let under = l.words.map_or(0.0, |(_, n)| f64::from(n) * s.size_of("0", FONT, size).1 + 0.3 * u);
     for (i, (r, battery)) in lines.iter().enumerate() {
-        let y = each * i as f64 + each / 2.0 - 8.0 * z;
+        // (the middle of the screens: with their foot and the words they stand in the middle of the line)
+        let y = top + l.each * (i as f64 + 0.5) - under / 2.0;
         // where the power comes from
-        if two {
-            let x = side(16.0);
+        if lines.len() > 1 {
+            let (x, d) = (side(1.0 * u), u / 16.0);
             if *battery {
-                s.rect(x - 14.0, y - 8.0, 26.0, 16.0, 4.0, k.on_desk);
-                s.rect(x + 13.0, y - 3.5, 3.0, 7.0, 1.5, k.on_desk);
-                s.rect(x - 11.0, y - 5.0, 13.0, 10.0, 2.0, k.lit);
+                s.rect(x - 14.0 * d, y - 8.0 * d, 26.0 * d, 16.0 * d, 4.0 * d, k.on_desk);
+                s.rect(x + 13.0 * d, y - 3.5 * d, 3.0 * d, 7.0 * d, 1.5 * d, k.on_desk);
+                s.rect(x - 11.0 * d, y - 5.0 * d, 13.0 * d, 10.0 * d, 2.0 * d, k.lit);
             } else {
-                s.line(&format!("M{} {}v-8M{} {}v-8M{x} {}v9", x - 5.0, y - 5.0, x + 5.0, y - 5.0, y + 6.0), 3.0, k.on_desk);
-                s.fill(&format!("M{} {}h20v4a10 9 0 0 1-20 0Z", x - 10.0, y - 6.0), k.on_desk);
+                s.line(&format!("M{} {}v{a}M{} {}v{a}M{x} {}v{}", x - 5.0 * d, y - 5.0 * d, x + 5.0 * d, y - 5.0 * d, y + 6.0 * d, 9.0 * d, a = -8.0 * d), 3.0 * d, k.on_desk);
+                s.fill(&format!("M{} {}h{}v{}a{} {} 0 0 1{} 0Z", x - 10.0 * d, y - 6.0 * d, 20.0 * d, 4.0 * d, 10.0 * d, 9.0 * d, -20.0 * d), k.on_desk);
             }
         }
+        let z = l.z;
         let steps = story(r, p.can.dim);
-        let from = if two { 76.0 } else { 34.0 * z };
-        // four places at most, always the same ones: only the step that is changed moves
-        let gap = ((w - from - 46.0 * z) / 3.0).min(150.0 * z);
-        let at = |i: usize| side(from + gap * i as f64);
-        s.line(&format!("M{} {y}H{}", at(0), at(steps.len())), 2.5, k.on_desk);
-        let text = |x: f64, t: &str| s.text(x, y + 38.0 * z, t, "IBM Plex Sans, IBM Plex Sans Arabic", (13.0 * z).max(14.0), k.on_desk);
+        let at = |i: usize| side(l.first + l.gap * i as f64);
+        s.line(&format!("M{} {y}H{}", at(0), at(steps.len())), 2.5 * u / 16.0, k.on_desk);
+        let text = |x: f64, t: &str| {
+            if let Some((width, _)) = l.words {
+                s.lines(x, y + 18.0 * z + 0.3 * u, width, t, FONT, size, k.on_desk);
+            }
+        };
         screen(s, at(0), y, z, 0);
         text(at(0), tr("pw.now"));
         for (i, (secs, what)) in steps.iter().enumerate() {
             let x = at(i + 1);
             if *what == 2 {
-                s.dot(x, y, 20.0 * z, "#1d343f");
-                let d = |v: f64| v * z * 1.15;
+                s.dot(x, y, 18.0 * z, "#1d343f");
+                let d = |v: f64| v * z * 1.05;
                 if r.idle == act::SHUT_DOWN {
-                    s.line(&format!("M{} {}a{r} {r} 0 1 0 {} 0M{x} {}v{}", x - d(5.0), y - d(5.0), d(10.0), y - d(9.0), d(9.0), r = d(7.0)), 2.4, "#efe2cf");
+                    s.line(&format!("M{} {}a{r} {r} 0 1 0 {} 0M{x} {}v{}", x - d(5.0), y - d(5.0), d(10.0), y - d(9.0), d(9.0), r = d(7.0)), d(2.2), "#efe2cf");
                 } else {
                     s.fill(&format!("M{} {}a{r} {r} 0 1 0 {} {} {q} {q} 0 0 1{} {}Z", x + d(1.0), y - d(9.0), d(8.0), d(12.0), d(-8.0), d(-12.0), r = d(9.0), q = d(7.0)), "#efe2cf");
                 }
@@ -108,6 +150,8 @@ fn paint_sleep(s: &Scene, p: &Power, w: f64, h: f64) {
         }
     }
 }
+
+const FONT: &str = "IBM Plex Sans, IBM Plex Sans Arabic";
 
 /// 0: in use, 1: dimmed, 2: off
 fn screen(s: &Scene, x: f64, y: f64, z: f64, how: u8) {
@@ -273,6 +317,45 @@ impl Table {
     }
 }
 
+/// What the strip with the Undo says: "The screen dims after 30 seconds · On battery".
+fn says<V: Never>(w: What, on: Option<On>, name: &str) -> impl Fn(&V, &str) -> String + 'static {
+    let name = name.to_string();
+    move |v, said| {
+        let text = match w {
+            What::Dim if v.never() => tr("pw.no_dim").into(),
+            What::Off if v.never() => tr("pw.no_off").into(),
+            What::Sleep if v.never() => tr("pw.no_sleep").into(),
+            What::Dim | What::Off | What::Sleep => trf("pw.after", &[&name, &said]),
+            _ => pair(&name, said),
+        };
+        match on {
+            Some(on) => trf("pw.for", &[&text, &source(on)]),
+            None => text,
+        }
+    }
+}
+
+fn source(on: On) -> &'static str {
+    tr(if on == On::Mains { "ev.mains" } else { "ev.battery" })
+}
+
+/// Is this value "never"?
+trait Never {
+    fn never(&self) -> bool;
+}
+
+impl<X> Never for Option<X> {
+    fn never(&self) -> bool {
+        self.is_none()
+    }
+}
+
+impl Never for u32 {
+    fn never(&self) -> bool {
+        false
+    }
+}
+
 /// One setting: a row with one list, or with two where there is a battery.
 fn setting(p: &Page, t: Option<&Table>, into: &Group, w: What) -> Row {
     let now = p.has.borrow().clone();
@@ -283,10 +366,10 @@ fn setting(p: &Page, t: Option<&Table>, into: &Group, w: What) -> Row {
             let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
             if timed {
                 let (o, get, set) = time(w, On::Mains, &now);
-                pick(p, &b, &name, &sentence(w, &now), o, say_time, get, set);
+                pick_saying(p, &b, &name, &sentence(w, &now), o, say_time, says(w, None, &name), get, set);
             } else {
                 let (o, get, set) = deed(w, On::Mains, &now);
-                pick(p, &b, &name, "", o, |a| act_name(*a).into(), get, set);
+                pick_saying(p, &b, &name, "", o, |a| act_name(*a).into(), says(w, None, &name), get, set);
             }
             // (`pick` puts it into a box; here it stands among the group's rows)
             let row = b.first_child().and_downcast::<Row>().unwrap_or_else(|| Row::new(Sign::None, &name, ""));
@@ -295,15 +378,16 @@ fn setting(p: &Page, t: Option<&Table>, into: &Group, w: What) -> Row {
         }
         Some(t) => {
             let one = |on: On| {
+                let key = format!("{w:?} {on:?}");
                 if w == What::Mode {
                     let (o, get, set) = modes(on, &now);
-                    pick_alone(p, o, say_mode, get, set)
+                    pick_alone(p, &key, o, say_mode, says(w, Some(on), &name), get, set)
                 } else if timed {
                     let (o, get, set) = time(w, on, &now);
-                    pick_alone(p, o, say_time, get, set)
+                    pick_alone(p, &key, o, say_time, says(w, Some(on), &name), get, set)
                 } else {
                     let (o, get, set) = deed(w, on, &now);
-                    pick_alone(p, o, |a| act_name(*a).into(), get, set)
+                    pick_alone(p, &key, o, |a| act_name(*a).into(), says(w, Some(on), &name), get, set)
                 }
             };
             let row = Row::new(Sign::None, &name, &sentence(w, &now));
@@ -336,6 +420,8 @@ fn lid_rests(p: &Page, t: Option<&Table>, into: &Group) {
         let w = Rc::downgrade(p);
         s.connect_active_notify(move |s| {
             if let Some(p) = w.upgrade() {
+                let text = trf(if s.is_active() { "un.on" } else { "un.off" }, &[&tr("ev.lid_rests")]);
+                p.say_of(&format!("rests {on:?}"), trf("pw.for", &[&text, &source(on)]));
                 p.change(|t| t.of_mut(on).lid_rests = s.is_active());
             }
         });
@@ -504,19 +590,18 @@ fn fill(st: &Rc<Studio>, page: &kit::Page, head: &Rc<Status>, holder: &gtk::Box,
     let can = now.can;
     let shown = Rc::new(RefCell::new(now.clone()));
     let d2 = shown.clone();
-    let pic = Pic::free(Box::new(move |sn, of, w, h| paint_sleep(&Scene::on(sn, of), &d2.borrow(), w, h)), 160.0).on_floor();
-    pic.set_accessible_role(gtk::AccessibleRole::Img);
-    pic.update_property(&[gtk::accessible::Property::Label(tr("ev.pic_sleep"))]);
+    let pic = Canvas::new(0.0, 7.5, move |sn, of, w, h| paint_sleep(&Scene::on(sn, of), &d2.borrow(), w, h));
+    pic.say(tr("ev.pic_sleep"));
     let p2 = pic.downgrade();
     theme::follow(&pic, move |w| {
         if let Some(p) = p2.upgrade() {
-            p.set_size_request(-1, rem(match (w, two) {
+            p.set_height(match (w, two) {
                 (Width::Small, _) => 5.6,
                 (Width::Widest, true) => 15.0,
                 (_, true) => 12.0,
                 (Width::Widest, _) => 9.0,
                 _ => 7.5,
-            }));
+            });
         }
     });
 
@@ -537,7 +622,7 @@ fn fill(st: &Rc<Studio>, page: &kit::Page, head: &Rc<Status>, holder: &gtk::Box,
     setting(&p, t.as_ref(), &a, What::Off);
     let sleeps = |r: &Rest| can.sleep || r.idle != act::NOTHING;
     if sleeps(&p.has.borrow().mains) || p.has.borrow().battery.as_ref().is_some_and(sleeps) {
-        setting(&p, t.as_ref(), &a, What::Sleep).at("rest-sleep");
+        setting(&p, t.as_ref(), &a, What::Sleep).at("rest-after");
     }
     if two {
         a.add_free(&label(tr("pw.low"), &["know-d"]));
@@ -609,6 +694,27 @@ fn fill(st: &Rc<Studio>, page: &kit::Page, head: &Rc<Status>, holder: &gtk::Box,
 mod tests {
     use super::*;
     use andalus_core::idle::After;
+
+    #[test]
+    fn the_steps_fit_wherever_they_are_painted() {
+        // ("15 minutes" at 14.7 px, its longer word, a line)
+        let (one, two, line) = (74.0, 56.0, 19.0);
+        for sources in [1, 2] {
+            for w in (120..1400).step_by(20).map(f64::from) {
+                for h in (90..700).step_by(20).map(f64::from) {
+                    let l = steps(w, h, sources, 16.0, one, two, line);
+                    // screens and words keep clear of the next step, and all lies inside
+                    assert!(48.0 * l.z <= l.gap && l.z <= 1.5, "{w}x{h}: {l:?}");
+                    assert!(l.words.is_none_or(|(room, n)| room < l.gap && room >= if n == 1 { one } else { two }), "{w}x{h}: {l:?}");
+                    assert!(l.first + 3.5 * l.gap <= w + 0.1 && l.first - l.gap / 2.0 >= -0.1, "{w}x{h}: {l:?}");
+                    assert!(l.each * sources as f64 <= h + 0.1);
+                }
+            }
+        }
+        // the owner's window, and a very narrow one
+        assert_eq!(steps(330.0, 360.0, 2, 16.0, one, two, line).words.map(|w| w.1), Some(2));
+        assert_eq!(steps(200.0, 360.0, 2, 16.0, one, two, line).words, None);
+    }
 
     #[test]
     fn the_time_left_is_rounded() {

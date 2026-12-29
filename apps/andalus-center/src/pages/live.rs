@@ -1,6 +1,6 @@
 //! A page whose choices work at once: it shows what the person wants, carries it out off the window's
 //! thread, one change after another, offers Undo, and shows what is really there after a failure.
-use crate::i18n::{tr, trf};
+use crate::i18n::{tr, trf, trn};
 use crate::kit::{self, Sign};
 use crate::studio::Studio;
 use crate::widgets::ltr;
@@ -16,8 +16,11 @@ const STILL: Duration = Duration::from_millis(500);
 /// The run of a change, if anything was changed; or why it did not work.
 type Done = Result<Option<String>, String>;
 
+/// What a change is called: the setting, and the whole sentence.
+type Named = (String, String);
+
 enum Do<T> {
-    Set(T),
+    Set(T, Vec<Named>),
     Undo(String),
 }
 
@@ -127,8 +130,8 @@ pub struct Live<T: Clone + PartialEq + Send + 'static> {
     write: fn(&T, &T) -> Done,
     /// after each change, once it is carried out
     after: RefCell<Option<Box<dyn Fn()>>>,
-    /// what the next change that worked is said to be, instead of "Done"
-    said: RefCell<Option<String>>,
+    /// what the next change is called, in the strip with its Undo
+    said: RefCell<Option<Named>>,
 }
 
 impl<T: Clone + PartialEq + Send + 'static> Live<T> {
@@ -152,8 +155,14 @@ impl<T: Clone + PartialEq + Send + 'static> Live<T> {
         self.again.borrow_mut().push(Box::new(f));
     }
 
+    /// The next change is called this.
     pub fn say_next(&self, s: String) {
-        self.said.replace(Some(s));
+        self.said.replace(Some((s.clone(), s)));
+    }
+
+    /// The next change is of the setting `name`; `s` says to what.
+    pub fn say_of(&self, name: &str, s: String) {
+        self.said.replace(Some((name.into(), s)));
     }
 
     pub fn afterwards(&self, f: impl Fn() + 'static) {
@@ -186,6 +195,7 @@ impl<T: Clone + PartialEq + Send + 'static> Live<T> {
     }
 
     pub fn change(self: &Rc<Self>, f: impl FnOnce(&mut T)) {
+        let said = self.said.take();
         if self.quiet.get() {
             return;
         }
@@ -198,11 +208,11 @@ impl<T: Clone + PartialEq + Send + 'static> Live<T> {
             }
             k.clone()
         };
-        self.ask(Do::Set(new));
+        self.ask(Do::Set(new, said.into_iter().collect()));
         self.sync_soon();
     }
 
-    fn ask(self: &Rc<Self>, d: Do<T>) {
+    fn ask(self: &Rc<Self>, mut d: Do<T>) {
         let Some(st) = self.st.upgrade() else { return };
         // (a run of the engine is one at a time)
         if st.running.get() {
@@ -214,7 +224,12 @@ impl<T: Clone + PartialEq + Send + 'static> Live<T> {
         {
             // only the newest wish counts; an Undo takes the wishes before it with it
             let mut n = self.next.borrow_mut();
-            n.retain(|x| matches!((x, &d), (Do::Undo(_), Do::Set(_))));
+            if let Do::Set(_, said) = &mut d {
+                // (what it has in it of the one it replaces is taken back with it)
+                let before = n.iter().filter_map(|x| if let Do::Set(_, s) = x { Some(s.clone()) } else { None }).flatten().collect();
+                *said = both(before, std::mem::take(said));
+            }
+            n.retain(|x| matches!((x, &d), (Do::Undo(_), Do::Set(..))));
             n.push(d);
         }
         if self.busy.replace(true) {
@@ -240,9 +255,10 @@ impl<T: Clone + PartialEq + Send + 'static> Live<T> {
     async fn carry_out(self: &Rc<Self>, d: Do<T>) {
         let (was, read, write) = (self.has.borrow().clone(), self.read, self.write);
         let undo = matches!(d, Do::Undo(_));
+        let said = if let Do::Set(_, s) = &d { s.clone() } else { vec![] };
         let (r, now) = crate::engine::bg(move || {
             let (r, new) = match d {
-                Do::Set(new) => (write(&new, &was), Some(new)),
+                Do::Set(new, _) => (write(&new, &was), Some(new)),
                 Do::Undo(run) => (andalus_core::keyboard::undo(&run).map(|done| done.then_some(run)), None),
             };
             // what came back, or what is there after a failure
@@ -255,7 +271,7 @@ impl<T: Clone + PartialEq + Send + 'static> Live<T> {
         .await;
         if let Some(now) = now {
             self.has.replace(now.clone());
-            if !self.next.borrow().iter().any(|d| matches!(d, Do::Set(_))) {
+            if !self.next.borrow().iter().any(|d| matches!(d, Do::Set(..))) {
                 self.want.replace(now);
             }
         }
@@ -264,14 +280,13 @@ impl<T: Clone + PartialEq + Send + 'static> Live<T> {
             f();
         }
         let Some(st) = self.st.upgrade() else { return };
-        let said = self.said.take().unwrap_or_else(|| tr("kb.saved").into());
         match r {
             Ok(Some(_)) if undo => st.toast(tr("kb.undone")),
             Ok(None) if undo => st.toast(tr("kb.undo_none")),
             Ok(None) => {}
             Ok(Some(run)) => {
                 let w = Rc::downgrade(self);
-                st.toast_with(&said, tr("kb.undo"), move |st| match w.upgrade() {
+                st.toast_with(&called(&said, st.part.get().map(|p| tr(p.name))), tr("kb.undo"), move |st| match w.upgrade() {
                     Some(p) => p.ask(Do::Undo(run.clone())),
                     // (the page is gone)
                     None => undo_away(st, run.clone()),
@@ -280,6 +295,25 @@ impl<T: Clone + PartialEq + Send + 'static> Live<T> {
             Err(e) => st.toast(&trf("kb.failed", &[&ltr(&e)])),
         }
     }
+}
+
+/// The names of a change that has another in it: of each setting the last.
+fn both(before: Vec<Named>, new: Vec<Named>) -> Vec<Named> {
+    before.into_iter().filter(|b| !new.iter().any(|n| n.0 == b.0)).chain(new.iter().cloned()).collect()
+}
+
+/// What the strip with the Undo says: what was changed, for one may be on another page by then.
+fn called(said: &[Named], page: Option<&str>) -> String {
+    match said {
+        [one] => one.1.clone(),
+        [] => page.map_or_else(|| tr("kb.saved").into(), |p| pair(p, tr("kb.saved"))),
+        all => trn("un.several", all.len(), &[]),
+    }
+}
+
+/// "Speed of the pointer: fast"
+pub fn pair(name: &str, value: &str) -> String {
+    format!("{name}: {value}")
 }
 
 /// The width of a row with its padding (`width()` is without it).
@@ -334,9 +368,10 @@ pub fn flip<T: Clone + PartialEq + Send + 'static>(p: &Rc<Live<T>>, into: &impl 
     let r = kit::switch_row(Sign::None, name, what, get(&p.want.borrow()));
     let row = r.row.clone();
     into.take(row.upcast_ref());
-    let w = Rc::downgrade(p);
+    let (w, name) = (Rc::downgrade(p), name.to_string());
     r.on_change(move |on| {
         if let Some(p) = w.upgrade() {
+            p.say_of(&name, trf(if on { "un.on" } else { "un.off" }, &[&name]));
             p.change(|t| set(t, on));
         }
     });
@@ -359,8 +394,10 @@ where
     into.take(r.widget());
     let row = r.row().cloned().unwrap_or_else(|| kit::Row::new(Sign::None, "", ""));
     let (w, v2) = (Rc::downgrade(p), values.clone());
+    let (name, says) = (name.to_string(), options.iter().map(|o| o.1.to_string()).collect::<Vec<_>>());
     r.on_change(move |id| {
-        if let (Some(p), Some(v)) = (w.upgrade(), id.parse::<usize>().ok().and_then(|i| v2.get(i))) {
+        if let (Some(p), Some((v, said))) = (w.upgrade(), id.parse::<usize>().ok().and_then(|i| v2.get(i).zip(says.get(i)))) {
+            p.say_of(&name, pair(&name, said));
             p.change(|t| set(t, *v));
         }
     });
@@ -376,21 +413,34 @@ where
     T: Clone + PartialEq + Send + 'static,
     V: PartialEq + Clone + 'static,
 {
-    let r = picked(p, |all, now| kit::list_row(name, what, all, now), options, own, get, set);
+    let n = name.to_string();
+    let r = picked(p, |all, now| kit::list_row(name, what, all, now), options, own, (name, move |_: &V, said: &str| pair(&n, said)), get, set);
     into.take(r.widget());
     r.row().cloned().unwrap_or_else(|| kit::Row::new(Sign::None, "", ""))
 }
 
-/// The same without a row: for a table.
-pub fn pick_alone<T, V>(p: &Rc<Live<T>>, options: Vec<(V, String)>, own: impl Fn(&V) -> String, get: impl Fn(&T) -> V + 'static, set: impl Fn(&mut T, V) + 'static) -> gtk::Widget
+/// The same with a sentence of its own for each change: `says` gets the value and what the list calls it.
+#[allow(clippy::too_many_arguments)]
+pub fn pick_saying<T, V>(p: &Rc<Live<T>>, into: &impl Room, name: &str, what: &str, options: Vec<(V, String)>, own: impl Fn(&V) -> String, says: impl Fn(&V, &str) -> String + 'static, get: impl Fn(&T) -> V + 'static, set: impl Fn(&mut T, V) + 'static) -> kit::Row
 where
     T: Clone + PartialEq + Send + 'static,
     V: PartialEq + Clone + 'static,
 {
-    picked(p, kit::list, options, own, get, set).widget().clone().upcast()
+    let r = picked(p, |all, now| kit::list_row(name, what, all, now), options, own, (name, says), get, set);
+    into.take(r.widget());
+    r.row().cloned().unwrap_or_else(|| kit::Row::new(Sign::None, "", ""))
 }
 
-fn picked<T, V>(p: &Rc<Live<T>>, make: impl FnOnce(Vec<(String, String)>, &str) -> kit::Choice, mut options: Vec<(V, String)>, own: impl Fn(&V) -> String, get: impl Fn(&T) -> V + 'static, set: impl Fn(&mut T, V) + 'static) -> kit::Choice
+/// The same without a row: for a table. `key`: the setting, apart from the others of the page.
+pub fn pick_alone<T, V>(p: &Rc<Live<T>>, key: &str, options: Vec<(V, String)>, own: impl Fn(&V) -> String, says: impl Fn(&V, &str) -> String + 'static, get: impl Fn(&T) -> V + 'static, set: impl Fn(&mut T, V) + 'static) -> gtk::Widget
+where
+    T: Clone + PartialEq + Send + 'static,
+    V: PartialEq + Clone + 'static,
+{
+    picked(p, kit::list, options, own, (key, says), get, set).widget().clone().upcast()
+}
+
+fn picked<T, V>(p: &Rc<Live<T>>, make: impl FnOnce(Vec<(String, String)>, &str) -> kit::Choice, mut options: Vec<(V, String)>, own: impl Fn(&V) -> String, (key, says): (&str, impl Fn(&V, &str) -> String + 'static), get: impl Fn(&T) -> V + 'static, set: impl Fn(&mut T, V) + 'static) -> kit::Choice
 where
     T: Clone + PartialEq + Send + 'static,
     V: PartialEq + Clone + 'static,
@@ -401,11 +451,13 @@ where
     }
     let values: Rc<Vec<V>> = Rc::new(options.iter().map(|o| o.0.clone()).collect());
     let at = move |all: &[V], v: &V| all.iter().position(|x| x == v).map_or_else(|| "?".to_string(), |i| i.to_string());
+    let texts: Vec<String> = options.iter().map(|o| o.1.clone()).collect();
     let r = make(options.into_iter().enumerate().map(|(i, o)| (i.to_string(), o.1)).collect(), &at(&values, &now));
     let whole = r.clone();
-    let (w, v2) = (Rc::downgrade(p), values.clone());
+    let (w, v2, key) = (Rc::downgrade(p), values.clone(), key.to_string());
     r.on_change(move |id| {
-        if let (Some(p), Some(v)) = (w.upgrade(), id.parse::<usize>().ok().and_then(|i| v2.get(i))) {
+        if let (Some(p), Some((v, said))) = (w.upgrade(), id.parse::<usize>().ok().and_then(|i| v2.get(i).zip(texts.get(i)))) {
+            p.say_of(&key, says(v, said));
             p.change(|t| set(t, v.clone()));
         }
     });
@@ -420,12 +472,13 @@ where
 
 /// A slider with its name and value over it; `set` runs when it has been still for a moment.
 #[allow(clippy::too_many_arguments)]
-pub fn slide<T: Clone + PartialEq + Send + 'static>(p: &Rc<Live<T>>, into: &impl Room, name: &str, a: kit::Amount, ends: (&str, &str), say: impl Fn(f64) -> String + 'static, get: impl Fn(&T) -> f64 + 'static, set: impl Fn(&mut T, f64) + 'static) -> kit::SlideRow {
-    let r = kit::slide_row(Sign::None, name, a, ends, get(&p.want.borrow()), say);
+pub fn slide<T: Clone + PartialEq + Send + 'static>(p: &Rc<Live<T>>, into: &impl Room, name: &str, a: kit::Amount, ends: (&str, &str), say: impl Fn(f64) -> String + Clone + 'static, get: impl Fn(&T) -> f64 + 'static, set: impl Fn(&mut T, f64) + 'static) -> kit::SlideRow {
+    let r = kit::slide_row(Sign::None, name, a, ends, get(&p.want.borrow()), say.clone());
     into.take(r.row.upcast_ref());
-    let w = Rc::downgrade(p);
+    let (w, name) = (Rc::downgrade(p), name.to_string());
     r.on_rest(move |x| {
         if let Some(p) = w.upgrade() {
+            p.say_of(&name, pair(&name, &say(x)));
             p.change(|t| set(t, x));
         }
     });
@@ -443,8 +496,10 @@ pub fn one<T: Clone + PartialEq + Send + 'static, V: PartialEq + Copy + 'static>
     let r = kit::radio_rows(name, &all, &at(&values, get(&p.want.borrow())));
     into.take(r.widget());
     let (w, v2) = (Rc::downgrade(p), values.clone());
+    let (name, says) = (name.to_string(), options.iter().map(|o| o.1.to_string()).collect::<Vec<_>>());
     r.on_change(move |id| {
-        if let (Some(p), Some(v)) = (w.upgrade(), id.parse::<usize>().ok().and_then(|i| v2.get(i))) {
+        if let (Some(p), Some((v, said))) = (w.upgrade(), id.parse::<usize>().ok().and_then(|i| v2.get(i).zip(says.get(i)))) {
+            p.say_of(&name, if name.is_empty() { said.clone() } else { pair(&name, said) });
             p.change(|t| set(t, *v));
         }
     });
@@ -546,4 +601,21 @@ pub fn hear(st: &Rc<Studio>, from: &'static str, path: Option<&'static str>, ifa
 /// The rest of it is on KDE's own page.
 pub fn kde_link(st: &Rc<Studio>, id: &'static str) -> gtk::Button {
     kit::link_row(st, Sign::None, tr("ev.more_kde"), "", kit::To::Kde(id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_strip_names_what_its_undo_takes_back() {
+        let n = |a: &str, b: &str| (a.to_string(), b.to_string());
+        let one = both(vec![n("Mode", "Mode: Quiet")], vec![n("Mode", "Mode: Fast")]);
+        assert_eq!(called(&one, None), "Mode: Fast");
+        // (two that were carried out together)
+        let two = both(one, vec![n("Lid", "Lid: Sleeps")]);
+        assert_eq!(two.len(), 2);
+        assert_eq!(called(&two, None), trn("un.several", 2, &[]));
+        assert_eq!(called(&[], Some("Keyboard")), format!("Keyboard: {}", tr("kb.saved")));
+    }
 }
