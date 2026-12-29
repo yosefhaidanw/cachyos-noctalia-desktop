@@ -443,7 +443,7 @@ pub fn mimeapps_unset(text: &str, mime: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::system::LocalPkg;
 

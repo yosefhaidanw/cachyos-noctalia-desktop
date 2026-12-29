@@ -231,6 +231,8 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
     d.present(Some(&st.host));
 }
 
+type Put = Box<dyn Fn(&mut crate::studio::Waiting, bool)>;
+
 /// A new default, and similar apps that could go: said with the app, and only while it is chosen.
 /// (Ticking one chooses the app.)
 fn with_it(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, body: &gtk::Box) -> bool {
@@ -239,7 +241,7 @@ fn with_it(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, body: &gtk::Box) -> bool {
     let mut any = false;
     for s in roles::role_sets(&ctx.cat, &ctx.sys, &one, &Default::default()) {
         let role = s.role.clone();
-        let mut put = |name: String, on: bool, f: Box<dyn Fn(&mut crate::studio::Waiting, bool)>| {
+        let mut put = |name: String, on: bool, f: Put| {
             let r = tick_row(Sign::None, &name, "", if on { Stand::Chosen } else { Stand::Off });
             r.words("", "", "");
             let (w, e, id) = (Rc::downgrade(st), Rc::downgrade(ends), a.id.clone());

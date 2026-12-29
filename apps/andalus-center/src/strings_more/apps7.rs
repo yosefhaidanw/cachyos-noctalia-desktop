@@ -8,7 +8,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // it can only go with a set of packages that asks for it: {} the program, {} the set
     ("a7.set", "{} belongs to “{}”. It can only go together with the whole set.", "{} جزء من «{}»، ولا يُزال إلا مع المجموعة كلها."),
     ("a7.set_programs", "These programs go too:", "وتُزال معه هذه البرامج:"),
-    ("a7.set_rest", "And what only they need:", "وما لا يحتاجه غيرها:"),
     ("a7.set_do", "Remove the whole set", "أزِل المجموعة كلها"),
     // a web page that opens as a program
     ("a7.web_stay", "Only its entry in the menu goes. You stay signed in in the browser.", "يُزال مدخله من القائمة فقط، ويبقى حسابك مفتوحًا في المتصفح."),
@@ -122,7 +121,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("a7.su_d", "They use {} of {} now. A switch counts from your next login.", "تستعمل الآن {} من {}. يسري المفتاح من دخولك القادم."),
     ("a7.su_d0", "Add one that should open when you log in.", "أضف ما تريده أن يفتح عند دخولك."),
     ("a7.su_much", "A lot of memory", "ذاكرة كثيرة"),
-    ("a7.su_off", "Off", "موقوف"),
     ("a7.su_stays", "What runs now stays open, and the program stays installed. How much it slows the start is not measured.", "ما يعمل الآن يبقى مفتوحًا، ويبقى البرنامج مثبتًا. لا نقيس كم يؤخّر بدء التشغيل."),
     ("a7.su_more", "Good to know", "من المفيد أن تعرف"),
 ];
