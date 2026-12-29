@@ -43,13 +43,11 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let at = st.take_at().unwrap_or_default();
     let Some((_, p)) = order::find(order::THING, Some(&at), None) else { return gtk::Box::new(gtk::Orientation::Vertical, 0).upcast() };
     // (those that have a page of their own; it takes the place on it)
-    let own: Option<fn(&Rc<Studio>, Option<String>) -> gtk::Widget> = match p.id {
-        "net" => Some(super::net::build),
-        "firewall" => Some(super::firewall::build),
-        _ => None,
-    };
-    if let Some(f) = own {
-        return f(st, Some(at).filter(|a| !a.is_empty()));
+    let own = |at: String| Some(at).filter(|a| !a.is_empty());
+    match p.id {
+        "net" => return super::net::build(st, own(at)),
+        "firewall" => return super::firewall::build(st, own(at)),
+        _ => {}
     }
     let top = gtk::Box::new(gtk::Orientation::Vertical, 0);
     top.append(&doors(st, p));

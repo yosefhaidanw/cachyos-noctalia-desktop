@@ -51,7 +51,7 @@
 //! presses that button); ANDALUS_CENTER_TYPED=<text> is typed into the page's search field.
 //! ANDALUS_PHONE_ROOT=<folder> stands in for this PC's network and firewall on the page "phone"
 //! (crates/andalus-core/src/phone.rs says what lies in it); ANDALUS_CENTER_OPEN=<send|together|lost>
-//! opens that part, ANDALUS_CENTER_PHONE_PRESS=<n> presses the button of its line n (from 0). KDE
+//! opens that part, ANDALUS_CENTER_PHONE_PRESS=<text> presses the button with these words there, or on "Internet". KDE
 //! Connect is asked on the session's bus: a private one in a test.
 //! ANDALUS_UPDATES_ROOT=<folder> stands in for this PC on the pages "updates" and "safety"
 //! (crates/andalus-core/src/updates.rs, safetynet.rs say what lies in it);

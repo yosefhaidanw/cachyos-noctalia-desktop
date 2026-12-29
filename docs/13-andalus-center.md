@@ -386,13 +386,11 @@ Four things kept coming back after every apply (fixed in 0.14.0). The rules that
 
 ## Phone and sharing
 
-`pages/phone.rs`, opened from Apps, from "Phone Link" in "I come from Windows" and from the search.
-One question (files now and then: LocalSend; phone and PC working together: KDE Connect), then that
-program's steps, and "It does not find my phone": the network, guest Wi-Fi, the program, the firewall,
-a VPN, the address.
+`pages/phone.rs`. The phone that is connected comes first, with its battery (`handset.rs`) and what one
+does with it: send files, send what was copied, let it ring. Without one: how to connect it, with a
+code for the camera (`qr.rs`: the two shop addresses, drawn from numbers in the source). Beside it
+LocalSend, for files without pairing, and, folded, what to look at when the phone does not appear.
 
-- A step is ticked only when it is seen. LocalSend tells no other program which phones it finds, so its
-  last two steps stay the person's.
 - `andalus_core::phone` reads this PC without a password: ufw's own files (the first rule that fits
   decides, for TCP and UDP, for all of the home network), the routes, VPN devices, whether LocalSend
   runs and listens. firewalld, nftables and iptables cannot be read that way: the page says so and
@@ -405,8 +403,14 @@ a VPN, the address.
   each side sees what the other did and an old run can still be undone (`tests/firewall_undo.rs`). It
   stays in the data, without a card, for the profiles, the tour and the history.
 - `kdeconnect.rs` asks KDE Connect on the session's bus and never starts it; it follows its signals, so
-  nothing asks again and again. Pairing happens in KDE Connect's own window. Names of devices pass
+  nothing asks again and again. The page can ask a phone to pair and shows the code; a phone that asks
+  from its side is answered in KDE Connect's own window. Names of devices pass
   `clean_name` and are never logged.
 - What the page says of Android and iPhone is from the projects' own pages (named in
   `strings_more/phone.rs`). What could not be confirmed there is not on the page.
+- `pages/net.rs` (Internet) reads NetworkManager through `nm.rs` and follows its signals. It never
+  searches for networks by itself, only at "Look again", and not while a game runs. A saved network is
+  joined from here; for a new one KDE's own page asks for the password. We never read one or show one.
+- `pages/firewall.rs` has a row for each program that is here, standing as the firewall itself has it
+  (`andalus_core::reach`), not as the setting's own check says. A tick waits for the review.
 - Pictures and tests: `ANDALUS_PHONE_ROOT`, `ANDALUS_CENTER_OPEN`, `ANDALUS_CENTER_PHONE_PRESS` (`main.rs`).

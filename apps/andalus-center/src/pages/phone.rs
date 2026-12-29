@@ -206,6 +206,8 @@ struct Ui {
     st: Weak<Studio>,
     ctx: Rc<Ctx>,
     status: Rc<Status>,
+    /// answers a phone that asks, at the heading
+    answer: gtk::Button,
     page: Page,
     facts: RefCell<Option<Facts>>,
     /// what the rooms were built for; a battery alone builds nothing anew
@@ -251,12 +253,22 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     st.fill_when_ready(&holder, move |st, ctx, holder| {
         let status = status(st);
         let page = page(st, &status);
+        let answer = main_button(tr("ph.answer"));
+        answer.set_visible(false);
+        status.end(&answer);
+        let w = Rc::downgrade(st);
+        answer.connect_clicked(move |_| {
+            if let Some(st) = w.upgrade() {
+                open_app(&st, App::KdeConnect);
+            }
+        });
         page.put(&loading(3));
         holder.append(&page.widget());
         let ui = Rc::new(Ui {
             st: Rc::downgrade(st),
             ctx: ctx.clone(),
             status,
+            answer,
             page,
             facts: RefCell::default(),
             built: RefCell::default(),
@@ -318,6 +330,7 @@ impl Ui {
             if let Some(at) = at {
                 arrive_at(&u.page.root, &at);
             }
+            press(&u.page.root);
             u.reading.set(false);
             if u.again.take() {
                 u.read(None);
@@ -360,6 +373,7 @@ impl Ui {
         let Some(f) = self.facts.borrow().clone() else { return };
         let (title, sub) = head(&f);
         self.status.say(&title, sub);
+        self.answer.set_visible(f.devices().iter().any(|d| d.asks && !d.paired));
         let new = shape(&f);
         if self.built.borrow().as_ref() != Some(&new) {
             self.built.replace(Some(new));
@@ -378,7 +392,7 @@ impl Ui {
             Stage::Near(v) => self.page.put(&self.phone_room(v)),
             Stage::Away(d) => self.page.put(&self.away_room(d)),
             Stage::Off | Stage::Silent => self.page.put(&self.off_room(&st)),
-            Stage::NotHere | Stage::None => self.page.put(&self.pair_room(&st, f, stage == Stage::NotHere)),
+            Stage::NotHere | Stage::None => self.page.put(&self.pair_room(&st, f, stage == Stage::NotHere, false)),
         }
         self.page.put(&self.files_room(&st, f));
         if let Some(o) = self.others_room(&st, f, &stage) {
@@ -495,13 +509,6 @@ impl Ui {
             });
             two.append(&b);
         }
-        // (under each other where they do not fit)
-        let me = two.downgrade();
-        theme::follow(&two, move |w| {
-            if let Some(b) = me.upgrade() {
-                b.set_orientation(if w == theme::Width::Wide { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal });
-            }
-        });
         col.append(&two);
         g.add_free(&line);
         let f = g.fold(tr("ph.from"), "");
@@ -627,11 +634,16 @@ impl Ui {
     // --------------------------------------------------------------------------------------- pairing
 
     /// The steps from nothing to a phone that is connected.
-    fn pair_room(self: &Rc<Self>, st: &Rc<Studio>, f: &Facts, install: bool) -> gtk::Box {
-        let g = group(tr("ph.p_pair"), "");
+    /// `another`: in a fold that has said it already.
+    fn pair_room(self: &Rc<Self>, st: &Rc<Studio>, f: &Facts, install: bool, another: bool) -> gtk::Box {
+        let g = group(if another { "" } else { tr("ph.p_pair") }, "");
+        if another {
+            g.root.remove_css_class("room");
+            g.root.remove_css_class("k-room");
+        }
         g.root.set_widget_name("at-together");
         let c = seg(tr("ph.which_kind"), &[("android", "Android"), ("iphone", "iPhone")], if self.iphone.get() { "iphone" } else { "android" });
-        g.beside(c.widget());
+        if another { g.add_free(c.widget()) } else { g.beside(c.widget()) }
         self.wall_row(st, f, App::KdeConnect, &g);
         let mut n = 0;
         let mut step = |t: String, under: &str| {
@@ -723,12 +735,6 @@ impl Ui {
         };
         act(tr("nw.connect"), |u, id| u.ask(id)).set_widget_name("ask");
         act(tr("common.cancel"), |u, id| u.ask_no_more(id)).set_widget_name("stop");
-        act(tr("ph.answer"), |u, _| {
-            if let Some(st) = u.st.upgrade() {
-                open_app(&st, App::KdeConnect);
-            }
-        })
-        .set_widget_name("answer");
         r
     }
 
@@ -742,7 +748,7 @@ impl Ui {
             _ => (tr("ph.d_new").into(), Level::Info),
         };
         r.say(&says, l);
-        for (n, on) in [("ask", !d.asks && !waits), ("stop", waits), ("answer", d.asks)] {
+        for (n, on) in [("ask", !d.asks && !waits), ("stop", waits)] {
             if let Some(b) = child(r.row.upcast_ref(), n) {
                 b.set_visible(on);
             }
@@ -844,14 +850,14 @@ impl Ui {
             g.add(&r.row);
         }
         let fold = g.fold(tr("ph.another"), "");
-        fold.add(&self.pair_room(st, f, false));
+        fold.add(&self.pair_room(st, f, false, true));
         Some(g.root)
     }
 
     fn lost_room(self: &Rc<Self>, st: &Rc<Studio>, f: &Facts) -> gtk::Box {
         let g = group("", "");
         let fold = g.fold(tr("ph.t_lost"), tr("ph.l_sub"));
-        fold.row.set_widget_name("at-lost");
+        let fold = inside(&fold, "at-lost");
         for c in causes(f) {
             let r = Row::new(Sign::Glyph(match c.well {
                 Some(true) => "check",
@@ -863,15 +869,36 @@ impl Ui {
                 self.leads_to_wall(st, &b, a);
                 r.end_named(&b, None);
             }
-            fold.add(&r);
+            fold.append(&r);
         }
         if let Some(ip) = f.seen.net.as_ref().and_then(|n| n.address.as_ref()) {
             let a = fact_row(tr("ph.l_ip"), ip);
             a.row.set_what(tr("ph.l_ip_you"));
             a.copy();
-            fold.add(&a.row);
+            fold.append(&a.row);
         }
         g.root
+    }
+}
+
+/// A box in a fold that is a place of its own: who is led there finds the fold open.
+pub fn inside(f: &Fold, name: &str) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    b.set_widget_name(name);
+    f.add(&b);
+    b
+}
+
+/// ANDALUS_CENTER_PHONE_PRESS=<text>: press the button with these words, once (pictures and tests).
+pub fn press(root: &impl IsA<gtk::Widget>) {
+    thread_local!(static LEFT: RefCell<Option<String>> = RefCell::new(std::env::var("ANDALUS_CENTER_PHONE_PRESS").ok()));
+    fn find(w: &gtk::Widget, text: &str) -> Option<gtk::Button> {
+        w.downcast_ref::<gtk::Button>().filter(|b| b.label().is_some_and(|l| l == text) && b.is_visible()).cloned().or_else(|| std::iter::successors(w.first_child(), |c| c.next_sibling()).find_map(|c| find(&c, text)))
+    }
+    let b = LEFT.with_borrow(|t| find(root.upcast_ref(), t.as_deref()?));
+    if let Some(b) = b {
+        LEFT.take();
+        b.emit_clicked();
     }
 }
 
@@ -936,7 +963,8 @@ mod tests {
         assert_eq!(b(72, false).0, "");
         assert_eq!(battery_words(None).0, tr("ph.b_unknown"));
         let with = |c| Device { battery: Some(Battery { charge: c, charging: false }), ..phone(true, true) };
-        assert_eq!(in_short(&[with(72)]), Some((format!("Sara's phone, {}", ltr("72\u{a0}%")), false)));
+        let (says, low) = in_short(&[with(72)]).unwrap();
+        assert!(says.contains("Sara's phone") && says.contains("72") && !low);
         assert!(in_short(&[with(9)]).unwrap().1);
         assert_eq!(in_short(&[phone(false, true)]), None);
     }

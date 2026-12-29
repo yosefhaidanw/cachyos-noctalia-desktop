@@ -108,6 +108,15 @@ fn ports(d: &Door) -> String {
     format!("{}{}", l.join(", "), if d.ports.len() > 6 { " …" } else { "" })
 }
 
+/// The ports a program needs, for a firewall that is not ours to set.
+fn needs(k: Known) -> String {
+    let of = |tcp: bool| {
+        let l: Vec<String> = k.ports().iter().filter(|p| p.2 == tcp).map(|(a, b, _)| if a == b { a.to_string() } else { format!("{a}-{b}") }).collect();
+        (!l.is_empty()).then(|| format!("{} {}", if tcp { "TCP" } else { "UDP" }, l.join(", ")))
+    };
+    [of(true), of(false)].into_iter().flatten().collect::<Vec<_>>().join(", ")
+}
+
 fn reach_word(r: Option<&Reach>) -> &'static str {
     match r {
         None => "",
@@ -160,6 +169,8 @@ impl Drop for Ui {
 /// `at`: the row that was asked for (a setting's id).
 pub fn build(st: &Rc<Studio>, at: Option<String>) -> gtk::Widget {
     let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    // (one chooses here: the bar has its place from the start)
+    st.set_sill(true);
     st.fill_when_ready(&holder, move |st, _, holder| {
         let status = status(st);
         let page = page(st, &status);
@@ -224,7 +235,6 @@ impl Ui {
         for i in ids {
             if on { st.waiting.borrow_mut().tweaks.insert(i.into()) } else { st.waiting.borrow_mut().tweaks.remove(i) };
         }
-        st.set_sill(true);
         st.show_waiting();
         self.sync();
     }
@@ -296,7 +306,13 @@ impl Ui {
 
     /// Who may reach this PC: the programs that are here, one row each.
     fn who(self: &Rc<Self>, ctx: &Ctx, v: &View, tail: bool) -> gtk::Box {
-        let g = group(tr("fw.who"), if v.guard == Guard::Off { tr("fw.who_off") } else { "" });
+        let foreign = v.guard == Guard::Unknown || matches!(v.guard, Guard::Other(_));
+        let (title, sub) = match v.guard {
+            Guard::Off => ("fw.who", tr("fw.who_off")),
+            _ if foreign => ("fw.wants", tr("fw.wants_d")),
+            _ => ("fw.who", ""),
+        };
+        let g = group(tr(title), sub);
         let mut any = false;
         let judged = v.guard == Guard::On;
         // (before the firewall is installed no rule of ours can be chosen alone: those of the phone
@@ -308,11 +324,14 @@ impl Ui {
             let (name, app, _) = about(k);
             let (says, l) = line(k, r, r == Some(&Reach::Home));
             let icon = Sign::Pic(changes::app_icon(ctx, Some(app), name, 32));
-            if v.guard == Guard::Unknown || matches!(v.guard, Guard::Other(_)) || !ufw || r == Some(&Reach::World) {
+            if foreign || !ufw || r == Some(&Reach::World) {
                 let row = Row::new(icon, name, "");
                 row.what_is(&if !ufw && PHONE.contains(&k) { tr("fw.comes").to_string() } else { says }, l);
                 if r == Some(&Reach::World) {
                     row.state(tr("fw.in_world"), Level::Warn);
+                }
+                if foreign {
+                    row.tech(&needs(k));
                 }
                 g.add(&row);
                 continue;
@@ -401,13 +420,12 @@ fn everything(ctx: &Ctx, v: &View) -> Option<gtk::Box> {
     }
     let g = group("", "");
     let f = g.fold(tr("fw.all"), &trn("fw.all_n", all.len(), &[]));
+    let f = super::phone::inside(&f, "at-firewall-all");
     for d in all {
         let (name, _) = face(ctx, d);
-        let r = Row::new(Sign::None, &name, "");
-        let p = label(&ltr(&ports(d)), &["k-note"]);
-        r.under(&p);
+        let r = Row::new(Sign::None, &name, &ltr(&ports(d)));
         r.state(reach_word(d.reach()), if d.reach() == Some(&Reach::World) { Level::Warn } else { Level::Info });
-        f.add(&r);
+        f.append(&r);
     }
     Some(g.root)
 }
@@ -449,5 +467,11 @@ mod tests {
             assert!(c.app(about(k).1).is_some(), "{k:?}");
             assert!(crate::i18n::try_tr(about(k).2).is_some(), "{k:?}");
         }
+    }
+
+    #[test]
+    fn the_ports_for_another_firewall() {
+        assert_eq!(needs(Known::Minecraft), "TCP 25565");
+        assert_eq!(needs(Known::KdeConnect), "TCP 1714-1764, UDP 1714-1764");
     }
 }

@@ -37,6 +37,13 @@ const OFFER: &str = "tailscale-page";
 
 // --------------------------------------------------------------------------------- what is so, in words
 
+/// Its places, as the search names them, and the words they are found by.
+pub const PLACES: [(&str, &str, &str); 3] = [
+    ("net-wifi", "nw.wifi", "wifi wlan wireless network connect hotspot guest واي فاي شبكة لاسلكية اتصال ضيف"),
+    ("net-address", "nw.address", "ip address local minecraft server join my ip عنوان اي بي الشبكة المحلية"),
+    ("net-devices", "nw.devices", "tailscale rustdesk remote desktop control other pc screen anydesk teamviewer rdp سطح مكتب بعيد تحكم حاسوب آخر شاشة"),
+];
+
 /// All that is known now.
 #[derive(Debug, Clone, PartialEq)]
 struct Facts {
@@ -488,6 +495,7 @@ impl Ui {
             self.lay(&f, first);
         }
         self.tell();
+        super::phone::press(&self.page.root);
     }
 
     /// The rooms, in their order.
@@ -512,16 +520,7 @@ impl Ui {
         if shape.tail.is_none() && !st.settings.borrow().suggest.away.iter().any(|a| a == OFFER) {
             rooms.push(offer(&st));
         }
-        if !shape.wifi && shape.tail.is_none() {
-            // two or three small rooms: one column, not a corner of a grid
-            let b = gtk::Box::new(gtk::Orientation::Vertical, crate::theme::rem(1.1));
-            rooms.iter().for_each(|r| b.append(r));
-            let c = adw::Clamp::builder().child(&b).maximum_size(crate::theme::rem(46.0)).tightening_threshold(crate::theme::rem(46.0)).halign(gtk::Align::Start).build();
-            c.set_hexpand(true);
-            self.page.wide(&c);
-        } else {
-            rooms.iter().for_each(|r| self.page.put(r));
-        }
+        rooms.iter().for_each(|r| self.page.put(r));
         let mut ways = vec![link_row(&st, Sign::Glyph("perf"), tr("nw.w_speed"), tr("nw.w_speed_d"), To::Page("troubleshoot", Some("network")))];
         if shape.here {
             if shape.share {
@@ -568,15 +567,18 @@ impl Ui {
             r.list.root.set_visible(on);
             if let Some((fold, l)) = &r.fold {
                 self.fill(l, &self.others.borrow(), v);
-                fold.row.set_visible(on);
+                // (as a hotspot the card sees nobody else)
+                fold.row.set_visible(on && !(v.hotspot.is_some() && self.others.borrow().is_empty()));
             }
             let under = match v.radio {
                 _ if !v.may => tr("nw.may_not"),
-                Radio::Off => tr("nw.turn_on"),
-                Radio::Blocked => tr("nw.blocked_d"),
+                // (the switch is beside it)
+                Radio::Off | Radio::Blocked => "",
                 Radio::On if v.places.is_empty() && v.hotspot.is_none() => tr("nw.none_here"),
                 _ => "",
             };
+            // (the heading may have said it)
+            let under = if under == h.sub { "" } else { under };
             r.under.set_text(under);
             r.under.set_visible(!under.is_empty());
             r.hotspot.row.set_visible(v.hotspot.is_some());
@@ -598,6 +600,7 @@ impl Ui {
 
     fn wifi_room(self: &Rc<Self>, st: &Rc<Studio>, v: &nm::View, first: bool) -> gtk::Box {
         let g = group(tr("nw.wifi"), "");
+        g.root.set_widget_name("at-net-wifi");
         let (switch, quiet) = (gtk::Switch::builder().valign(gtk::Align::Center).active(v.radio == Radio::On).build(), Rc::new(Cell::new(false)));
         switch.add_css_class("sw");
         switch.update_property(&[gtk::accessible::Property::Label(tr("nw.wifi"))]);
@@ -614,7 +617,7 @@ impl Ui {
         if first || self.mine.borrow().is_empty() && self.others.borrow().is_empty() {
             self.sort(v);
         }
-        let hotspot = thing_row(Sign::Glyph("net"), "", "", Level::Ok);
+        let hotspot = thing_row(Sign::Glyph("net"), tr("nw.wifi"), "", Level::Ok);
         let w = Rc::downgrade(self);
         hotspot.act(tr("nw.turn_off"), move || {
             if let Some(u) = w.upgrade() {
@@ -628,6 +631,7 @@ impl Ui {
         let fold = (v.radio != Radio::Blocked).then(|| {
             let f = g.fold(&trf("nw.others", &[&ltr(&n.to_string())]), "");
             let l = thing_list(tr("nw.others_l"));
+            l.root.set_widget_name("at-net-others");
             f.add(&l.root);
             let foot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             foot.add_css_class("nw-foot");
@@ -858,6 +862,7 @@ impl Ui {
 
     fn devices_room(self: &Rc<Self>, st: &Rc<Studio>, t: &Tail) -> gtk::Box {
         let g = group(tr("nw.devices"), tr("nw.devices_d"));
+        g.root.set_widget_name("at-net-devices");
         if let Some((says, cmd)) = tail_state(t.state) {
             g.add(&Row::new(Sign::Glyph("info"), says, ""));
             if let Some(c) = cmd {
@@ -888,10 +893,11 @@ impl Ui {
         if t.others.iter().any(|d| d.kind.desk()) {
             if rd {
                 let f = g.fold(tr("nw.once"), "");
+                let f = super::phone::inside(&f, "at-net-once");
                 for (i, k) in ["nw.once_1", "nw.once_2", "nw.once_3", "nw.once_4"].into_iter().enumerate() {
-                    f.add(&label(&trf("nw.step", &[&ltr(&(i + 1).to_string()), &tr(k)]), &["nw-step"]));
+                    f.append(&label(&trf("nw.step", &[&ltr(&(i + 1).to_string()), &tr(k)]), &["nw-step"]));
                 }
-                f.add(&label(tr("nw.once_no"), &["nw-step", "k-note"]));
+                f.append(&label(tr("nw.once_no"), &["nw-step", "ph-say"]));
             } else {
                 g.add(&link_row(st, Sign::Glyph("down"), tr("nw.rd_get"), tr("nw.rd_get_d"), To::Page("center-apps", Some("rustdesk"))));
             }
@@ -938,6 +944,7 @@ impl Ui {
             return None;
         }
         let g = group(tr("nw.address"), tr("nw.address_d"));
+        g.root.set_widget_name("at-net-address");
         if let Some(a) = me {
             let r = fact_row(tr("nw.a_any"), &a.to_string());
             r.row.set_what(tr("nw.a_any_d"));
