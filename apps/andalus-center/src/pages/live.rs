@@ -282,6 +282,30 @@ impl<T: Clone + PartialEq + Send + 'static> Live<T> {
     }
 }
 
+/// The width of a row with its padding (`width()` is without it).
+pub fn outer(row: &impl IsA<gtk::Widget>) -> i32 {
+    row.compute_bounds(row).map_or(-1, |b| b.width().round() as i32)
+}
+
+/// What a row takes from top to bottom where it stands.
+pub fn height(row: &impl IsA<gtk::Widget>) -> i32 {
+    row.measure(gtk::Orientation::Vertical, outer(row)).0
+}
+
+/// A row that says less than before, or one in another's place: as high as `was`, so that what is
+/// under it stays where it is.
+pub fn at_least(row: &impl IsA<gtk::Widget>, was: i32, width: i32) {
+    let now = |h: i32| {
+        row.set_height_request(h);
+        row.measure(gtk::Orientation::Vertical, width).0
+    };
+    if now(-1) < was {
+        // (its padding counts too, and is not part of what is asked for)
+        let more = now(was) - was;
+        row.set_height_request(was - more);
+    }
+}
+
 /// Where a row goes: a group of the kit, or a box of a page that has not moved yet.
 pub trait Room {
     fn take(&self, w: &gtk::Widget);
