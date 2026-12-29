@@ -1,4 +1,4 @@
-//! "State in short" of sound, Bluetooth, what is connected, and printers: a few words for a door on
+//! "State in short" of sound, Bluetooth, what is connected, printers, the internet and the phone: a few words for a door on
 //! Home and for the page's own heading, and whether it needs a look.
 //!
 //! Each `fn …(st) -> Option<(String, bool)>` answers at once with what was read last and never waits.
@@ -35,7 +35,7 @@ struct Last {
 type Heard = (glib::WeakRef<gtk::Widget>, Rc<dyn Fn()>);
 
 thread_local! {
-    static LAST: RefCell<[Last; 4]> = RefCell::default();
+    static LAST: RefCell<[Last; 6]> = RefCell::default();
     static HEARD: RefCell<Vec<Heard>> = const { RefCell::new(vec![]) };
 }
 
@@ -87,6 +87,16 @@ pub fn mine(st: &Rc<Studio>) -> Short {
 
 pub fn printers(st: &Rc<Studio>) -> Short {
     last(st, 3, || async { say_printers(&crate::engine::bg(printing::read).await?) })
+}
+
+/// The internet: over what, or what is wrong with it.
+pub fn net(st: &Rc<Studio>) -> Short {
+    last(st, 4, crate::pages::net::short)
+}
+
+/// The phone that is connected, with its battery.
+pub fn phone(st: &Rc<Studio>) -> Short {
+    last(st, 5, crate::pages::phone::short)
 }
 
 /// A name from outside inside our words: it keeps its own direction and turns nothing around it.

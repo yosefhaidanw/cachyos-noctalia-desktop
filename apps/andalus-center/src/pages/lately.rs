@@ -82,9 +82,14 @@ pub struct Lately {
     pub changes: usize,
 }
 
+/// As it was offered here, where it was.
+fn name(t: did::Thing) -> String {
+    t.setting().and_then(crate::suggest::words).map_or(t.name.clone(), |w| w.0.into())
+}
+
 /// Not on the UI thread.
 pub fn read(most: usize, days: &Days) -> Lately {
-    let changes: Vec<(String, Vec<String>)> = did::latest(most).into_iter().map(|(r, v)| (r, v.into_iter().map(|t| t.name).collect())).collect();
+    let changes: Vec<(String, Vec<String>)> = did::latest(most).into_iter().map(|(r, v)| (r, v.into_iter().map(name).collect())).collect();
     let update = sysupdates::last(&Env::here()).map(|u| (u.done, u.packages));
     Lately { items: items(&changes, update, days, andalus_core::times::now()), changes: changes.len() }
 }

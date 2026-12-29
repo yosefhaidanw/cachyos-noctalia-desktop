@@ -24,6 +24,7 @@ pub fn load_css() {
     // the courtyard over all of them
     crate::theme::sheet(include_str!("frame.css"), 14);
     crate::theme::sheet(include_str!("computer7.css"), 14);
+    crate::theme::sheet(include_str!("games7.css"), 14);
 }
 
 pub fn label(text: &str, classes: &[&str]) -> gtk::Label {

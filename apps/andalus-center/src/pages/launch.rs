@@ -9,6 +9,7 @@
 //! fps_limit), gamescope's README. The DLL overrides are a switch, off by default: Wine loads those
 //! DLLs from the game's folder first (mod loaders bring them) and leaves the Steam overlay's out.
 use andalus_core::system::have;
+use serde::{Deserialize, Serialize};
 
 /// What this PC has, for the options.
 #[derive(Debug, Clone, Default)]
@@ -26,6 +27,8 @@ pub struct Here {
     pub gamescope: bool,
     /// the screen games run on: width, height, Hz as they are now
     pub screen: Option<(i32, i32, i32)>,
+    /// a laptop with an NVIDIA card beside another, and the program that starts something on it
+    pub prime: bool,
     pub mango: Mango,
 }
 
@@ -69,6 +72,7 @@ pub fn probe() -> Here {
         gamemode: have("gamemoderun"),
         gamescope: have("gamescope"),
         screen: game_screen(),
+        prime: have("prime-run") && andalus_core::gameready::second_card(&andalus_core::live::root()).is_some(),
         mango: Mango::read(),
     }
 }
@@ -112,7 +116,8 @@ fn strip_ansi(s: &str) -> String {
 }
 
 /// How much MangoHud shows.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Overlay {
     #[default]
     Off,
@@ -120,8 +125,10 @@ pub enum Overlay {
     All,
 }
 
-/// The switches, and what of this PC their words depend on (`mango`, `screen`, `hdr_wsi`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The switches (they are remembered), and what of this PC their words depend on (`mango`, `screen`,
+/// `hdr_wsi`: read anew each time).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Opts {
     pub overlay: Overlay,
     /// MangoHud's frame limit (0 = off); it works without the overlay too
@@ -131,6 +138,7 @@ pub struct Opts {
     pub wayland: bool,
     pub hdr: bool,
     /// NVIDIA before 595: the Vulkan HDR layer (ENABLE_HDR_WSI=1)
+    #[serde(skip)]
     pub hdr_wsi: bool,
     pub fsr4: bool,
     pub dlss: bool,
@@ -146,12 +154,48 @@ pub struct Opts {
     pub wined3d: bool,
     /// Proton writes a log into the home folder
     pub log: bool,
+    /// a laptop's NVIDIA card (`prime-run`)
+    pub prime: bool,
+    #[serde(skip)]
     pub mango: Mango,
+    #[serde(skip)]
     pub screen: Option<(i32, i32, i32)>,
 }
 
 /// The DLL overrides: the game's own copies of these DLLs first, the Steam overlay's DLL out.
 pub const DLL_OVERRIDES: &str = r#"WINEDLLOVERRIDES="OnlineFix64=n;SteamOverlay64=n;winmm=n,b;dnet=n;steam_api64=n;winhttp=n,b""#;
+
+impl Opts {
+    /// What was chosen another time, as far as this PC still has it.
+    pub fn fit(mut self, h: &Here) -> Opts {
+        self.hdr_wsi = wants_hdr_wsi(h);
+        self.mango = h.mango.clone();
+        self.screen = h.screen;
+        if !h.mangohud {
+            (self.overlay, self.limit) = (Overlay::Off, 0);
+        }
+        self.hdr &= h.hdr_screen;
+        self.gamescope &= h.gamescope && h.hdr_screen && h.screen.is_some();
+        self.fsr4 &= h.amd;
+        self.dlss &= h.nvidia;
+        self.prime &= h.prime;
+        if self.perf != h.power() {
+            self.perf.clear();
+        }
+        self
+    }
+}
+
+impl Here {
+    /// The program that gives one game full power; empty: none is here.
+    pub fn power(&self) -> &'static str {
+        match (self.game_performance, self.gamemode) {
+            (true, _) => "game-performance",
+            (_, true) => "gamemoderun",
+            _ => "",
+        }
+    }
+}
 
 /// Nothing was chosen: there is no line to copy.
 pub fn is_empty(o: &Opts) -> bool {
@@ -231,6 +275,9 @@ pub fn halves(o: &Opts) -> (Vec<String>, Vec<String>) {
     }
     if !o.perf.is_empty() {
         w.push(o.perf.clone());
+    }
+    if o.prime {
+        w.push("prime-run".into());
     }
     if let Some((x, y, hz)) = scope {
         w.push(format!("gamescope -W {x} -H {y} -r {hz} -f --hdr-enabled --"));
@@ -366,6 +413,18 @@ mod tests {
         // everything: also when the file hides it at the start
         assert_eq!(of(Overlay::All, 0, "fps\n"), "mangohud %command%");
         assert_eq!(of(Overlay::All, 60, "no_display"), "MANGOHUD_CONFIG=read_cfg,no_display=0,fps_limit=60 mangohud %command%");
+    }
+
+    #[test]
+    fn what_was_chosen_is_kept_as_far_as_the_pc_has_it() {
+        let o = Opts { overlay: Overlay::Number, limit: 60, hdr: true, fsr4: true, dlss: true, dll: true, prime: true, perf: "gamemoderun".into(), ..Default::default() };
+        let back: Opts = serde_json::from_str(&serde_json::to_string(&o).unwrap()).unwrap();
+        assert_eq!(back, o);
+        assert_eq!(serde_json::from_str::<Opts>(r#"{"limit":30,"later":1}"#).unwrap().limit, 30);
+        let h = Here { mangohud: true, amd: true, game_performance: true, ..Default::default() };
+        assert_eq!(compose(&back.clone().fit(&h)), format!("{DLL_OVERRIDES} PROTON_FSR4_UPGRADE=1 MANGOHUD_CONFIG=fps_only,fps_limit=60 mangohud %command%"));
+        assert_eq!(compose(&back.fit(&Here::default())), format!("{DLL_OVERRIDES} %command%"));
+        assert_eq!(compose(&Opts { prime: true, perf: "game-performance".into(), ..Default::default() }), "game-performance prime-run %command%");
     }
 
     #[test]

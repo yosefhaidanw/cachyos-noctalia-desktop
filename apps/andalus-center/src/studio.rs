@@ -388,8 +388,14 @@ impl Studio {
         });
         let w = Rc::downgrade(&st);
         st.win.connect_focus_widget_notify(move |_| {
-            if let Some(st) = w.upgrade() {
-                st.not_under_the_bar();
+            // (after the page has scrolled to it by itself)
+            for ms in [30, 260] {
+                let w = w.clone();
+                glib::timeout_add_local_once(std::time::Duration::from_millis(ms), move || {
+                    if let Some(st) = w.upgrade() {
+                        st.not_under_the_bar();
+                    }
+                });
             }
         });
         // Esc goes up; a popover, a dialog or a search field that uses it itself comes first
@@ -984,7 +990,6 @@ impl Studio {
             match page {
                 "dashboard" => sh.ground.set_light(0.78, Some(crate::pages::home::court)),
                 "perf" => sh.ground.set_light(0.74, Some(crate::pages::perf::court)),
-                "games" => sh.ground.set_light(0.78, Some(crate::pages::games::court)),
                 "devices" => sh.ground.set_light(0.8, Some(crate::pages::devices::court)),
                 "history" => sh.ground.set_light(0.8, Some(crate::pages::history::court)),
                 "review" | "apply" | "done" | "status" | "updates" | "safety" | "profiles" | "sensors" | "startup" | "space" | "report" if !wizard => sh.ground.set_light(0.8, Some(crate::pages::beside_court)),
@@ -1210,6 +1215,7 @@ impl Studio {
             if let Some(sh) = self.shell.borrow().as_ref() {
                 sh.up.set_visible(!self.trail.borrow().is_empty() || p == "status");
             }
+            self.lay_up();
             return true;
         }
         let to = match page.as_str() {
@@ -1218,7 +1224,17 @@ impl Studio {
             "status" => "dashboard".into(),
             _ => return false,
         };
+        // (one step back is no way to come from)
+        self.anew.set(true);
+        let rest = self.trail.take();
         self.go(&to);
+        if !rest.is_empty() {
+            self.trail.replace(rest);
+            if let Some(sh) = self.shell.borrow().as_ref() {
+                sh.up.set_visible(true);
+            }
+            self.lay_up();
+        }
         true
     }
 
@@ -1895,7 +1911,7 @@ pub fn page_key(p: &str) -> &'static str {
         "history" => "or.changed",
         "profiles" => "or.setups",
         "map" => "or.map",
-        "eac" => "page.eac",
+        "eac" => "or.eac",
         "windows" => "page.windows",
         "phone" => "page.phone",
         "troubleshoot" => "or.symptom",

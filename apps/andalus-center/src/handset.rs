@@ -2,10 +2,12 @@
 //! with the number in it. A battery that is not told is a dry basin without a number, never a guess.
 //! While it charges, the water moves for a moment when it comes into sight, then lies still: a page
 //! that stays open costs nothing.
-use crate::court::Basin;
-use crate::i18n::{percent, tr, trf};
+use crate::basins::{basin, Beam, Fill};
+use crate::i18n::{tr, trf};
 use crate::kdeconnect::{Battery, Kind};
+use crate::pages::machine::percent;
 use crate::theme;
+use crate::widgets::ltr;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{glib, graphene, gsk};
@@ -17,28 +19,29 @@ const TABLET: (f64, f64) = (10.2, 13.0);
 /// The frame: at the sides and below, and above, where the ear piece is.
 const EDGE: f64 = 0.42;
 const TOP: f64 = 0.95;
-/// The corners of the basin; frame.css has the same.
+/// The corners of the basin: a phone's are rounder than a stone's.
 const ROUND: f64 = 0.8;
 /// The number stands this far under the surface, or over it where the water is too shallow for it.
 const UNDER: f64 = 0.55;
 const OVER: f64 = 0.2;
-/// So long the water moves.
-const STIRS: u32 = 6;
+/// So long the water moves, in seconds; so high are its waves at first ([`Fill::away`]).
+const STIRS: f64 = 6.0;
+const WAVES: f64 = 0.05;
 
 mod imp {
     use super::*;
 
     #[derive(Default)]
     pub struct Handset {
-        pub basin: RefCell<Option<Basin>>,
         /// the number, and the sign for "it charges"
         pub word: RefCell<Option<gtk::Box>>,
         pub number: RefCell<Option<gtk::Label>>,
         pub bolt: RefCell<Option<gtk::Widget>>,
         pub tablet: Cell<bool>,
         pub battery: Cell<Option<Battery>>,
-        /// the last stirring; an older one's end does not end it
-        pub turn: Cell<u32>,
+        /// seconds the water has moved; none: it lies still
+        pub moves: Cell<Option<f64>>,
+        pub last: Cell<i64>,
     }
 
     #[glib::object_subclass]
@@ -54,7 +57,6 @@ mod imp {
 
     impl ObjectImpl for Handset {
         fn dispose(&self) {
-            self.basin.take();
             self.number.take();
             self.bolt.take();
             self.word.take();
@@ -74,7 +76,7 @@ mod imp {
     impl WidgetImpl for Handset {
         fn measure(&self, o: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
             // (GTK wants every child asked before it is given its place)
-            for c in [self.basin.borrow().clone().and_upcast::<gtk::Widget>(), self.word.borrow().clone().and_upcast()].into_iter().flatten() {
+            if let Some(c) = self.word.borrow().as_ref() {
                 c.measure(o, -1);
             }
             let (w, h) = self.size();
@@ -86,9 +88,6 @@ mod imp {
             let (edge, top) = (theme::rem(EDGE), theme::rem(TOP));
             let (bw, bh) = (w - 2 * edge, h - top - edge);
             let put = |c: &gtk::Widget, x: i32, y: i32, w: i32, h: i32| c.allocate(w, h, -1, Some(gsk::Transform::new().translate(&graphene::Point::new(x as f32, y as f32))));
-            if let Some(b) = self.basin.borrow().as_ref() {
-                put(b.upcast_ref(), edge, top, bw, bh);
-            }
             if let Some(word) = self.word.borrow().as_ref().filter(|w| w.is_visible()) {
                 let (_, nw, _, _) = word.measure(gtk::Orientation::Horizontal, -1);
                 let (_, nh, _, _) = word.measure(gtk::Orientation::Vertical, -1);
@@ -104,11 +103,22 @@ mod imp {
         }
 
         fn snapshot(&self, sn: &gtk::Snapshot) {
+            let u = theme::u() as f32 * 16.0;
+            let (all, high) = (self.obj().width() as f32, self.obj().height() as f32);
+            // home's painter: the same water and light as everywhere
+            let (edge, top) = (theme::rem(EDGE) as f32, theme::rem(TOP) as f32);
+            let r = graphene::Rect::new(edge, top, all - 2.0 * edge, high - top - edge);
+            let fill = self.battery.get().map(|b| {
+                let time = self.moves.get();
+                Fill { level: f64::from(b.charge) / 100.0, away: time.map_or(0.0, |t| WAVES * (1.0 - t / STIRS).max(0.0)), time: time.unwrap_or(0.0), alarm: false }
+            });
+            sn.push_rounded_clip(&gsk::RoundedRect::from_rect(r, ROUND as f32 * u));
+            basin(sn, &r, fill, false, &Beam::over(&r));
+            sn.pop();
             self.parent_snapshot(sn);
             // the ear piece
-            let u = theme::u() as f32 * 16.0;
             let (w, h) = (1.5 * u, 0.2 * u);
-            let r = graphene::Rect::new((self.obj().width() as f32 - w) / 2.0, (TOP as f32 * u - h) / 2.0, w, h);
+            let r = graphene::Rect::new((all - w) / 2.0, (TOP as f32 * u - h) / 2.0, w, h);
             sn.push_rounded_clip(&gsk::RoundedRect::from_rect(r, h / 2.0));
             sn.append_color(&theme::rgba(theme::now().ink3).with_alpha(0.55), &r);
             sn.pop();
@@ -132,10 +142,6 @@ fn stand(charge: f64, basin: i32, number: i32) -> (i32, bool) {
 impl Handset {
     pub fn new() -> Handset {
         let o: Handset = glib::Object::new();
-        // (not `Basin`'s own name: the picture as a whole has one)
-        let basin = Basin::new("");
-        basin.round(ROUND);
-        basin.set_parent(&o);
         let number = gtk::Label::new(None);
         let bolt = crate::glyph::Glyph::new("bolt", 17).upcast::<gtk::Widget>();
         bolt.set_valign(gtk::Align::Center);
@@ -144,7 +150,6 @@ impl Handset {
         word.append(&bolt);
         word.set_parent(&o);
         let i = o.imp();
-        i.basin.replace(Some(basin));
         i.number.replace(Some(number));
         i.bolt.replace(Some(bolt));
         i.word.replace(Some(word));
@@ -160,10 +165,7 @@ impl Handset {
         let i = self.imp();
         i.tablet.set(kind == Kind::Tablet);
         let was = i.battery.replace(battery);
-        if let Some(b) = i.basin.borrow().as_ref() {
-            b.set(battery.map(|b| f64::from(b.charge) / 100.0));
-        }
-        let charge = battery.map(|b| percent(b.charge.into())).unwrap_or_default();
+        let charge = battery.map(|b| ltr(&percent(b.charge.into()))).unwrap_or_default();
         if let Some(n) = i.number.borrow().as_ref() {
             n.set_text(&charge);
         }
@@ -201,21 +203,23 @@ impl Handset {
     /// Let the water move for a moment, if it charges; else it lies still.
     fn stir(&self) {
         let i = self.imp();
-        let Some(basin) = i.basin.borrow().clone() else { return };
-        let on = self.is_mapped() && i.battery.get().is_some_and(|b| b.charging);
-        basin.filling(on);
-        let turn = i.turn.get().wrapping_add(1);
-        i.turn.set(turn);
-        if on {
-            let w = self.downgrade();
-            glib::timeout_add_seconds_local_once(STIRS, move || {
-                if let Some(o) = w.upgrade().filter(|o| o.imp().turn.get() == turn) {
-                    if let Some(b) = o.imp().basin.borrow().as_ref() {
-                        b.filling(false);
-                    }
-                }
-            });
+        let on = self.is_mapped() && i.battery.get().is_some_and(|b| b.charging) && crate::sky::moves(self);
+        let ran = i.moves.replace(on.then_some(0.0)).is_some();
+        i.last.set(0);
+        self.queue_draw();
+        if !on || ran {
+            return;
         }
+        self.add_tick_callback(|o, clock| {
+            let i = o.imp();
+            let Some(t) = i.moves.get() else { return glib::ControlFlow::Break };
+            let now = clock.frame_time();
+            let was = i.last.replace(now);
+            let t = t + if was == 0 { 0.0 } else { ((now - was) as f64 / 1e6).min(0.034) };
+            i.moves.set((t < STIRS).then_some(t));
+            o.queue_draw();
+            if t < STIRS { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+        });
     }
 }
 

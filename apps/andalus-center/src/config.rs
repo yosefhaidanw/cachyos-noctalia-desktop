@@ -53,6 +53,12 @@ pub struct Settings {
     /// the parts that were opened last, the newest first (order.rs: their ids, nothing else)
     #[serde(default)]
     pub last: Vec<String>,
+    /// Games: "see which games run" was put away
+    #[serde(default)]
+    pub games_look_gone: bool,
+    /// Games: what was chosen for the line of one game
+    #[serde(default)]
+    pub game_line: crate::pages::launch::Opts,
     /// the lab in Games (pages/lab.rs)
     #[serde(default)]
     pub lab: Lab,

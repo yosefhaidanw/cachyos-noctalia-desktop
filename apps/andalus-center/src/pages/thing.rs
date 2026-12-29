@@ -14,7 +14,7 @@ use std::rc::Rc;
 
 /// The parts whose repairs are shown on their own page, not only linked.
 pub fn repairs_here(p: &Part) -> bool {
-    p.page == order::THING && matches!(p.id, "sound" | "bluetooth" | "printers" | "net")
+    p.page == order::THING && matches!(p.id, "sound" | "bluetooth" | "printers")
 }
 
 /// The doors to KDE's pages, those that are there on this PC.
@@ -42,8 +42,13 @@ fn doors(st: &Rc<Studio>, p: &'static Part) -> gtk::Box {
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let at = st.take_at().unwrap_or_default();
     let Some((_, p)) = order::find(order::THING, Some(&at), None) else { return gtk::Box::new(gtk::Orientation::Vertical, 0).upcast() };
-    if p.id == "speed" {
-        return super::speed::build(st, at == "speed-more");
+    // (those that have a page of their own; it takes the place on it)
+    let own = |at: String| Some(at).filter(|a| !a.is_empty());
+    match p.id {
+        "net" => return super::net::build(st, own(at)),
+        "firewall" => return super::firewall::build(st, own(at)),
+        "speed" => return super::speed::build(st, at == "speed-more"),
+        _ => {}
     }
     let top = gtk::Box::new(gtk::Orientation::Vertical, 0);
     top.append(&doors(st, p));
