@@ -143,6 +143,8 @@ pub struct View {
     /// in use, then saved, then the others; by strength
     pub places: Vec<Place>,
     pub vpns: Vec<Vpn>,
+    /// the devices of those that are on ("wg0"): not another program's
+    pub tunnels: Vec<String>,
     pub hotspot: Option<Hotspot>,
     pub address: Option<Ipv4Addr>,
     pub router: Option<Ipv4Addr>,
@@ -307,6 +309,16 @@ fn places(t: &Things, saved: &BTreeMap<String, Saved>, cards: &[String]) -> Vec<
     v
 }
 
+/// Has this connection a route for every address? For `WireGuard` that is all there is to see:
+/// `NetworkManager` keeps that route in a table of its own and does not call it the default one.
+/// (Some programs write it as two halves.)
+fn takes_all(t: &Things, active: &str) -> bool {
+    let routes = t.way(active, ACTIVE, "Ip4Config").and_then(|c| t.raw(&c, IP4, "RouteData"));
+    let routes: Vec<(String, u32)> = routes.iter().flat_map(kids).filter_map(|r| Some((dict(r.clone())?.lookup("dest").ok()??, dict(r)?.lookup("prefix").ok()??))).collect();
+    let has = |d: &str, p: u32| routes.iter().any(|(a, b)| a == d && *b == p);
+    has("0.0.0.0", 0) || has("0.0.0.0", 1) && has("128.0.0.0", 1)
+}
+
 fn view(t: &Things, saved: &BTreeMap<String, Saved>, may: bool) -> View {
     let main = |k: &str| t.get::<bool>(PATH, NAME, k);
     let kind = |d: &str| t.get::<u32>(d, DEVICE, "DeviceType").unwrap_or(0);
@@ -345,11 +357,19 @@ fn view(t: &Things, saved: &BTreeMap<String, Saved>, may: bool) -> View {
             // (4: it has ended, and is about to go)
             let a = actives.iter().find(|a| t.way(a, ACTIVE, "Connection").as_ref() == Some(p)).map(|a| (*a, t.get::<u32>(a, ACTIVE, "State").unwrap_or(0))).filter(|a| a.1 < 3);
             let on = a.is_some_and(|a| a.1 == 2);
-            let all = on && a.is_some_and(|a| t.get(a.0, ACTIVE, "Default") == Some(true) || main_link.as_deref() == Some(a.0));
+            let all = on && a.is_some_and(|a| t.get(a.0, ACTIVE, "Default") == Some(true) || main_link.as_deref() == Some(a.0) || takes_all(t, a.0));
             Vpn { name: s.name.clone(), on, busy: a.is_some() && !on, all, profile: p.clone(), active: a.map(|a| a.0.to_string()) }
         })
         .collect();
     vpns.sort_by_cached_key(|v| v.name.to_lowercase());
+    // (a `WireGuard` has its device; the tunnel of another kind is only known by its address)
+    let first = |config: Option<String>| config.and_then(|c| t.raw(&c, IP4, "AddressData")).and_then(|v| kids(&v).next()).and_then(|d| dict(d)?.lookup::<String>("address").ok()?);
+    let mut tunnels = vec![];
+    for a in vpns.iter().filter_map(|v| v.active.as_deref()) {
+        let (own, at) = (devices_of(a), first(t.way(a, ACTIVE, "Ip4Config")));
+        let is = |d: &str| kind(d) == 29 && own.iter().any(|o| o == d) || at.is_some() && first(t.way(d, DEVICE, "Ip4Config")) == at;
+        tunnels.extend(t.with(DEVICE).filter(|d| is(d)).filter_map(|d| t.get::<String>(d, DEVICE, "Interface")));
+    }
 
     let hotspot = wifis.iter().filter(|d| sends(d)).filter(up).find_map(|d| {
         let active = t.way(d, DEVICE, "ActiveConnection")?;
@@ -384,6 +404,7 @@ fn view(t: &Things, saved: &BTreeMap<String, Saved>, may: bool) -> View {
         may,
         places,
         vpns,
+        tunnels,
         hotspot,
         address,
         router,
@@ -703,7 +724,7 @@ mod tests {
     fn a_vpn_over_the_cable() {
         let t = things(&ON.replace("/a/1", "/a/2").replace("http:", "https:"), &[
             format!("objectpath '/d/1': {{{}}}", dev(1, 100, &format!(", '{WIRED}': {{'Speed': <uint32 100>}}"))),
-            format!("objectpath '/d/2': {{{}}}", dev(29, 100, "")),
+            format!("objectpath '/d/2': {{{}}}", dev(29, 100, "").replace("'Managed'", "'Interface': <'wg0'>, 'Managed'")),
             format!("objectpath '/d/3': {{{}}}", dev(2, 30, "")),
             format!("objectpath '/a/1': {{'{ACTIVE}': {{'Connection': <objectpath '/s/1'>, 'Devices': <[objectpath '/d/1']>, 'State': <uint32 2>}}}}"),
             format!("objectpath '/a/2': {{'{ACTIVE}': {{'Connection': <objectpath '/s/2'>, 'Devices': <[objectpath '/d/2']>, 'State': <uint32 2>}}}}"),
@@ -713,8 +734,25 @@ mod tests {
         assert_eq!((&v.link, &v.also, v.socket), (&Link::Cable(Some(100)), &None, true));
         let l: Vec<_> = v.vpns.iter().map(|v| (v.name.as_str(), v.on, v.all)).collect();
         assert_eq!(l, [("Alone", false, false), ("Work", true, true)]);
+        assert_eq!(v.tunnels, ["wg0"]);
         assert!(v.can_share());
         assert_eq!(v.sign_in, None, "a sign-in page is never behind https");
+    }
+
+    #[test]
+    fn a_wireguard_that_takes_everything_says_so() {
+        let of = |routes: &str| {
+            let t = things(ON, &[
+                format!("objectpath '/a/2': {{'{ACTIVE}': {{'Connection': <objectpath '/s/2'>, 'Default': <false>, 'State': <uint32 2>, 'Ip4Config': <objectpath '/ip/2'>}}}}"),
+                format!("objectpath '/ip/2': {{'{IP4}': {{'RouteData': <[{routes}]>}}}}"),
+            ]);
+            view(&t, &BTreeMap::from([("/s/2".to_string(), saved("wg", "wireguard", None))]), true).vpns[0].all
+        };
+        let one = "{'dest': <'10.98.0.0'>, 'prefix': <uint32 24>, 'metric': <uint32 50>}";
+        assert!(!of(one));
+        assert!(of(&format!("{{'dest': <'0.0.0.0'>, 'prefix': <uint32 0>, 'table': <uint32 52025>}}, {one}")));
+        assert!(of("{'dest': <'0.0.0.0'>, 'prefix': <uint32 1>}, {'dest': <'128.0.0.0'>, 'prefix': <uint32 1>}"));
+        assert!(!of("{'dest': <'0.0.0.0'>, 'prefix': <uint32 1>}"));
     }
 
     #[test]

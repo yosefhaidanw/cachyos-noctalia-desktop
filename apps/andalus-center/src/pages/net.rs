@@ -442,7 +442,10 @@ impl Ui {
                 Some(o) => Facts { nm, ..o },
                 None => {
                     let (tail, seen, shut, spot) = bg(|| (tailscale::read(), phone::read(), reach::turns_guests_away(), crate::kdepages::has(HOTSPOT))).await;
-                    let f = Facts { nm, router: Router::Unsaid, tail, net: seen.net, foreign: seen.vpn, shut, spot };
+                    // (NetworkManager's own tunnels have their switch; settled now, as both were read now)
+                    let own = |n: &String| matches!(&nm, Seen::Here(v) if v.tunnels.contains(n));
+                    let foreign = seen.vpn.into_iter().filter(|n| !own(n)).collect();
+                    let f = Facts { nm, router: Router::Unsaid, tail, net: seen.net, foreign, shut, spot };
                     // (the router's answer takes a second: the page does not wait for it)
                     if let (Some(u), Some(to)) = (w.upgrade(), router) {
                         u.ask_router(to);
