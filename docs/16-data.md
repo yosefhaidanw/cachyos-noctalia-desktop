@@ -34,6 +34,7 @@ package is built without it.
 | a desktop task | `tasks/<id>.sh` and `[[task]]` in `tasks/tasks.toml` | `--check`, and `--undo` or `no_undo = "why, and what to do instead"` |
 | a pack (apps and a look, from anyone) | `[[pack]]` in `packs/community.toml` | [docs/17](17-packs.md); its Arabic is in the same file |
 | a person's PC, a style, a tool | `catalog/handhelds.toml`, `bars/`, `troubleshoot/` | see the head of each file |
+| what goes wrong, and the words people use for it | `troubleshoot/symptoms.toml`, `troubleshoot/words.toml` | their heads; own sentences to try: `ANDALUS_SENTENCES=<file.tsv> ANDALUS_SHOW=1 cargo test -p andalus-core other_sentences -- --nocapture` |
 
 Actions a tweak may use: `Action` in `crates/andalus-core/src/tweaks.rs`. Adding a kind there does
 not compile until `datacheck.rs` (`goes_back`) says what Undo does with it.

@@ -856,7 +856,7 @@ impl Studio {
         let w = Rc::downgrade(self);
         wrong.connect_clicked(move |_| {
             if let Some((st, p)) = w.upgrade().and_then(|st| st.part.get().map(|p| (st, p))) {
-                st.go_at("troubleshoot", Some(p.fix.into()));
+                st.go_at("troubleshoot", p.fix.first().map(|f| (*f).into()));
             }
         });
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);

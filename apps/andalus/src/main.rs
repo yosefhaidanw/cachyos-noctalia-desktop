@@ -698,7 +698,7 @@ fn main() -> ExitCode {
         }
         Some("report") if rest.iter().all(|a| a == "--ar") => {
             eprintln!("Looking at this PC; this can take a minute. Read it before you send it.");
-            print!("{}", andalus_core::report::make(if rest.is_empty() { andalus_core::l10n::Lang::En } else { andalus_core::l10n::Lang::Ar }, &|_, _| {}));
+            print!("{}", andalus_core::report::make(if rest.is_empty() { andalus_core::l10n::Lang::En } else { andalus_core::l10n::Lang::Ar }, &andalus_core::report::Own::default(), &|_, _| {}));
             Ok(())
         }
         Some("keyboard") if rest == ["light", "restore"] => andalus_core::keylight::restore(),

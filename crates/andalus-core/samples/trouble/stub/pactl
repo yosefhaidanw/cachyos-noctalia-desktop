@@ -1,0 +1,14 @@
+#!/bin/sh
+# (what is changed is written down)
+case "$*" in
+    info) echo "Server Name: PulseAudio (on PipeWire 1.6)" ;;
+    get-default-sink) cat "$SAMPLE/sink" ;;
+    get-default-source) cat "$SAMPLE/source" 2>/dev/null ;;
+    "get-sink-volume "*) echo "Volume: front-left: 1 / $(cat "$SAMPLE/volume" 2>/dev/null || echo 40%) / -20 dB" ;;
+    "get-source-mute "*) echo "Mute: yes" ;;
+    "get-sink-mute "*) echo "Mute: no" ;;
+    "list sinks") cat "$SAMPLE/sinks" ;;
+    "list short sinks") sed -n 's/^.Name: /1 /p' "$SAMPLE/sinks" ;;
+    "list cards") cat "$SAMPLE/cards" 2>/dev/null ;;
+    set-*) echo "$*" >> "$DONE" ;;
+esac

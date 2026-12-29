@@ -1,0 +1,10 @@
+1797000000|kernel|Linux version 7.4.0-1-cachyos
+1797000050|kernel|amdgpu 0000:03:00.0: amdgpu: ring gfx_0.0.0 timeout, signaled seq=85716, emitted seq=85718
+1797000050|kernel|amdgpu 0000:03:00.0: amdgpu: Starting gfx_0.0.0 ring reset
+1797000052|kernel|amdgpu 0000:03:00.0: amdgpu: Ring gfx_0.0.0 reset failed
+1797000052|kernel|amdgpu 0000:03:00.0: amdgpu: GPU reset begin!
+1797000054|kernel|amdgpu 0000:03:00.0: amdgpu: GPU reset(1) succeeded!
+1797000054|kernel|amdgpu 0000:03:00.0: amdgpu: [drm] device wedged, but recovered through reset
+1797000800|systemd[960]|Reached target Shutdown.
+1797000801|systemd-logind[820]|System is powering down.
+1797000803|systemd[1]|Unmounted /home.

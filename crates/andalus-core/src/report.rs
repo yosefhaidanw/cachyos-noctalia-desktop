@@ -5,6 +5,7 @@
 //! shows the text, and the person saves or copies it.
 use crate::l10n::Lang;
 use crate::scrub::{self, Names, GONE};
+use crate::symptom::Symptoms;
 use crate::system::{output, output_c, System};
 use crate::trouble::{self, Level, Manifest};
 use crate::{hardware, screens, sensors};
@@ -63,6 +64,53 @@ pub struct Run {
     pub undone: bool,
 }
 
+/// What the person says of it. It goes in word for word (ask [`scrub::telling`] first).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Own {
+    pub text: String,
+    /// a symptom's id
+    pub symptom: Option<String>,
+    /// steps that were tried, by their ids
+    pub tried: Vec<String>,
+}
+
+/// The last full update, from pacman's log.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Update {
+    /// "2026-12-27"
+    pub day: String,
+    pub packages: usize,
+    /// those of [`TELLING`]: package, old version, new version
+    pub parts: Vec<(String, String, String)>,
+}
+
+/// Packages whose update often is what changed: the kernel, graphics, what runs inside the devices.
+const TELLING: &[&str] = &["linux", "linux-lts", "linux-zen", "linux-hardened", "linux-cachyos", "linux-cachyos-lts", "linux-cachyos-bore", "linux-cachyos-eac", "mesa", "vulkan-radeon", "vulkan-intel", "nvidia-utils", "nvidia-open-dkms", "linux-firmware", "amd-ucode", "intel-ucode", "sof-firmware"];
+
+/// The last "full system upgrade" in the log that upgraded something, and came to its end.
+fn last_update(log: &str) -> Option<Update> {
+    let (mut last, mut now): (Option<Update>, Option<Update>) = (None, None);
+    for l in log.lines() {
+        if l.contains("[PACMAN] starting full system upgrade") {
+            let day: String = l.trim_start_matches('[').chars().take(10).collect();
+            let date = day.len() == 10 && day.bytes().all(|b| b.is_ascii_digit() || b == b'-');
+            now = Some(Update { day: if date { day } else { "?".into() }, ..Default::default() });
+        } else if l.contains("[PACMAN] Running") {
+            now = None;
+        } else if let (Some(u), Some((_, up))) = (now.as_mut(), l.split_once("[ALPM] upgraded ")) {
+            u.packages += 1;
+            if let Some((name, v)) = up.split_once(" (").filter(|(n, _)| TELLING.contains(n)) {
+                if let Some((a, b)) = v.trim_end().trim_end_matches(')').split_once(" -> ") {
+                    u.parts.push((name.into(), a.into(), b.into()));
+                }
+            }
+        } else if l.contains("[ALPM] transaction completed") && now.as_ref().is_some_and(|u| u.packages > 0) {
+            last = now.take();
+        }
+    }
+    last
+}
+
 /// Everything that was read, before it is put into words. What may be personal in it is only taken
 /// out by [`Raw::text`].
 #[derive(Debug, Default)]
@@ -70,6 +118,7 @@ pub struct Raw {
     /// seconds since 1970, by the clock on the wall
     pub now: u64,
     pub versions: Vec<(String, String)>,
+    pub update: Option<Update>,
     pub os: String,
     pub desktop: String,
     pub session: String,
@@ -148,6 +197,7 @@ pub fn read(step: &dyn Fn(usize, usize)) -> Raw {
     Raw {
         now: now().saturating_add_signed(zone),
         versions,
+        update: std::fs::read("/var/log/pacman.log").ok().and_then(|b| last_update(&String::from_utf8_lossy(&b))),
         os: sys.os_name.clone(),
         desktop: std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
         session: std::env::var("XDG_SESSION_TYPE").unwrap_or_default(),
@@ -170,9 +220,10 @@ pub fn read(step: &dyn Fn(usize, usize)) -> Raw {
     }
 }
 
-/// The checks of the Fixes page that fit this PC, side by side. They only look.
+/// The checks that fit this PC, side by side. They only look, and none asks a server for packages.
 fn read_checks(step: &dyn Fn(usize, usize)) -> Vec<(String, Option<trouble::Report>)> {
-    let Ok(m) = Manifest::load() else { return vec![] };
+    let Ok(mut m) = Manifest::load() else { return vec![] };
+    m.tool.retain(|t| !t.net);
     let (tx, rx) = std::sync::mpsc::channel();
     for t in &m.tool {
         let (id, tx) = (t.id.clone(), tx.clone());
@@ -325,9 +376,10 @@ impl Raw {
         };
         let mode = |w: &str| w.split_once('x').is_some_and(|(a, b)| number(a) && b.split('@').all(number));
         let socket = |w: &str| w.split_once('-').is_some_and(|(a, b)| ["DP", "HDMI", "eDP", "DVI", "VGA", "LVDS", "DSI"].contains(&a) && b.len() < 8 && b.bytes().all(|c| c.is_ascii_digit() || b"-ADI".contains(&c)));
-        let word = |w: &str| ["KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB", "Hz", "min", "/", "?", "mirrorlist", "cachyos-mirrorlist", "cachyos-v3-mirrorlist", "cachyos-v4-mirrorlist"].contains(&w);
-        let ok = |w: &str| number(w) || mode(w) || socket(w) || word(w) || self.packages.contains(w) || self.units.contains(w);
-        let mut v: Vec<String> = a.split_whitespace().map(|w| if ok(w.trim_end_matches(',')) { w.to_string() } else if w.contains('@') && self.units.contains(&template(w)) { template(w) } else { GONE.to_string() }).collect();
+        let word = |w: &str| ["KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB", "Hz", "min", "/", "?", "mirrorlist", "cachyos-mirrorlist", "cachyos-v3-mirrorlist", "cachyos-v4-mirrorlist", "high-operating-temperature", "lap-detected"].contains(&w);
+        // (a package can be called as the person is)
+        let ok = |w: &str| number(w) || mode(w) || socket(w) || word(w) || (self.packages.contains(w) || self.units.contains(w)) && !self.names.within(w);
+        let mut v: Vec<String> = a.split_whitespace().map(|w| if ok(w.trim_end_matches(',')) { w.to_string() } else if w.contains('@') && self.units.contains(&template(w)) && !self.names.within(&template(w)) { template(w) } else { GONE.to_string() }).collect();
         v.dedup_by(|a, b| a == GONE && b == GONE);
         v.join(" ")
     }
@@ -336,8 +388,8 @@ impl Raw {
         FACTS.contains(&key).then(|| scrub::line(&scrub::fact(v), &self.names, &|p| self.programs.contains(p))).filter(|v| !v.is_empty())
     }
 
-    /// The report. `m`: the checks' names and messages.
-    pub fn text(&self, m: Option<&Manifest>, lang: Lang) -> String {
+    /// The report. `m`: the checks' names and messages; `s`: the names of what was tried.
+    pub fn text(&self, m: Option<&Manifest>, s: Option<&Symptoms>, said: &Own, lang: Lang) -> String {
         let w = |en: &'static str, ar: &'static str| if lang == Lang::Ar { ar } else { en };
         let mut o = String::new();
         // (in Arabic a version or a size keeps its own order, and every row begins at the right)
@@ -355,12 +407,18 @@ impl Raw {
 
         o.push_str(&format!("# {}{and}{}\n", w("Andalus report", "تقرير أندلس"), own(&day(self.now))));
         o.push_str(w("Names, addresses, serial numbers and your files' names are left out; […] marks a gap.\n", "حُذفت الأسماء والعناوين والأرقام التسلسلية وأسماء ملفاتك؛ والعلامة […] تعني أن شيئًا حُذف.\n"));
+        let begin = std::mem::take(&mut o);
 
         head(&mut o, w("Versions", "الإصدارات"));
         row(&mut o, w("System", "النظام"), &own(&scrub::fact(&self.os)));
         row(&mut o, w("Linux", "نواة لينكس"), &own(&scrub::fact(&self.hardware.kernel)));
         for (n, v) in &self.versions {
             row(&mut o, n, &own(&scrub::fact(v)));
+        }
+        if let Some(u) = &self.update {
+            let parts: Vec<String> = u.parts.iter().map(|(n, a, b)| own(&format!("{n} {} → {}", scrub::fact(a), scrub::fact(b)))).collect();
+            let parts = if parts.is_empty() { String::new() } else { format!("{}{}", w("; ", "؛ "), parts.join(and)) };
+            row(&mut o, w("Last full update", "آخر تحديث كامل"), &format!("{}{and}{} {}{parts}", own(&u.day), w("packages:", "الحزم:"), u.packages));
         }
         let desktop: Vec<&str> = self.desktop.split(':').filter(|d| ["KDE", "GNOME", "Hyprland", "niri", "sway", "COSMIC", "XFCE", "X-Cinnamon"].contains(d)).collect();
         let session = ["wayland", "x11", "tty"].iter().find(|s| **s == self.session).unwrap_or(&"?");
@@ -492,7 +550,20 @@ impl Raw {
             let list = ids[..ids.len() - more].join(" ");
             o.push_str(&format!("{}  {}{}{}\n", own(&day(r.time)), v.join(and), if list.is_empty() { String::new() } else { format!("  {}", own(&format!("[{list}]"))) }, if more > 0 { format!(" +{more}") } else { String::new() }));
         }
-        scrub::net(&o)
+        // the person's own words stand first, as they were written: the net is for what we read
+        let mut b = begin;
+        let symptom = said.symptom.as_deref().and_then(|x| s?.get(x)).map(|x| x.name.get(lang).to_string());
+        let text = said.text.trim();
+        if symptom.is_some() || !text.is_empty() {
+            head(&mut b, w("What happens", "ما الذي يحدث"));
+            symptom.into_iter().chain((!text.is_empty()).then(|| text.to_string())).for_each(|l| b.push_str(&format!("{l}\n")));
+        }
+        let tried: Vec<String> = said.tried.iter().filter_map(|x| s?.step.get(x)).map(|x| format!("- {}\n", x.name().get(lang).trim_end_matches('…'))).collect();
+        if !tried.is_empty() {
+            head(&mut b, w("Tried, without success", "جُرّب ولم ينفع"));
+            b.push_str(&tried.concat());
+        }
+        b + &scrub::net(&o)
     }
 
     /// The most frequent first; a chatty program does not take the room of the others.
@@ -528,9 +599,9 @@ fn shell_line(m: &str) -> Option<String> {
 
 /// Read and put into words: what `andalus report` prints and Andalus Center shows. Not for the
 /// window's own thread.
-pub fn make(lang: Lang, step: &dyn Fn(usize, usize)) -> String {
-    let m = Manifest::load().ok();
-    read(step).text(m.as_ref(), lang)
+pub fn make(lang: Lang, said: &Own, step: &dyn Fn(usize, usize)) -> String {
+    let (m, s) = (Manifest::load().ok(), Symptoms::load().ok());
+    read(step).text(m.as_ref(), s.as_ref(), said, lang)
 }
 
 #[cfg(test)]
@@ -551,6 +622,7 @@ pub(crate) mod tests {
         Raw {
             now: 1_798_372_800,
             versions: s(&[("Andalus Center", "0.12.0"), ("Mesa", "3:26.3.3-1"), ("Plasma", "6.8.4-1.1"), ("KWin", "6.8.4-3.1"), ("Noctalia", "5.8.0-1.1")]),
+            update: last_update(include_str!("../samples/trouble/pacman.log")),
             os: "CachyOS".into(),
             desktop: "KDE".into(),
             session: "wayland".into(),
@@ -567,6 +639,13 @@ pub(crate) mod tests {
                 ("disk-space".into(), check("@status\twarn\tdisk_nearly_full_root\t91%\t38 GB\n/home/mariam/Films 200G\n@status\twarn\tmade_up_key\tmariam")),
                 ("printer".into(), check("@status\twarn\tprint_disabled\tMariam_Office\n@fact\tts_default_printer\tMariam_Office")),
                 ("packages".into(), None),
+                ("freeze".into(), check("@status\twarn\tfreeze_memory\tmariam-render\n@status\twarn\tfreeze_hard\t1\t3\t2026-12-26 21:40")),
+                ("crashes".into(), check("@status\twarn\tcrashes_found\tmariam-tool\t3\n@status\tinfo\tcrashes_updated\tfirefox\t2")),
+                ("stutter".into(), check("@status\twarn\tstutter_rate\tDP-1\t60\t180\n@status\twarn\tstutter_held\thigh-operating-temperature")),
+                ("sleep".into(), check("@status\twarn\tsleep_no_wake\t2026-12-26 09:12")),
+                ("since-update".into(), check("@status\tinfo\tsince_update\t2026-12-26 08:30\t41\n@status\tinfo\tsince_part_kernel\nmariam's line")),
+                ("bluetooth".into(), check("@status\tinfo\taudio_call_mode\tMariam's AirPods")),
+                ("update-try".into(), check("@status\tfail\ttry_holds\tlina-theme firefox")),
             ],
             failed: vec![
                 (false, "cups.service".into(), "exit-code".into()),
@@ -593,7 +672,7 @@ pub(crate) mod tests {
                 Run { time: 1_797_000_000, changes: 14, ids: vec!["kwin-effects".into(), "steam".into()], failures: 0, undone: true },
             ],
             names: Names::new(["mariam", "Mariam Haddad", "lina-pc"]),
-            packages: set(&["lib32-vulkan-radeon"]),
+            packages: set(&["lib32-vulkan-radeon", "firefox", "lina-theme"]),
             units: set(&["cups.service", "openvpn-client@.service"]),
             programs: set(&["plasmashell", "kwin_wayland"]),
             ids: set(&["sticky-keys", "kwin-effects", "steam"]),
@@ -606,9 +685,10 @@ pub(crate) mod tests {
     /// stands in for a real one in the pictures.
     #[test]
     fn nothing_personal_is_in_any_part() {
-        let m = Manifest::load().unwrap();
+        let (m, s) = (Manifest::load().unwrap(), Symptoms::load().unwrap());
         for (lang, file) in [(Lang::En, "report-en.txt"), (Lang::Ar, "report-ar.txt")] {
-            let t = sample().text(Some(&m), lang);
+            let said = Own { text: if lang == Lang::Ar { "منذ أمس، وفي كل الألعاب." } else { "Since yesterday, in every game." }.into(), symptom: Some("game-slow".into()), tried: vec!["full-power".into(), "restart-pc".into(), "no-such-step".into()] };
+            let t = sample().text(Some(&m), Some(&s), &said, lang);
             let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("samples").join(file);
             if std::env::var_os("ANDALUS_WRITE").is_some() {
                 std::fs::write(&p, &t).unwrap();
@@ -618,7 +698,7 @@ pub(crate) mod tests {
                 assert!(!t.contains(s), "{s} is in the report:\n{t}");
             }
             let t = t.replace(['\u{2066}', '\u{2069}'], "");
-            for s in ["7.4.0-1-cachyos", "26.3.3", "Ryzen 7 7840HS", "amdgpu 0000:c4:00.0: ring gfx_0.0.0 timeout", "(×2)", "lib32-vulkan-radeon […]", "91%", "cups.service: exit-code", "openvpn-client@.service: timeout", "/usr/bin/plasmashell SIGSEGV  (×2)", "main.qml:12 TypeError", "[sticky-keys]", "EX15", "GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT"] {
+            for s in ["7.4.0-1-cachyos", "26.3.3", "Ryzen 7 7840HS", "amdgpu 0000:c4:00.0: ring gfx_0.0.0 timeout", "(×2)", "lib32-vulkan-radeon […]", "91%", "cups.service: exit-code", "openvpn-client@.service: timeout", "/usr/bin/plasmashell SIGSEGV  (×2)", "main.qml:12 TypeError", "[sticky-keys]", "EX15", "[…] firefox", "DP-1", "high-operating-temperature", "linux-cachyos 7.3.9-1 → 7.4.0-1", "2026-12-26 21:40", "GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT"] {
                 assert!(t.contains(s), "{s} is missing:\n{t}");
             }
         }
@@ -627,9 +707,27 @@ pub(crate) mod tests {
     #[test]
     fn a_pc_that_says_nothing() {
         for lang in [Lang::En, Lang::Ar] {
-            let t = Raw::default().text(None, lang);
+            let t = Raw::default().text(None, None, &Own::default(), lang);
             assert!(t.contains("1970-01-01") && t.matches("\n## ").count() == 8, "{t}");
         }
+    }
+
+    #[test]
+    fn the_persons_own_words_stand_as_they_are() {
+        let s = Symptoms::load().unwrap();
+        let said = Own { text: "  My PC lina-pc, 192.168.1.7\nsecond line ".into(), symptom: Some("no-sound".into()), tried: vec!["unmute".into()] };
+        let t = sample().text(None, Some(&s), &said, Lang::En);
+        assert!(t.contains("\n## What happens\nNo sound\nMy PC lina-pc, 192.168.1.7\nsecond line\n\n## Tried, without success\n- Unmute\n\n## Versions\n"), "{t}");
+        // nothing said: no empty heading
+        assert!(!sample().text(None, Some(&s), &Own { text: " ".into(), ..Default::default() }, Lang::En).contains("What happens"));
+    }
+
+    #[test]
+    fn the_last_full_update() {
+        let u = last_update(include_str!("../samples/trouble/pacman.log")).unwrap();
+        assert_eq!((u.day.as_str(), u.packages, u.parts.len()), ("2026-12-26", 4, 3));
+        assert_eq!(last_update("[2026-12-26T08:30:00+0300] [PACMAN] starting full system upgrade\n"), None);
+        assert_eq!(last_update(""), None);
     }
 
     #[test]

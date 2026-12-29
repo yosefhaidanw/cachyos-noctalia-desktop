@@ -1,6 +1,6 @@
 #!/bin/bash
-# Sound: which sound server runs, the default output / input, mute and volume; restart the
-# server, unmute, or reset WirePlumber's remembered state.
+# Sound: which sound server runs, the default output / input, mute and volume, whether anything is
+# plugged in there, a Bluetooth headset in call mode; restart the server, unmute, or reset WirePlumber's remembered state.
 . "$(dirname "$0")/lib.sh"
 
 # pipewire | pulseaudio | none
@@ -53,6 +53,27 @@ restart() {
     esac
 }
 
+# the outputs, one per line: "<this|other> <plugged in: yes|no|?> <name for people>"; $1: this one
+outputs() {
+    timeout 5 pactl list sinks 2>/dev/null | awk -v d="$1" '
+        function put() { if (name != "" && name != "auto_null") print (name == d ? "this" : "other") "\t" (port == "" ? "?" : (av[port] == "" ? "?" : av[port])) "\t" desc }
+        /^Sink #/ { put(); name = desc = port = ""; split("", av); inp = 0 }
+        /^\tName: / { name = $2 }
+        /^\tDescription: / { desc = $0; sub(/^\tDescription: /, "", desc) }
+        /^\tPorts:/ { inp = 1; next }
+        /^\tActive Port: / { port = $3; inp = 0 }
+        inp && /^\t\t/ { p = $1; sub(/:$/, "", p); av[p] = ($0 ~ /not available/) ? "no" : ($0 ~ /availability unknown/) ? "?" : ($0 ~ /available/) ? "yes" : "?" }
+        END { put() }'
+}
+# the cards: "<active profile> <name> <name for people>"
+cards() {
+    timeout 5 pactl list cards 2>/dev/null | awk '
+        /^Card #/ { name = desc = "" }
+        /^\tName: / { name = $2 }
+        /device\.description = / { desc = $0; sub(/.*= "/, "", desc); sub(/"$/, "", desc) }
+        /^\tActive Profile: / { print $3 "\t" name "\t" desc }'
+}
+
 case "${1:-check}" in
     detect)
         [ "$(server)" != none ] || exit 3
@@ -83,6 +104,10 @@ case "${1:-check}" in
         echo "\$ pactl list short sinks"; timeout 5 pactl list short sinks 2>&1
         echo "\$ pactl list short sources"; timeout 5 pactl list short sources 2>&1
         case $sink in @*) sink= ;; esac
+        outs=$(outputs "$sink")
+        plugged=$(echo "$outs" | awk -F'\t' '$1 == "this" {print $2; exit}')
+        # (another one that could be heard)
+        [ -n "$(echo "$outs" | awk -F'\t' '$1 == "other" && $2 != "no"')" ] && offer choose-output
         if [ -z "$sink" ] || [ "$sink" = auto_null ] || [ "$nsinks" = 0 ]; then
             say fail audio_no_output
         else
@@ -94,19 +119,27 @@ case "${1:-check}" in
             elif [ "${vol:-100}" -le 5 ]; then
                 say warn audio_out_low "${sinkdesc:-$sink}" "${vol:-0}%"
                 offer unmute
-            else
+            elif [ "$plugged" != no ]; then
                 say ok audio_out_ok "${sinkdesc:-$sink}" "${vol}%"
             fi
+            [ "$plugged" = no ] && say warn audio_not_plugged "${sinkdesc:-$sink}"
         fi
         if [ -n "$src" ] && [ "${src%.monitor}" = "$src" ]; then
             fact ts_input "${srcdesc:-$src}"
             if timeout 5 pactl get-source-mute @DEFAULT_SOURCE@ 2>/dev/null | grep -q yes; then
                 say warn audio_in_muted "${srcdesc:-$src}"
-                offer unmute
+                offer unmute-mic
             fi
         else
             say info audio_no_input
         fi
+        # a headset in call mode while its microphone is open; a card that is switched off
+        while IFS=$'\t' read -r prof name desc; do
+            case $name/$prof in
+                bluez_card.*/headset*) say info audio_call_mode "$desc"; offer best-sound ;;
+                alsa_card.*/off) say info audio_card_off "$desc" ;;
+            esac
+        done < <(cards)
         if [ "$s" = pipewire ]; then
             for u in pipewire.service pipewire-pulse.service wireplumber.service; do
                 systemctl --user cat "$u" >/dev/null 2>&1 || continue
@@ -126,11 +159,13 @@ case "${1:-check}" in
         have pactl || { say fail audio_no_pactl; exit 1; }
         run pactl set-sink-mute @DEFAULT_SINK@ 0 || { say fail audio_unmute_failed; exit 1; }
         vol=$(pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -o '[0-9]*%' | head -1 | tr -d %)
-        if [ "${vol:-100}" -le 5 ]; then run pactl set-sink-volume @DEFAULT_SINK@ 50% || { say fail audio_unmute_failed; exit 1; }; fi
-        src=$(pactl get-default-source 2>/dev/null)
-        case $src in @*) src= ;; esac
-        if [ -n "$src" ] && [ "${src%.monitor}" = "$src" ]; then run pactl set-source-mute @DEFAULT_SOURCE@ 0 || { say fail audio_unmute_failed; exit 1; }; fi
+        if [ "${vol:-100}" -le 5 ]; then run pactl set-sink-volume @DEFAULT_SINK@ 30% || { say fail audio_unmute_failed; exit 1; }; fi
         say done audio_unmuted
+        ;;
+    unmute-mic)
+        have pactl || { say fail audio_no_pactl; exit 1; }
+        run pactl set-source-mute @DEFAULT_SOURCE@ 0 || { say fail audio_unmute_failed; exit 1; }
+        say done audio_mic_on
         ;;
     reset-state)
         st=$(uhome)/.local/state/wireplumber

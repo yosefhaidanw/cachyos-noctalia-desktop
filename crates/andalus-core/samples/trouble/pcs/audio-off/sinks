@@ -1,0 +1,10 @@
+Sink #2
+	State: IDLE
+	Name: alsa_output.analog
+	Description: Built-in Speakers
+	Mute: no
+	Ports:
+		analog-output: Port (type: Line, priority: 100, availability unknown)
+	Active Port: analog-output
+	Formats:
+		pcm
