@@ -492,7 +492,9 @@ impl Blue {
         match self.call(&at, ADAPTER, "StartDiscovery", None, ASK).await {
             Ok(_) => {
                 let w = Rc::downgrade(&s);
-                glib::timeout_add_local_once(LOOK, move || {
+                // (on the thread's own loop, as everything here: `timeout_add_local` takes the main one)
+                glib::spawn_future_local(async move {
+                    glib::timeout_future(LOOK).await;
                     if let Some((b, s)) = w.upgrade().and_then(|s| Some((s.blue.upgrade()?, s))) {
                         b.search.take();
                         b.tell(&s.at, ADAPTER, "StopDiscovery");
