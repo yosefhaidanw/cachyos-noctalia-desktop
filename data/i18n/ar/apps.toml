@@ -271,31 +271,31 @@ description = "تعريف في مساحة المستخدم للألواح الر
 notes = "وحدة الألواح المدمجة في KDE تكفي لـ Wacom؛ استخدم OTD للشركات الأخرى أو للعبة osu!‎."
 
 [app.vscode]
-description = "VS Code من Microsoft مع المتجر الرسمي ومزامنة الإعدادات."
+description = "محرّر Microsoft للبرمجة، مع آلاف الإضافات."
 notes = "نسخة Flatpak معزولة (صعوبات مع الطرفية وأدوات التطوير)، ففضّل AUR. البدائل المفتوحة: code (من extra، مع Open VSX) أو VSCodium."
 
 [app.vscodium]
-description = "نسخة من VS Code بلا قياس عن بُعد تستخدم متجر Open VSX."
+description = "نسخة من VS Code لا ترسل شيئًا إلى Microsoft."
 
 [app.zed]
-description = "محرر شيفرة سريع جدًا مكتوب بـ Rust، مع ذكاء اصطناعي وتعاون مدمجين."
+description = "محرّر شيفرة سريع جدًا، وللكتابة مع الآخرين أيضًا."
 
 [app.git-tools]
-description = "Git، وأداة gh لطلبات الدمج والمشكلات، وواجهة lazygit في الطرفية."
+description = "يحفظ كل نسخ شيفرتك ويعمل مع GitHub."
 notes = "يجلب git وgithub-cli وlazygit."
 
 [app.meld]
-description = "مقارنة ودمج مرئي للملفات والمجلدات وgit."
+description = "يعرض ملفين جنبًا إلى جنب ومواضع اختلافهما."
 
 [app.docker]
-description = "محرك Docker مع Compose وBuildx."
+description = "يشغّل برامج الخوادم في حاويات مغلقة جاهزة."
 notes = "شغّله بـ sudo. لا يضيفك أندلس إلى مجموعة docker، لأن كل برامج عضوها تستطيع أخذ صلاحيات الجذر دون كلمة مرور. وPodman يعمل بلا صلاحيات جذر."
 
 [app.podman]
-description = "حاويات بلا صلاحيات جذر وبلا خدمة خلفية، مع واجهة متوافقة مع Docker."
+description = "يشغّل الحاويات مثل Docker، بلا صلاحيات المدير."
 
 [app.distrobox]
-description = "شغّل أي توزيعة (Ubuntu وFedora…) في حاوية مندمجة مع سطح مكتبك."
+description = "يشغّل برامج صُنعت لـ Ubuntu أو Fedora من قائمتك."
 notes = "مفيد للتطبيقات المتوفرة بصيغة ‎.deb فقط. يحتاج podman أو docker."
 
 [app.fish]
@@ -314,7 +314,7 @@ description = "يعرض معلومات الحاسوب وحِمله في الطر
 description = "يحرّر النصوص في الطرفية بمفاتيح Ctrl+S وCtrl+C."
 
 [app.neovim]
-description = "محرر قابل للتوسيع مبني على Vim (يُستخدم مع LazyVim وغيره)."
+description = "محرّر نصوص في الطرفية تبنيه على ذوقك."
 
 [app.mission-center]
 description = "مدير مهام: ما يعمل الآن، وما يبطئ الحاسوب."
@@ -439,29 +439,29 @@ description = "ودجات إضافية للوحة وسطح المكتب: تقو�
 notes = "تستخدمها تخطيطات أندلس؛ وعادةً يثبّتها أندلس ستوديو لا هذا الكتالوج."
 
 [app.virt-manager]
-description = "يشغّل أنظمة أخرى في نافذة، ومنها Windows 11، بسرعة تقارب الكاملة."
+description = "يشغّل أنظمة أخرى في نافذة، ومنها Windows 11."
 notes = "على Btrfs عطّل CoW لمجلد ‎/var/lib/libvirt/images ‏(chattr +C). يُفضَّل على VirtualBox. بعد التثبيت شغّل بصلاحيات الجذر: virsh net-autostart default."
 
 [app.gnome-boxes]
-description = "أبسط طريقة لتجربة توزيعات أخرى في جهاز افتراضي (ينزّل ملفات ISO عنك)."
+description = "جرّب نظامًا آخر في نافذة، وهو ينزّله عنك."
 
 [app.virtualbox]
-description = "برنامج المحاكاة الافتراضية من Oracle متعدد المنصات."
+description = "يشغّل أنظمة أخرى في نافذة، وأجهزتك الافتراضية القديمة."
 notes = "linux-cachyos يحتاج virtualbox-host-dkms (الحزمة virtualbox-host-modules-arch غير موجودة). لا يعمل أثناء تشغيل أجهزة KVM، وهو أبطأ منها."
 
 [app.waydroid]
-description = "شغّل تطبيقات Android في حاوية مندمجة مع سطح مكتب Wayland."
+description = "يشغّل تطبيقات Android في نوافذ بجانب برامجك."
 notes = "linux-cachyos يتضمن binder؛ وأول تهيئة تنزّل صورة LineageOS. بعد التثبيت شغّل بصلاحيات الجذر: waydroid init."
 
 [app.rustdesk]
-description = "شاهد جهازًا آخر وتحكّم به، أو دع غيرك يساعدك. مجاني، مثل TeamViewer."
+description = "شاهد جهازًا آخر وتحكّم به، أو دع غيرك يساعدك. مجاني."
 notes = "يلزم RustDesk في الطرف الآخر أيضًا. ليتحكم غيرك بهذا الجهاز على Wayland، يوافق شخص هنا ويختار الشاشة أول مرة. ومن دون أحد هنا: خدمة RustDesk نفسه وإعداده «Use DRM screen capture»، ومع حزمة المستودعات فقط لا Flatpak. لا تسمح أبدًا بالاتصال لغريب يتصل بك."
 
 [app.moonlight]
-description = "بث الألعاب من مضيف Sunshine أو GeForce بتأخير منخفض."
+description = "يشغّل هنا ألعاب جهاز أقوى في بيتك."
 
 [app.sunshine]
-description = "العب ألعاب حاسوبك على التلفاز أو الهاتف: هذا يرسلها، وMoonlight يعرضها."
+description = "يرسل ألعاب جهازك إلى تلفاز أو هاتف عليه Moonlight."
 notes = "التقاط KMS يحتاج: setcap cap_sys_admin+p $(readlink -f /usr/bin/sunshine). يستخدم ترميز VA-API على AMD."
 
 [app.claude-desktop]
@@ -519,7 +519,7 @@ notes = "مغلق المصدر؛ يوزّعه فريق Vinegar بصيغة Flatpa
 description = "ذاكرة USB متعددة الإقلاع: انسخ ملفات ISO إليها وأقلع من أي منها."
 
 [app.remmina]
-description = "عميل سطح مكتب بعيد لبروتوكولات RDP وVNC وSSH وSPICE."
+description = "يفتح هنا شاشة جهاز ويندوز أو خادم."
 
 [app.anki]
 description = "احفظ الكلمات والمعلومات ببطاقات تعود في وقتها."

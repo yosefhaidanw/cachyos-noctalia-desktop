@@ -103,16 +103,16 @@ description = "استخدام بطاقة AMD بالتفصيل: ذاكرة الف
 description = "ربط أزرار ذراع التحكم بلوحة المفاتيح والفأرة للألعاب التي لا تدعم الأذرع."
 
 [app.jetbrains-toolbox]
-description = "تثبيت وتحديث IntelliJ وPyCharm وCLion وRider وغيرها من بيئات JetBrains."
+description = "يثبّت IntelliJ وPyCharm وأخواتهما ويحدّثها."
 
 [app.dbeaver]
-description = "عميل SQL شامل لـ PostgreSQL وMySQL وSQLite وغيرها."
+description = "يعرض بيانات أي قاعدة بيانات تقريبًا ويعدّلها."
 
 [app.zellij]
-description = "مُضاعِف طرفية باختصارات واضحة سهلة الاكتشاف (بديل tmux)."
+description = "عدة طرفيات في نافذة واحدة، ومفاتيحها معروضة أمامك."
 
 [app.yazi]
-description = "مدير ملفات فائق السرعة في الطرفية مع معاينة الصور."
+description = "يتصفح مجلداتك في الطرفية مع معاينة الصور."
 
 [app.gnome-text-editor]
 description = "محرر نصوص بسيط يحتفظ بما كُتب حتى إن لم يُحفظ."
@@ -121,7 +121,7 @@ description = "محرر نصوص بسيط يحتفظ بما كُتب حتى إن
 description = "محرر نصوص صغير وبسيط مثل المفكرة في ويندوز."
 
 [app.kitty]
-description = "طرفية غنية بالميزات مسرَّعة بالبطاقة، مع بروتوكول رسوميات وتقسيم النوافذ."
+description = "طرفية سريعة تعرض الصور وتقسم نافذتها."
 
 [app.kdiskmark]
 description = "قياس أداء وحدات التخزين على طريقة CrystalDiskMark."
@@ -153,14 +153,14 @@ description = "سمة أيقونات مسطّحة شائعة مع ألوان م�
 description = "محرك سمات Qt مبني على SVG، لكثير من سمات المجتمع."
 
 [app.quickemu]
-description = "أمر واحد لتنزيل أجهزة Windows وmacOS وLinux افتراضية محسّنة وتشغيلها."
+description = "ينزّل نظامًا آخر ويشغّله بأمر واحد."
 
 [app.krdc]
-description = "عميل سطح المكتب البعيد في KDE ‏(RDP وVNC) وخادم مشاركة سطح المكتب."
+description = "يفتح شاشة جهاز آخر هنا، أو يشارك شاشتك."
 notes = "Plasma 6 فيه أيضًا خادم RDP مدمج (إعدادات النظام > سطح المكتب البعيد، krdp)."
 
 [app.parsec]
-description = "سطح مكتب بعيد وبث ألعاب بتأخير منخفض (العميل يعمل جيدًا على Linux)."
+description = "تلعب به على جهاز آخر من هنا، بلا تأخير يُذكر."
 notes = "يمكن لـ Linux أن يكون عميلًا فقط، لا مضيفًا."
 
 [app.alpaca]
@@ -561,115 +561,115 @@ description = "اختبار تحمّل المعالج والبطاقة والذ�
 notes = "مجاني للاستخدام الشخصي."
 
 [app.intellij-idea]
-description = "بيئة JetBrains لتطوير Java وKotlin، مبنية من الشيفرة المفتوحة."
+description = "اكتب البرامج بلغتي Java وKotlin."
 
 [app.pycharm]
-description = "بيئة JetBrains لتطوير Python."
+description = "اكتب البرامج بلغة Python، ومعك مساعدة أثناء الكتابة."
 
 [app.android-studio]
-description = "البيئة الرسمية لتطوير تطبيقات Android."
+description = "اصنع تطبيقات Android وجرّبها على جهازك."
 notes = "نسخة Flathub يصونها المجتمع (غير موثّقة). تُوزَّع وفق شروط Android Studio."
 
 [app.qtcreator]
-description = "بيئة تطوير لـ C++‎ وQt/QML."
+description = "اكتب البرامج بلغة C++‎ وصمّم نوافذها."
 
 [app.sublime-text]
-description = "محرر نصوص سريع قابل للتوسيع مع المؤشرات المتعددة."
+description = "محرّر سريع للشيفرة والنصوص، وللملفات الضخمة أيضًا."
 notes = "تقييم غير محدود مع تذكير بالشراء."
 
 [app.cursor]
-description = "محرر شيفرة بالذكاء الاصطناعي مبني على VS Code."
+description = "محرّر شيفرة يكتب معك فيه الذكاء الاصطناعي."
 
 [app.emacs]
-description = "محرر قابل للتوسيع وبيئة Lisp (بناء أصلي لـ Wayland)."
+description = "محرّر يمكن أن يصبح أي شيء تقريبًا بعد تعلّمه."
 
 [app.neovide]
-description = "واجهة رسومية لـ Neovim مسرَّعة بالبطاقة."
+description = "Neovim في نافذة خاصة به وبحركة سلسة."
 
 [app.geany]
-description = "بيئة تطوير ومحرر نصوص خفيف وسريع مع الإضافات."
+description = "محرّر صغير وسريع للبرمجة."
 
 [app.notepadnext]
-description = "إعادة بناء متعددة المنصات لـ Notepad++‎."
+description = "يحرّر النصوص والشيفرة ويشبه Notepad++‎."
 
 [app.godot]
-description = "محرك ألعاب مفتوح المصدر للألعاب ثنائية وثلاثية الأبعاد."
+description = "اصنع ألعابك ثنائية وثلاثية الأبعاد."
 
 [app.unity-hub]
-description = "تثبيت إصدارات محرر Unity وإدارتها مع المشاريع."
+description = "يثبّت Unity لصنع الألعاب ويجمع مشاريعك."
 notes = "نسخة Flathub غير رسمية؛ وحزمة AUR تعيد تحزيم ملف ‎.deb من Unity."
 
 [app.github-desktop]
-description = "واجهة Git بسيطة لمستودعات GitHub."
+description = "أرسل عملك إلى GitHub بالنقر، بلا أوامر."
 
 [app.gitkraken]
-description = "عميل Git مرئي مع رسم بياني للإيداعات وأداة دمج."
+description = "يرسم تاريخ شيفرتك خطوطًا ملوّنة."
 notes = "مجاني للمستودعات العامة؛ والمستودعات الخاصة تحتاج خطة مدفوعة."
 
 [app.postman]
-description = "منصة API لبناء طلبات HTTP واختبارها."
+description = "يجرّب الطلبات التي ترسلها البرامج إلى الخوادم."
 
 [app.bruno]
-description = "عميل API يعمل دون اتصال أولًا، ويحفظ المجموعات كملفات نصية عادية."
+description = "يجرّب طلبات الخوادم ويحفظها ملفات عادية."
 
 [app.sqlitebrowser]
-description = "إنشاء قواعد بيانات SQLite وتصفّحها وتحريرها."
+description = "يفتح قواعد SQLite كجداول يمكنك تعديلها."
 
 [app.beekeeper-studio]
-description = "محرر SQL ومدير قواعد بيانات لـ MySQL وPostgres وSQLite وغيرها."
+description = "يعرض قواعد البيانات في نافذة واضحة."
 
 [app.pgadmin]
-description = "منصة إدارة وتطوير لـ PostgreSQL."
+description = "يدير قواعد بيانات PostgreSQL."
 
 [app.freelens]
-description = "بيئة تطوير لـ Kubernetes (نسخة مفتوحة المصدر من Lens)."
+description = "يعرض ما يعمل في عنقود Kubernetes."
 
 [app.arduino-ide]
-description = "البيئة الرسمية لتطوير Arduino واللوحات المتوافقة."
+description = "يكتب البرامج وينقلها إلى لوحة Arduino."
 
 [app.ghidra]
-description = "حزمة الهندسة العكسية للبرمجيات من NSA."
+description = "يفكّك البرامج الجاهزة لترى كيف تعمل."
 
 [app.imhex]
-description = "محرر ست عشري للمهندسين العكسيين، مع لغة أنماط."
+description = "يعرض بايتات الملف واحدًا واحدًا وما تعنيه."
 
 [app.alacritty]
-description = "محاكي طرفية سريع مسرَّع بالبطاقة، يُضبط بملف TOML."
+description = "طرفية سريعة لا شيء حولها."
 
 [app.wezterm]
-description = "طرفية ومُضاعِف مسرَّعان بالبطاقة، يُضبطان بلغة Lua."
+description = "طرفية بألسنة وأقسام، تُضبط من ملف واحد."
 
 [app.foot]
-description = "طرفية سريعة وخفيفة أصلية لـ Wayland."
+description = "طرفية صغيرة تفتح فورًا."
 
 [app.yakuake]
-description = "طرفية Konsole منسدلة لـ KDE (على طريقة Quake، المفتاح F12)."
+description = "طرفية تنزل من أعلى الشاشة عند الضغط على F12."
 
 [app.warp-terminal]
-description = "طرفية بالكتل وبحث عن الأوامر بالذكاء الاصطناعي وسير عمل مشتركة."
+description = "طرفية يساعدك فيها الذكاء الاصطناعي على إيجاد الأمر."
 notes = "برنامج مغلق المصدر؛ وتسجيل الدخول بحساب اختياري."
 
 [app.zsh]
-description = "صدفة Z مع الاقتراحات التلقائية وتلوين الصياغة والإكمال."
+description = "طريقة أخرى لكتابة الأوامر، باقتراحات وألوان."
 notes = "لا يغيّر صدفة تسجيل الدخول؛ شغّل chsh بنفسك إن أردت ذلك."
 
 [app.tmux]
-description = "مُضاعِف طرفية: قسّم الأجزاء وأبقِ الجلسات تعمل."
+description = "يُبقي الطرفيات تعمل بعد إغلاق النافذة."
 
 [app.helix]
-description = "محرر طرفية بالأوضاع مع LSP وtree-sitter مدمجين."
+description = "محرّر شيفرة في الطرفية، جاهز بلا ضبط."
 
 [app.tealdeer]
-description = "عميل tldr سريع: أمثلة قصيرة وعملية للأوامر."
+description = "يعرض أمثلة قصيرة لأي أمر: اكتب tldr ثم اسمه."
 
 [app.atuin]
-description = "سجل أوامر الصدفة قابل للبحث في SQLite مع مزامنة مشفّرة اختيارية."
+description = "يجد كل أمر كتبته من قبل بمفتاحي Ctrl+R."
 
 [app.ncdu]
-description = "محلّل تفاعلي لاستخدام القرص في الطرفية."
+description = "يعرض في الطرفية المجلدات التي تملأ القرص."
 
 [app.topgrade]
-description = "يحدّث كل شيء دفعة واحدة: pacman وAUR وFlatpak والبرامج الثابتة وأدوات التطوير."
+description = "يحدّث كل ما على جهازك بأمر واحد."
 notes = "حزمة ‎-bin من AUR."
 
 [app.nautilus]
@@ -828,17 +828,17 @@ notes = "بلا واجهة رسومية؛ شغّل onedrive مرة لتسجيل 
 description = "يشارك الموسيقى مع الآخرين عبر شبكة Soulseek."
 
 [app.anydesk]
-description = "سطح مكتب بعيد مغلق المصدر للدعم والوصول."
+description = "شاهد جهازًا آخر وتحكّم به، أو دع غيرك يساعدك."
 notes = "الوصول غير المراقَب إلى جلسة Wayland محدود."
 
 [app.deskflow]
-description = "مشاركة لوحة مفاتيح وفأرة واحدة بين عدة حواسيب (خليفة Synergy)."
+description = "فأرة ولوحة مفاتيح واحدة لعدة أجهزة على المكتب."
 
 [app.scrcpy]
-description = "عرض شاشة هاتف Android والتحكم فيه عبر USB أو Wi-Fi."
+description = "يعرض هاتف Android هنا وتتحكم فيه."
 
 [app.winboat]
-description = "تشغيل تطبيقات Windows في حاوية بنوافذ مندمجة مع سطح المكتب."
+description = "يشغّل برامج ويندوز في نوافذ بجانب برامجك."
 notes = "إصدار تجريبي؛ يحتاج Docker (أو Podman) وKVM. ينزّل صورة Windows عند أول تشغيل."
 
 [app.kstars]
@@ -1109,7 +1109,7 @@ description = "محرّر بسيط للغتي C وC++‎، معروف في ال�
 notes = "اختر مترجم GCC حين يسأل أول مرة."
 
 [app.eclipse]
-description = "بيئة التطوير المعروفة للغة Java."
+description = "البيئة المعروفة لكتابة برامج Java."
 
 [app.mongodb-compass]
 description = "اعرض بيانات قاعدة MongoDB وعدّلها."
@@ -1129,11 +1129,11 @@ notes = "تعمل طابعات HP الحديثة كثيرًا من دونه. و�
 description = "يضبط أزرار جهاز Elgato Stream Deck."
 
 [app.qtscrcpy]
-description = "شاشة هاتفك Android على الحاسوب، بنافذة لكل الخيارات."
+description = "شاشة هاتفك Android هنا، وأزرار لكل شيء."
 notes = "فعّل تصحيح USB على الهاتف أولًا."
 
 [app.crossover]
-description = "يشغّل برامج ويندوز، بدعم من صانعي Wine."
+description = "يشغّل برامج ويندوز، مع دعم من صانعيه. مدفوع."
 notes = "مدفوع بعد 14 يومًا. ابحث عن برنامجك في قائمته قبل الشراء."
 
 [app.windscribe]
