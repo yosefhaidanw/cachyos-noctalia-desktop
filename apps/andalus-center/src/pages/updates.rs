@@ -911,7 +911,7 @@ fn sample() -> (Pending, After) {
 
 fn invented() -> Known {
     let (pending, after) = sample();
-    let mut k = Known { pending, after, before: history::system_updates(), snapshot: true, lock: super::unlock::now(), ..Default::default() };
+    let mut k = Known { pending, after, before: history::made_up_updates(), snapshot: true, lock: super::unlock::now(), ..Default::default() };
     // =none, never, old, done, restart, busy, bad, failed, left: the other states of the page (and
     // ANDALUS_CENTER_FAKE_LOCK=left)
     let now = times::now();

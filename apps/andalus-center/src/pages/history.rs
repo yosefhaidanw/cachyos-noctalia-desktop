@@ -149,6 +149,11 @@ pub(super) fn system_updates() -> Vec<SystemUpdate> {
     if !dashinfo::fake() {
         return sysupdates::all(&Env::here());
     }
+    made_up_updates()
+}
+
+/// Two updates for pictures and tests, whatever the log of this PC says.
+pub(super) fn made_up_updates() -> Vec<SystemUpdate> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
     let now = now - now % 86_400 + 30_000;
     let what = ["linux-cachyos (7.3.9-1 -> 7.3.10-1)", "mesa (1:26.0.0-1 -> 1:26.0.1-1)", "firefox (145.0-1 -> 146.0-1)"].map(String::from).to_vec();
