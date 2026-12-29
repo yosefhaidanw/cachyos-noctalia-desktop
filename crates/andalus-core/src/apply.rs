@@ -94,7 +94,7 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
     }
     // removals after every installation of the root job (the helper skips them when one failed);
     // what an AUR build or a web app replaces waits for it (a second root step after those)
-    let mut now = vec![];
+    let (mut now, mut flat) = (vec![], vec![]);
     for r in &plan.remove {
         let by = r.replaced_by.as_deref().and_then(|id| plan.apps.iter().find(|a| a.id == id));
         match by {
@@ -108,11 +108,15 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
                 let url = if a.via == "webapp" { app.and_then(|x| x.webapp.as_ref().map(|w| w.url.clone())).or_else(|| a.items.first().cloned()) } else { None };
                 w.late.push(LateRemoval { package: r.package.clone(), app: a.id.clone(), name: a.name.clone(), packages, url });
             }
+            _ if r.flatpak => flat.push(r.package.clone()),
             _ => now.push(r.package.clone()),
         }
     }
     if !now.is_empty() {
         ops.push(RootOp::Remove { packages: now });
+    }
+    if !flat.is_empty() {
+        ops.push(RootOp::FlatpakRemove { apps: flat });
     }
     w.aur = plan.aur.clone();
     for (id, url) in &plan.webapps {
@@ -1136,6 +1140,7 @@ pub(crate) fn plan_undo_of(run: &str, entries: Vec<Entry>) -> Undo {
             }
             "packages" => not.push(t!("undo_packages", "installed packages stay (remove them with pacman if wanted): {}", &e.key)),
             "removed" => not.push(t!("undo_removed", "removed packages are not reinstalled automatically: sudo pacman -S {}", &e.key)),
+            "removed_flatpak" => not.push(t!("undo_removed_flatpak", "removed Flatpak apps are not brought back automatically (what they kept is still there): flatpak install flathub {}", &e.key)),
             "drivers" => {
                 let p = if e.key.is_empty() { "<profile>".to_string() } else { e.key.replace(' ', ", ") };
                 not.push(t!("undo_drivers", "driver profiles stay installed ({}); remove one with: sudo chwd -r <profile>", p))
@@ -1389,7 +1394,7 @@ value = "Darkly"
         let plan = Plan {
             profile: "p".into(),
             pacman: vec!["keyd".into(), "vlc".into()],
-            remove: vec![Removal { package: "dolphin".into(), reason: "r".into(), replaced_by: None }],
+            remove: vec![Removal { package: "dolphin".into(), reason: "r".into(), replaced_by: None, flatpak: false }],
             flatpak: vec!["com.usebottles.bottles".into()],
             tweaks: vec![TweakChange { id: "k".into(), name: "K".into(), root: true, risk: vec![], steps: vec![], actions: vec![1, 2, 3] }],
             ..Default::default()
@@ -1410,7 +1415,7 @@ value = "Darkly"
     }
 
     fn removal(pkg: &str, by: Option<&str>) -> Removal {
-        Removal { package: pkg.into(), reason: "r".into(), replaced_by: by.map(str::to_string) }
+        Removal { package: pkg.into(), reason: "r".into(), replaced_by: by.map(str::to_string), flatpak: false }
     }
 
     #[test]

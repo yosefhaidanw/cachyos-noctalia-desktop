@@ -266,7 +266,7 @@ calls it.
 | `andalus-desktop.sh` | Andalus Studio for this user: retires 0.3, installs the icon, launchers and the user unit (pointing at `/usr/bin` or `~/.local/bin`), layouts and overlays, taskbar previews, Smooch and its fontconfig rule, and the lock screen (Plasma 6.8 only). It enables the reviewed plugins once, builds the index, and sets Canvas the first time only | 0 |
 | `shortcuts.sh` | Windows-style shortcuts. The check parses the `SHORTCUTS` table with `ast` and compares it with `kglobalshortcutsrc`. Applying needs the session D-Bus | 0 |
 | `desktop-menu.sh` | Removes Plasma panel containments and cleans the desktop right-click menu. It restarts plasmashell only when something changed. `ANDALUS_PANELS=keep` leaves the panels | 0 |
-| `brave-user.sh` | Brave profile part: Shields Aggressive, new-tab widgets off, Privacy Badger + Consent-O-Matic, default browser, WhatsApp app launcher + autostart. Brave must be closed | 0 |
+| `brave-user.sh` | Brave profile part: Shields Aggressive, new-tab widgets off, Privacy Badger + Consent-O-Matic, name and icon of the WhatsApp launcher. It leaves the default browser and the autostart alone. Brave must be closed | 0 |
 | `wallpapers.sh` | **~1.4 GB download.** dharmx + D3Ext (deduplicated against what is already there) + the reviewed extras + CREDITS. It downloads only what is missing and moves reviewed-out images to the backup | 0 |
 | `mangohud-config.sh` | `~/.config/MangoHud/MangoHud.conf` (with this home's path) + `~/MangoHud` | 0 |
 | `hello-autostart-off.sh` | Removes `~/.config/autostart/cachyos-hello.desktop` (a copy from `/etc/skel`; CachyOS Hello stays installed) | 1: still present here |

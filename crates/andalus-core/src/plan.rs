@@ -34,6 +34,9 @@ pub struct Removal {
     /// the package is only removed once that app is installed (see [`crate::apply::prepare`])
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaced_by: Option<String>,
+    /// `package` is the id of a system-wide Flatpak
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flatpak: bool,
 }
 
 /// An app that becomes the default for its role (a user-side step, no root).
@@ -470,7 +473,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             let app = cat.app(id).unwrap();
             for r in &app.replaces {
                 if sys.packages.contains_key(r) && !wanted.contains(r) && !plan.remove.iter().any(|x| &x.package == r) {
-                    plan.remove.push(Removal { package: r.clone(), reason: t!("replaced_by", "replaced by {}", app_arg(app)), replaced_by: Some(app.id.clone()) });
+                    plan.remove.push(Removal { package: r.clone(), reason: t!("replaced_by", "replaced by {}", app_arg(app)), replaced_by: Some(app.id.clone()), flatpak: false });
                 }
             }
         }
@@ -491,7 +494,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                 if profile.replace_defaults && !keep && o.removable() {
                     for p in &o.packages {
                         if !wanted.contains(p) && !plan.remove.iter().any(|x| &x.package == p) {
-                            plan.remove.push(Removal { package: p.clone(), reason: t!("replaced_by", "replaced by {}", app_arg(def)), replaced_by: Some(def.id.clone()) });
+                            plan.remove.push(Removal { package: p.clone(), reason: t!("replaced_by", "replaced by {}", app_arg(def)), replaced_by: Some(def.id.clone()), flatpak: false });
                         }
                     }
                     continue;
@@ -528,8 +531,17 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
         }
     }
     for r in &profile.remove {
+        if sys.flatpaks.contains(r) {
+            // (the helper only touches what is there for the whole PC)
+            if sys.flatpaks_own.contains(r) {
+                plan.warnings.push(t!("stays_own_flatpak", "{} stays: it is installed for your account only (flatpak uninstall --user {})", r.as_str(), r.as_str()));
+            } else if !plan.remove.iter().any(|x| &x.package == r) {
+                plan.remove.push(Removal { package: r.clone(), reason: t!("in_profile", "listed in the profile"), replaced_by: None, flatpak: true });
+            }
+            continue;
+        }
         if sys.packages.contains_key(r) && !plan.remove.iter().any(|x| &x.package == r) {
-            plan.remove.push(Removal { package: r.clone(), reason: t!("in_profile", "listed in the profile"), replaced_by: None });
+            plan.remove.push(Removal { package: r.clone(), reason: t!("in_profile", "listed in the profile"), replaced_by: None, flatpak: false });
         }
     }
 
@@ -635,7 +647,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                         }
                         for r in rm {
                             pkg_by.insert(r.clone(), my_name.clone());
-                            plan.remove.push(Removal { package: r, reason: t!("by_tweak", "tweak {}", Arg::data("tweak", &t.id, "name", &t.id)), replaced_by: None });
+                            plan.remove.push(Removal { package: r, reason: t!("by_tweak", "tweak {}", Arg::data("tweak", &t.id, "name", &t.id)), replaced_by: None, flatpak: false });
                         }
                         continue;
                     }
@@ -645,7 +657,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                         for r in crate::tweaks::orphans(&said, crate::tweaks::named_packages()) {
                             // never an "orphan" the profile itself wants
                             if !(wanted.contains(r) || pacman.contains(r) || profile_wants.contains(r) || plan.remove.iter().any(|x| x.package == r)) {
-                                plan.remove.push(Removal { package: r.to_string(), reason: t!("orphan", "orphan (no longer needed)"), replaced_by: None });
+                                plan.remove.push(Removal { package: r.to_string(), reason: t!("orphan", "orphan (no longer needed)"), replaced_by: None, flatpak: false });
                             }
                         }
                         // (a step that would do nothing came back after every run)
@@ -727,18 +739,29 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
     // whoever asked for it: one protected package would make the helper refuse the whole job
     let warnings = &mut plan.warnings;
     plan.remove.retain(|r| {
-        let keep = crate::job::protected(&r.package);
+        let keep = !r.flatpak && crate::job::protected(&r.package);
         if keep {
             warnings.push(t!("remove_protected", "{} stays: the system needs it", r.package.as_str()));
         }
         !keep
     });
     plan.remove.retain(|r| {
-        let chosen = wanted.contains(&r.package) || pacman.contains(&r.package) || aur.contains(&r.package);
+        let chosen = wanted.contains(&r.package) || pacman.contains(&r.package) || aur.contains(&r.package) || flatpak.contains(&r.package);
         if chosen {
             dropped.push(r.package.clone());
         }
         !chosen
+    });
+    // what something that stays needs, stays: pacman would refuse the whole step. (A replacement
+    // may provide what is needed: that is only known once it is there.)
+    let mut going: Vec<String> = plan.remove.iter().filter(|r| !r.flatpak).map(|r| r.package.clone()).collect();
+    let held = sys.held_back(&mut going);
+    plan.remove.retain(|r| {
+        let by = held.iter().find(|(p, _)| *p == r.package).filter(|_| !r.flatpak && r.replaced_by.is_none());
+        if let Some((p, by)) = by {
+            plan.warnings.push(t!("stays_installed", "{} stays installed: {} depends on it", p.as_str(), by.join(", ")));
+        }
+        by.is_none()
     });
     for p in dropped {
         plan.warnings.push(t!("remove_chosen", "{} is not removed: a chosen app needs it", p.as_str()));
@@ -1294,6 +1317,24 @@ packages = ["andalus-test-haruna"]
         assert!(plan.remove.is_empty(), "{plan}");
         assert_eq!(plan.kept[0].reason.to_string(), "needed by andalus-test-meta");
         assert_eq!(plan.warnings.len(), 1);
+    }
+
+    #[test]
+    fn what_is_needed_stays_and_a_flatpak_can_go() {
+        let c = Catalog::parse(CAT).unwrap();
+        let mut s = sys(&["codec", "player", "alone"]);
+        s.packages.get_mut("player").unwrap().depends = vec!["codec".into()];
+        s.flatpaks = ["org.a.App", "org.b.Own"].map(String::from).into();
+        s.flatpaks_own = ["org.b.Own".to_string()].into();
+        let remove = ["codec", "alone", "org.a.App", "org.b.Own"].map(String::from).to_vec();
+        let p = Profile { name: "x".into(), remove, ..Default::default() };
+        let plan = build(&p, &c, &[], &s).unwrap();
+        assert_eq!(plan.remove.iter().map(|r| (r.package.as_str(), r.flatpak)).collect::<Vec<_>>(), [("alone", false), ("org.a.App", true)]);
+        let w = plan.warnings.iter().map(|w| w.to_string()).collect::<Vec<_>>().join("|");
+        assert!(w.contains("codec stays installed: player depends on it") && w.contains("org.b.Own stays"), "{w}");
+        // together with what needs it, it goes
+        let p = Profile { name: "x".into(), remove: vec!["codec".into(), "player".into()], ..Default::default() };
+        assert_eq!(build(&p, &c, &[], &s).unwrap().remove.len(), 2);
     }
 
     #[test]

@@ -149,6 +149,10 @@ impl Waiting {
         };
         let mut remove: Vec<String> = vec![];
         for a in self.remove.iter().filter_map(|id| ctx.cat.app(id)) {
+            if ctx.installed.get(&a.id) == Some(&"flatpak") {
+                remove.push(a.packages.flatpak.clone());
+                continue;
+            }
             for real in a.packages.pacman.iter().chain(&a.packages.aur).flat_map(|p| ctx.sys.satisfied_by(p)) {
                 if !remove.contains(&real) {
                     remove.push(real);

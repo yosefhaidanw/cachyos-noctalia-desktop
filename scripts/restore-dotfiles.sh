@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copy the portable dotfiles into $HOME (with a timestamped backup in ~/Backups of anything replaced),
-# rewrite /home/akrab -> $HOME, then enable the Noctalia user service.
+# write $HOME for @HOME@ in them, then enable the Noctalia user service.
 # Hardware-specific reference files (kwinoutputconfig.json, plasma-org.kde.plasma.desktop-appletsrc,
 # kglobalshortcutsrc, kdeglobals, kwinrc, noctalia settings.toml) are NOT copied: the apply-*.sh/py
 # scripts set those key by key.

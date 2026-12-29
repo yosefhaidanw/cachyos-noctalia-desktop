@@ -108,6 +108,18 @@ pub const PLURALS: &[Plural] = &[
         ["إزالة الحزم", "إزالة حزمة واحدة", "إزالة حزمتين", "إزالة {n} حزم", "إزالة {n} حزمةً", "إزالة {n} حزمة"],
     ),
     (
+        "ap.t_flatpak_out",
+        ["Remove 1 Flatpak app", "Remove {n} Flatpak apps"],
+        [
+            "إزالة تطبيقات Flatpak",
+            "إزالة تطبيق واحد من Flatpak",
+            "إزالة تطبيقين من Flatpak",
+            "إزالة {n} تطبيقات من Flatpak",
+            "إزالة {n} تطبيقًا من Flatpak",
+            "إزالة {n} تطبيق من Flatpak",
+        ],
+    ),
+    (
         "ap.t_flatpak",
         ["Install 1 Flatpak app", "Install {n} Flatpak apps"],
         [
