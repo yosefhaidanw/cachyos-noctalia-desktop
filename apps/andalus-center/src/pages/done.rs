@@ -394,7 +394,30 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         room.append(&part);
         b
     };
+    // what this was for, where the page that asked for it said so
+    let then = match st.pending.borrow().as_ref() {
+        Some(Pending::Profile { next: Some(n), .. }) if ok && r.is_some() => Some(n.clone()),
+        _ => None,
+    };
     if let Some(s) = &r {
+        // a new app that is of no use before one step (the setup brings many and has a way on of its own)
+        if !wizard && !s.undo {
+            for (id, name, _) in report.apps.iter().filter(|a| a.2 == Mark::Done) {
+                if then.is_some() {
+                    break;
+                }
+                let w = Rc::downgrade(st);
+                let leave = move || {
+                    if let Some(st) = w.upgrade() {
+                        st.apply.replace(None);
+                        st.pending.replace(None);
+                    }
+                };
+                if let Some(step) = super::apps::about::first_row_of(st, id, name, leave) {
+                    room.append(&step);
+                }
+            }
+        }
         // the same choices again: Review plans only what is still missing
         if !ok && !s.undo && matches!(st.pending.borrow().as_ref(), Some(Pending::Profile { .. })) {
             if let Some(b) = next(tr("a6.retry"), tr("a6.retry_d"), Some((tr("a6.retry_btn"), true))) {
@@ -495,11 +518,6 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             }
         });
     } else {
-        // what this was for comes first, where the page that asked for it said so
-        let then = match st.pending.borrow().as_ref() {
-            Some(Pending::Profile { next: Some(n), .. }) if ok && r.is_some() => Some(n.clone()),
-            _ => None,
-        };
         st.set_next(then.as_ref().map_or(tr("done.back"), |t| t.0.as_str()), "suggested");
         let w = Rc::downgrade(st);
         st.on_next(move || {
