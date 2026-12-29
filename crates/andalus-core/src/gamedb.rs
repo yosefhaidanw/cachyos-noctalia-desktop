@@ -94,6 +94,12 @@ impl Rating {
         Some(Rating { tier: Some(tier("tier")?), newer: tier("trendingTier"), reports: v.get("total").and_then(Value::as_u64).unwrap_or(0).min(u32::MAX.into()) as u32, at })
     }
 
+    /// The medal that counts: what the newer reports say, where they say something. An update can
+    /// break a game or mend it, and the medal over all the years learns that late.
+    pub fn now(&self) -> Option<Tier> {
+        self.newer.filter(|t| *t != Tier::Pending).or(self.tier)
+    }
+
     pub fn is_old(&self, now: i64) -> bool {
         !(0..FRESH * 86_400).contains(&(now - self.at))
     }
@@ -361,16 +367,25 @@ fn is_picture(p: &Path) -> bool {
     std::fs::read(p).is_ok_and(|b| b.starts_with(&[0xff, 0xd8, 0xff]) || b.starts_with(b"\x89PNG") || b.starts_with(b"RIFF"))
 }
 
-/// The picture Steam itself keeps of a game in the library.
-pub fn steams_own(home: &Path, id: u32) -> Option<PathBuf> {
+/// A picture in Steam's own store of them, by the first of these names that is there.
+fn steam_keeps(home: &Path, id: u32, names: &[&str]) -> Option<PathBuf> {
     [".local/share/Steam", ".steam/steam", ".var/app/com.valvesoftware.Steam/.local/share/Steam", ".var/app/com.valvesoftware.Steam/data/Steam", "snap/steam/common/.local/share/Steam"].iter().find_map(|root| {
         let d = home.join(root).join("appcache/librarycache");
         let folder = d.join(id.to_string());
-        const NAMES: [&str; 2] = ["header.jpg", "library_header.jpg"];
-        let here = NAMES.iter().map(|n| folder.join(n)).chain([d.join(format!("{id}_header.jpg"))]).find(|p| p.is_file());
+        let here = names.iter().map(|n| folder.join(n)).chain(names.iter().map(|n| d.join(format!("{id}_{n}")))).find(|p| p.is_file());
         // (newer ones lie in a folder named by what is in them)
-        here.or_else(|| std::fs::read_dir(&folder).ok()?.flatten().filter(|e| e.path().is_dir()).find_map(|e| NAMES.iter().map(|n| e.path().join(n)).find(|p| p.is_file())))
+        here.or_else(|| std::fs::read_dir(&folder).ok()?.flatten().filter(|e| e.path().is_dir()).find_map(|e| names.iter().map(|n| e.path().join(n)).find(|p| p.is_file())))
     })
+}
+
+/// The wide picture Steam itself keeps of a game in the library.
+pub fn steams_own(home: &Path, id: u32) -> Option<PathBuf> {
+    steam_keeps(home, id, &["header.jpg", "library_header.jpg"])
+}
+
+/// The upright one (two wide, three high), which not every game has.
+pub fn steams_upright(home: &Path, id: u32) -> Option<PathBuf> {
+    steam_keeps(home, id, &["library_600x900.jpg", "library_capsule.jpg"])
 }
 
 fn pics() -> PathBuf {
