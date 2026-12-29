@@ -44,8 +44,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("or.firewall_d", "Who may reach this PC from the network.", "من يمكنه الوصول إلى هذا الجهاز من الشبكة."),
     // games
     ("or.play", "My games", "ألعابي"),
-    ("or.gaming", "Settings for games", "إعدادات للألعاب"),
-    ("or.eac", "Anti-cheat", "مكافحة الغش"),
+    ("or.gaming", "While you play", "أثناء اللعب"),
+    ("or.eac", "Online games", "الألعاب الجماعية"),
     // the computer
     ("or.parts", "Overview", "نظرة عامة"),
     ("or.heat", "Heat and fans", "الحرارة والمراوح"),

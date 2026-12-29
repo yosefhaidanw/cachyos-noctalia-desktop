@@ -1,14 +1,10 @@
 //! Strings added for the eac work (same format as strings.rs: key, English, Arabic).
 pub const STRINGS: &[(&str, &str, &str)] = &[
     ("page.eac", "Easy Anti-Cheat", "مكافحة الغش \u{2066}EAC\u{2069}"),
-    ("eac.title", "Easy Anti-Cheat (EAC)", "مكافحة الغش \u{2066}Easy Anti-Cheat (EAC)\u{2069}"),
-    ("eac.sub", "Answer two questions; the guide shows only the steps that apply to you.", "أجب عن سؤالين، ويعرض الدليل الخطوات التي تخصّك فقط."),
+    ("eac.title", "Set up Fortnite", "تجهيز Fortnite"),
+    ("eac.sub", "Also for another game that asks for the EAC start-up", "وأيضًا للعبة أخرى تطلب إقلاع EAC"),
     ("eac.recheck", "Check again", "إعادة الفحص"),
     // the questions
-    ("eac.q_game", "What do you want to play?", "ماذا تريد أن تلعب؟"),
-    ("eac.q_game_eac", "Fortnite, or a game that asks for the EAC boot", "Fortnite، أو لعبة تطلب إقلاع EAC"),
-    ("eac.q_game_other", "Another game with Easy Anti-Cheat", "لعبة أخرى تستعمل Easy Anti-Cheat"),
-    ("eac.q_game_guess", "Chosen because this PC already has part of the EAC setup. Change it if it is wrong.", "اختير هذا لأن جزءًا من إعداد EAC موجود على هذا الحاسوب. غيّره إن لم يكن صحيحًا."),
     ("eac.q_win", "Is Windows also installed on this PC?", "هل Windows مثبّت أيضًا على هذا الحاسوب؟"),
     ("eac.q_win_yes", "Yes, next to CachyOS", "نعم، إلى جانب CachyOS"),
     ("eac.q_win_no", "No, only CachyOS", "لا، CachyOS فقط"),
@@ -19,16 +15,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("eac.why_parts", "Windows partitions", "أقسام Windows"),
     ("eac.list_sep", ", ", "، "),
     // another game: nothing to set up
-    ("eac.pr_title", "Nothing to set up", "لا شيء يحتاج إلى إعداد"),
-    ("eac.pr_d", "Most games with Easy Anti-Cheat that support Linux run through Proton in your normal system: no Secure Boot, no separate boot.", "معظم الألعاب التي تستعمل Easy Anti-Cheat وتدعم لينكس تعمل عبر Proton في نظامك المعتاد: بلا Secure Boot وبلا إقلاع منفصل."),
-    ("eac.pr_steps", "How to play", "طريقة اللعب"),
-    ("eac.pr_1", "Start it from Steam or Heroic", "شغّلها من Steam أو Heroic"),
-    ("eac.pr_1_d", "Install the game as usual. Steam uses Proton by itself for Windows games; Heroic does the same for Epic and GOG.", "ثبّت اللعبة كالمعتاد. يستعمل Steam طبقة Proton تلقائيًا لألعاب Windows، ويفعل Heroic الشيء نفسه لألعاب Epic وGOG."),
-    ("eac.pr_2", "If it refuses to start", "إن رفضت البدء"),
-    ("eac.pr_2_d", "The game's developer decides whether its anti-cheat accepts Linux. Look the game up in the list below, ideally before buying.", "مطوّر اللعبة هو من يقرّر هل يقبل نظام مكافحة الغش لينكس. ابحث عن اللعبة في القائمة أدناه، ويُفضَّل ذلك قبل الشراء."),
-    ("eac.pr_3", "If it asks for the EAC boot", "إن طلبت إقلاع EAC"),
-    ("eac.pr_3_d", "Choose the first answer above: the guide then shows the steps for the separate, locked-down boot.", "اختر الإجابة الأولى أعلاه، وسيعرض الدليل خطوات الإقلاع المنفصل المُحكَم."),
-    ("eac.pr_awacy", "Which games work: Are We Anti-Cheat Yet?", "الألعاب التي تعمل: \u{2066}Are We Anti-Cheat Yet?\u{2069}"),
     // summary
     ("eac.sum_in", "You are in the EAC environment", "أنت الآن في بيئة EAC"),
     ("eac.sum_in_d", "Check it with eac-status below, then start the Epic Games Launcher and play. Restart to return to your normal system.", "تحقق منها بالأمر eac-status أدناه، ثم شغّل Epic Games Launcher والعب. أعد التشغيل للعودة إلى نظامك المعتاد."),

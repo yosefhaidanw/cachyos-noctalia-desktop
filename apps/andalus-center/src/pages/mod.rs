@@ -8,6 +8,7 @@ pub mod ask;
 #[allow(dead_code)] // (for the pages of Devices that are being built anew)
 pub mod canvas;
 pub mod center;
+pub mod cover;
 pub mod dashboard;
 pub(crate) mod dashinfo;
 pub mod devices;
@@ -15,6 +16,9 @@ pub mod did;
 pub mod done;
 pub mod eac;
 pub mod eac_run;
+pub mod gamedetails;
+pub mod gameknow;
+pub mod gameready;
 pub mod games;
 pub mod gear;
 pub mod home;
@@ -27,6 +31,7 @@ pub mod library;
 pub mod night;
 pub mod machine;
 mod lab;
+pub mod online;
 mod packs;
 #[allow(dead_code)] // (for the pages of Devices that are being built anew)
 pub mod night_day;
@@ -133,7 +138,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "center-look" => looks::build(st),
         "history" => center::history(st),
         "profiles" => center::profiles(st),
-        "eac" => eac::build(st),
+        "eac" => online::build(st),
         "windows" => windows::build(st),
         "phone" => phone::build(st),
         "troubleshoot" => trouble::build(st),

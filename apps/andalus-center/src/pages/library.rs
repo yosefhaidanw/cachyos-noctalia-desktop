@@ -1,65 +1,35 @@
-//! Games → "Will my game run?": the person's Steam library, read on this PC, and any game by its
-//! name, each with an answer, its reason, its source and its date. What is known about anti-cheat
-//! comes from AreWeAntiCheatYet's table, downloaded only when the person presses the button that
-//! says so and compared here. Steam's files are never changed.
-//!
-//! Every other game of Steam, the pictures and ProtonDB's medals come from the internet
-//! (`andalus_core::gamedb`), only while this page is open and only once the person has turned that on
-//! here. The library's own pictures are Steam's, on this PC already.
-use super::home::{heading, room, short};
-use crate::court::{Areas, Plan, Track, GAP};
+//! Games → My games: the person's own games, the last played first, each with one word on whether it
+//! runs; a press opens what is known and "Play" (gamedetails.rs). Steam's and Heroic's games are read
+//! on this PC. The same field finds any other game, in the table of games with an anti-cheat and,
+//! once the internet is turned on here, in Steam's store.
+use super::cover::Cover;
+use super::gamedetails;
+use super::gameknow::{fail_text, says, verdict_line, Game, Know, News};
+use super::gameready::{self, Point};
 use crate::engine::{self, Level};
-use crate::i18n::{is_arabic, tr, trf, trn};
-use crate::shelf::Head;
+use crate::glyph::Glyph;
+use crate::i18n::{tr, trn};
+use crate::kit::*;
 use crate::studio::Studio;
 use crate::theme::{self, Width};
-use crate::widgets::{self, label, ltr};
+use crate::widgets::{self, label};
 use adw::prelude::*;
-use andalus_core::anticheat::{self, Entry, Fail, Status, Table, Verdict, Way};
-use andalus_core::gamedb::{self, Hit, Rating, Tier};
+use andalus_core::anticheat::{self, Entry, Table};
+use andalus_core::gamedb::{self, Hit};
+use andalus_core::gameword::Kind;
 use andalus_core::steamlib::{self, Library};
-use gtk::{gdk, gio, glib};
+use andalus_core::{gameready as core, heroic, live};
+use gtk::{glib, pango};
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// So many games of the table that are not in the library, when a name is typed.
 const OTHERS: usize = 30;
 /// So many games that are not on Steam stand before Steam's own: the others after its first page.
 const AHEAD: usize = 4;
-/// The table's.
-const SIZE: &str = "0.5 MB";
-const CREDIT: &str = "AreWeAntiCheatYet, © 2021 Starz0r, Curve";
-
-/// c: the games, t: where the answers are from. (The columns of the launch line's page: the tabs
-/// stay where they are.)
-fn plan(w: Width) -> &'static Plan {
-    use Track::{Auto, Fr, Rem};
-    const S: Plan = Plan { cols: &[Fr(1.0)], rows: &[Fr(1.0), Auto], map: &[&["c"], &["t"]] };
-    const N: Plan = Plan { cols: &[Fr(1.0), Rem(22.0)], rows: &[Fr(1.0)], map: &[&["c", "t"]] };
-    const W: Plan = Plan { cols: &[Fr(1.0), Rem(26.0)], rows: &[Fr(1.0)], map: &[&["c", "t"]] };
-    match w {
-        Width::Small => &S,
-        Width::Normal => &N,
-        Width::Wide | Width::Widest => &W,
-    }
-}
-
-/// One line of the list.
-#[derive(Debug, Clone)]
-struct Line {
-    name: String,
-    steam: Option<u32>,
-    /// in the library (else only in the table)
-    mine: bool,
-    tried: bool,
-    entry: Option<Entry>,
-    verdict: Verdict,
-    /// the address of its picture, where the search gave one
-    pic: String,
-    /// it has a version for Linux (false: none, or not known)
-    linux: bool,
-}
+/// So many covers are made at once; the next ones when the end comes near.
+const AT_ONCE: usize = 48;
 
 /// What Steam's store has by the typed name.
 #[derive(Debug, Clone, Default)]
@@ -70,46 +40,30 @@ struct Hits {
     asked: usize,
 }
 
-fn now() -> i64 {
-    glib::real_time() / 1_000_000
-}
-
-/// First what one has to know, then what runs, then what nobody has written about.
-fn rank(v: Verdict) -> u8 {
-    match v {
-        Verdict::Setting(_) => 0,
-        Verdict::NotOnline => 1,
-        Verdict::Works => 2,
-        Verdict::Unknown => 3,
-    }
-}
-
-/// The library with its answers, in the order of the list.
-fn mine(lib: &Library, t: Option<&Table>) -> Vec<Line> {
-    let mut v: Vec<(String, Line)> = lib
-        .games
-        .iter()
-        .map(|g| {
-            let entry = t.and_then(|t| t.steam(g.id, &g.name)).cloned();
-            let verdict = anticheat::judge(&g.name, entry.as_ref());
-            (g.name.to_lowercase(), Line { name: g.name.clone(), steam: Some(g.id), mine: true, tried: g.tried, entry, verdict, pic: String::new(), linux: false })
-        })
-        .collect();
-    v.sort_by(|a, b| (rank(a.1.verdict), &a.0).cmp(&(rank(b.1.verdict), &b.0)));
-    v.into_iter().map(|x| x.1).collect()
+/// The games of both, the last played first, then by name.
+fn mine(lib: &Library, other: &heroic::Library, t: Option<&Table>) -> Vec<Game> {
+    let steam = lib.games.iter().map(|g| Game { mine: true, played: g.played, ..Game::new(&g.name, Some(g.id), t.and_then(|t| t.steam(g.id, &g.name))) });
+    let of_heroic = other.games.iter().map(|g| {
+        let p = anticheat::plain(&g.name);
+        let e = t.and_then(|t| t.search(&g.name, OTHERS).into_iter().find(|e| anticheat::plain(&e.name) == p));
+        Game { mine: true, played: g.played, shop: Some(g.shop), id: g.id.clone(), art: g.art.clone(), ..Game::new(&g.name, None, e) }
+    });
+    let mut v: Vec<Game> = steam.chain(of_heroic).collect();
+    v.sort_by_cached_key(|g| (std::cmp::Reverse(g.played), g.name.to_lowercase()));
+    v
 }
 
 /// What the typed name finds: in the library, then in Steam (`hits`, when it was asked), then in the
 /// table.
-fn found(q: &str, mine: &[Line], t: Option<&Table>, hits: Option<&Hits>) -> Vec<Line> {
+fn found(q: &str, mine: &[Game], t: Option<&Table>, hits: Option<&Hits>) -> Vec<Game> {
     let p = anticheat::plain(q);
     if p.is_empty() {
         return mine.to_vec();
     }
-    let mut v: Vec<Line> = mine.iter().filter(|l| anticheat::plain(&l.name).contains(&p)).cloned().collect();
+    let mut v: Vec<Game> = mine.iter().filter(|l| anticheat::plain(&l.name).contains(&p)).cloned().collect();
     v.sort_by_key(|l| !anticheat::plain(&l.name).starts_with(&p));
     let had: HashSet<String> = mine.iter().filter_map(|l| l.entry.as_ref()).map(|e| e.name.clone()).collect();
-    let of_table = |e: &Entry| Line { name: e.name.clone(), steam: e.steam, mine: false, tried: false, verdict: anticheat::judge(&e.name, Some(e)), entry: Some(e.clone()), pic: String::new(), linux: false };
+    let of_table = |e: &Entry| Game::new(&e.name, e.steam, Some(e));
     let table = t.map(|t| t.search(q, OTHERS + had.len())).unwrap_or_default().into_iter().filter(|e| !had.contains(&e.name));
     match hits {
         None => v.extend(table.take(OTHERS).map(of_table)),
@@ -118,14 +72,13 @@ fn found(q: &str, mine: &[Line], t: Option<&Table>, hits: Option<&Hits>) -> Vec<
             let names: HashSet<String> = h.games.iter().map(|g| anticheat::plain(&g.name)).collect();
             // (a game with a number that Steam did not name may be on its next page)
             let whole = h.asked >= h.total;
-            let (first, last): (Vec<&Entry>, Vec<&Entry>) = table
+            let (mut first, last): (Vec<&Entry>, Vec<&Entry>) = table
                 .filter(|e| !names.contains(&anticheat::plain(&e.name)) && e.steam.is_none_or(|i| whole && !ids.contains(&i)))
                 .take(OTHERS)
                 .partition(|e| e.steam.is_none() && anticheat::plain(&e.name).starts_with(&p));
             // (the shortest name is the nearest to what was typed)
-            let mut first = first;
             first.sort_by_key(|e| anticheat::plain(&e.name).chars().count());
-            let mut later: Vec<Line> = first.iter().skip(AHEAD).map(|e| of_table(e)).collect();
+            let mut later: Vec<Game> = first.iter().skip(AHEAD).map(|e| of_table(e)).collect();
             v.extend(first.into_iter().take(AHEAD).map(of_table));
             let mut seen: HashSet<u32> = v.iter().filter_map(|l| l.steam).collect();
             for (i, g) in h.games.iter().enumerate() {
@@ -136,11 +89,8 @@ fn found(q: &str, mine: &[Line], t: Option<&Table>, hits: Option<&Hits>) -> Vec<
                     continue;
                 }
                 v.push(match mine.iter().find(|l| l.steam == Some(g.id)) {
-                    Some(l) => Line { linux: g.linux, ..l.clone() },
-                    None => {
-                        let entry = t.and_then(|t| t.steam(g.id, &g.name)).cloned();
-                        Line { verdict: anticheat::judge(&g.name, entry.as_ref()), entry, name: g.name.clone(), steam: Some(g.id), mine: false, tried: false, pic: g.pic.clone(), linux: g.linux }
-                    }
+                    Some(l) => Game { linux: g.linux, ..l.clone() },
+                    None => Game { pic: g.pic.clone(), linux: g.linux, ..Game::new(&g.name, Some(g.id), t.and_then(|t| t.steam(g.id, &g.name))) },
                 });
             }
             v.append(&mut later);
@@ -151,211 +101,144 @@ fn found(q: &str, mine: &[Line], t: Option<&Table>, hits: Option<&Hits>) -> Vec<
     }
     // (our own guide answers for this one without a table)
     if "fortnite".starts_with(&p) && p.len() > 2 && !v.iter().any(|l| anticheat::has_guide(&l.name)) {
-        v.insert(0, Line { name: "Fortnite".into(), steam: None, mine: false, tried: false, entry: None, verdict: anticheat::judge("Fortnite", None), pic: String::new(), linux: false });
+        v.insert(0, Game::new("Fortnite", None, None));
     }
+    // (the person's own first, whoever found them)
+    v.sort_by_key(|g| !g.mine);
     v
 }
 
-/// ProtonDB's medal in a word, its class, and what it means. No medal: the version for Linux, when
-/// there is one, else that nobody (or too few) said anything; None: not asked.
-fn medal(r: Option<&Rating>, linux: bool) -> Option<(&'static str, &'static str, &'static str)> {
-    let t = r.and_then(|r| r.tier);
-    Some(match t {
-        Some(Tier::Platinum) => (tr("gl.m_platinum"), "platinum", tr("gl.m_platinum_d")),
-        Some(Tier::Gold) => (tr("gl.m_gold"), "gold", tr("gl.m_gold_d")),
-        Some(Tier::Silver) => (tr("gl.m_silver"), "silver", tr("gl.m_silver_d")),
-        Some(Tier::Bronze) => (tr("gl.m_bronze"), "bronze", tr("gl.m_bronze_d")),
-        Some(Tier::Borked) => (tr("gl.m_borked"), "borked", tr("gl.m_borked_d")),
-        _ if linux => (tr("gl.m_linux"), "linux", tr("gl.m_linux_d")),
-        Some(Tier::Pending) => (tr("gl.m_few"), "none", tr("gl.m_few_d")),
-        None => {
-            r?;
-            (tr("gl.m_none"), "none", tr("gl.m_none_d"))
+/// What the choices over the games are called, and what each leaves.
+const KINDS: [(&str, Kind, &str); 3] = [("step", Kind::Step, "g7.f_step"), ("off", Kind::NoOnline, "g7.f_off"), ("bad", Kind::Problems, "g7.f_prob")];
+
+/// A game's cover, its name and its word; the whole of it is one button.
+struct Card {
+    root: gtk::FlowBoxChild,
+    cover: Cover,
+    says: gtk::Box,
+    said: Cell<Option<&'static str>>,
+    game: Game,
+}
+
+impl Card {
+    fn new(g: &Game, shop: bool) -> Card {
+        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let cover = Cover::new(&g.name, wide(theme::width()));
+        b.append(&cover);
+        let one = |t: &str, c: &str| {
+            let l = label(t, &[c]);
+            l.set_wrap(false);
+            l.set_ellipsize(pango::EllipsizeMode::End);
+            l.set_max_width_chars(1);
+            l.set_hexpand(true);
+            l.set_tooltip_text(Some(t));
+            l
+        };
+        b.append(&one(&g.name, "g7-name"));
+        let says = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        b.append(&says);
+        if let Some(s) = g.from().filter(|_| shop) {
+            b.append(&one(s, "g7-shop"));
         }
-    })
-}
-
-const MEDALS: [&str; 7] = ["platinum", "gold", "silver", "bronze", "borked", "linux", "none"];
-
-fn set_medal(l: &gtk::Label, m: Option<(&'static str, &'static str, &'static str)>) {
-    for c in MEDALS {
-        l.remove_css_class(c);
+        let root = gtk::FlowBoxChild::new();
+        root.add_css_class("g7-card");
+        root.set_child(Some(&b));
+        Card { root, cover, says, said: Cell::default(), game: g.clone() }
     }
-    if let Some((word, class, means)) = m {
-        l.set_label(word);
-        l.add_css_class(class);
-        l.set_tooltip_text(Some(means));
-    }
-    l.set_visible(m.is_some());
-}
 
-/// The answer. With the table here, a game that is not in it has no anti-cheat anyone knows of:
-/// that is more than "not known".
-fn word(l: &Line, table: bool) -> (&'static str, Level) {
-    match l.verdict {
-        Verdict::Unknown if table && l.entry.is_none() => (tr("gl.clear"), Level::Info),
-        Verdict::Works => (tr("gl.works"), Level::Ok),
-        Verdict::Setting(_) => (tr("gl.setting"), Level::Warn),
-        Verdict::NotOnline => (tr("gl.offline"), Level::Fail),
-        Verdict::Unknown => (tr("gl.unknown"), Level::Info),
+    fn show(&self, k: &Know) {
+        let (sign, l, words) = says(k.word(&self.game));
+        if self.said.replace(Some(words)) == Some(words) {
+            return;
+        }
+        widgets::clear(&self.says);
+        let v = verdict_line(sign, l, words);
+        if let Some(t) = v.last_child().and_downcast::<gtk::Label>() {
+            t.set_max_width_chars(1);
+            t.set_hexpand(true);
+        }
+        v.set_hexpand(true);
+        self.says.append(&v);
+        self.root.update_property(&[gtk::accessible::Property::Label(&format!("{}, {words}", self.game.name))]);
     }
 }
 
-/// Why, in one line.
-fn reason(l: &Line, table: bool) -> &'static str {
-    let status = l.entry.as_ref().map(|e| e.status);
-    tr(match (l.verdict, status) {
-        (Verdict::Works, Some(Status::Supported)) => "gl.s_works",
-        (Verdict::Works, _) => "gl.s_runs",
-        (Verdict::Setting(Way::Guide), _) => "gl.s_guide",
-        (Verdict::Setting(Way::Proton), _) => "gl.s_proton",
-        (Verdict::Setting(Way::Line), _) => "gl.s_line",
-        (Verdict::Setting(Way::Remark), _) => "gl.s_remark",
-        (Verdict::NotOnline, Some(Status::Denied)) => "gl.s_denied",
-        (Verdict::NotOnline, Some(Status::Planned)) => "gl.s_planned",
-        (Verdict::NotOnline, _) => "gl.s_broken",
-        (Verdict::Unknown, Some(_)) => "gl.s_other",
-        (Verdict::Unknown, None) if table => "gl.s_unknown",
-        (Verdict::Unknown, None) => "gl.s_notable",
-    })
-}
-
-fn under(l: &Line, table: bool) -> String {
-    let mut v = vec![reason(l, table)];
-    if !l.mine {
-        v.push(tr("gl.not_mine"));
-    } else if l.tried {
-        v.push(tr("gl.tried"));
-    }
-    v.join(" · ")
-}
-
-/// ProtonDB's page for a game, or its search. Opened in the browser when the button is pressed.
-fn protondb(steam: Option<u32>, name: &str) -> String {
-    match steam {
-        Some(id) => format!("https://www.protondb.com/app/{id}"),
-        None => format!("https://www.protondb.com/search?q={}", glib::Uri::escape_string(name, None, false)),
+/// How wide a cover is at least, in rem; what is left over is shared among them.
+fn wide(w: Width) -> f64 {
+    match w {
+        Width::Small => 8.2,
+        Width::Normal => 10.5,
+        Width::Wide => 11.5,
+        Width::Widest => 12.5,
     }
 }
 
-fn fail_text(f: &Fail) -> &'static str {
-    tr(match f {
-        Fail::NoCurl => "gl.f_curl",
-        Fail::Offline => "gl.f_offline",
-        Fail::Server(_) => "gl.f_server",
-        Fail::Strange => "gl.f_strange",
-        Fail::Disk(_) => "gl.f_disk",
-    })
+fn shelf(name: &str) -> gtk::FlowBox {
+    let f = gtk::FlowBox::builder().homogeneous(true).selection_mode(gtk::SelectionMode::None).activate_on_single_click(true).min_children_per_line(2).max_children_per_line(24).build();
+    f.add_css_class("g7-grid");
+    f.update_property(&[gtk::accessible::Property::Label(name)]);
+    f
 }
-
-/// What a button of a game's window does.
-type Do = Box<dyn Fn(&Rc<Studio>)>;
 
 struct Ui {
     st: std::rc::Weak<Studio>,
+    know: Rc<Know>,
+    head: Rc<Status>,
+    page: Page,
+    entry: gtk::SearchEntry,
     lib: RefCell<Library>,
-    table: RefCell<Option<Table>>,
-    mine: RefCell<Vec<Line>>,
-    model: gio::ListStore,
+    other: RefCell<heroic::Library>,
+    ge: RefCell<Option<String>>,
+    mine: RefCell<Vec<Game>>,
     /// what Steam found, by the typed name (typing back and forth asks once)
     hits: RefCell<HashMap<String, Hits>>,
     /// the name Steam is being asked for
     asking: RefCell<Option<String>>,
-    ratings: RefCell<BTreeMap<u32, Rating>>,
-    textures: RefCell<HashMap<u32, gdk::Texture>>,
-    /// the cards that show a game now, by the list's own item
-    cards: RefCell<HashMap<usize, Rc<Card>>>,
-    want: RefCell<Want>,
-    /// what the internet answered last, when it was no
-    net: RefCell<Option<Fail>>,
-    entry: gtk::SearchEntry,
-    list: gtk::ScrolledWindow,
-    /// in place of the list, when there is nothing in it
+    /// what the games are narrowed down to
+    kind: Cell<Option<Kind>>,
+    /// the games shown, and the cards made of the first of them
+    shown: RefCell<Vec<Game>>,
+    cards: RefCell<Vec<Rc<Card>>>,
+    /// over the games: what is wrong with this PC; the choices and the PC's line; a suggestion
+    alert: gtk::Box,
+    choices: gtk::Box,
+    chosen: RefCell<Option<Rc<Choice>>>,
+    ready: gtk::Box,
+    offer: gtk::Box,
+    own: gtk::FlowBox,
+    away: gtk::Label,
+    others: gtk::FlowBox,
+    /// in place of the games, when there are none
     empty: gtk::Box,
+    /// under them: what could not be read
     sum: gtk::Label,
-    source: gtk::Box,
-    /// in it: what the internet said, when it was no
-    net_note: gtk::Label,
-    /// the tab with the launch line
-    to_line: Rc<dyn Fn()>,
-    loading: Cell<bool>,
-    /// the library and the kept table have been read
+    points: RefCell<Option<Vec<Point>>>,
+    source: RefCell<Option<Row>>,
+    /// the link to the shops; without games they stand on the page itself
+    shops: gtk::Button,
+    ends: gtk::Box,
     read: Cell<bool>,
-    fail: RefCell<Option<Fail>>,
-}
-
-/// A game's card: its picture, its name, ProtonDB's medal and what is known of its anti-cheat.
-struct Card {
-    root: gtk::Box,
-    letter: gtk::Label,
-    pic: gtk::Picture,
-    name: gtk::Label,
-    medal: gtk::Label,
-    state: gtk::Label,
-    /// Steam's number of the game it shows
-    id: Cell<Option<u32>>,
-    linux: Cell<bool>,
-}
-
-/// What the cards still need from the internet.
-#[derive(Default)]
-struct Want {
-    ratings: HashSet<u32>,
-    pictures: HashMap<u32, String>,
-    /// asked in this visit: an answer that did not come is not asked for at every scroll
-    asked: HashSet<u32>,
-    asked_pictures: HashSet<(u32, String)>,
-    timer: bool,
-}
-
-/// Decoded pictures that are held (a third of a megabyte each at most).
-const HELD: usize = 120;
-/// So wide is a picture decoded.
-const WIDE: i32 = 340;
-
-fn decoded(p: &std::path::Path) -> Option<gdk::Texture> {
-    let pb = gtk::gdk_pixbuf::Pixbuf::from_file_at_scale(p, WIDE, -1, true).ok()?;
-    Some(gdk::Texture::for_pixbuf(&pb))
 }
 
 impl Ui {
-    fn answer(self: &Rc<Self>) {
-        self.mine.replace(mine(&self.lib.borrow(), self.table.borrow().as_ref()));
-        self.fill();
-        self.say_source();
-    }
-
-    fn online(&self) -> bool {
-        self.st.upgrade().is_some_and(|st| st.settings.borrow().games_online)
-    }
-
-    /// The person turned the internet on or off here.
-    fn set_online(self: &Rc<Self>, on: bool) {
-        let Some(st) = self.st.upgrade() else { return };
-        if st.settings.borrow().games_online == on {
-            return;
-        }
-        st.settings.borrow_mut().games_online = on;
-        st.settings.borrow().save();
-        self.net.replace(None);
-        self.want.replace(Want::default());
-        // (the switch says that the table comes with it)
-        if on && self.table.borrow().is_none() {
-            self.download();
-        }
-        self.answer();
-    }
-
     /// The typed name as the search uses it.
     fn typed(&self) -> String {
         self.entry.text().split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+    }
+
+    fn answer(self: &Rc<Self>) {
+        self.mine.replace(mine(&self.lib.borrow(), &self.other.borrow(), self.know.table.borrow().as_ref()));
+        for g in self.mine.borrow().iter() {
+            self.know.find_rating(g);
+        }
+        self.fill();
     }
 
     /// The name was typed: what is known at once, then Steam's answer.
     fn look(self: &Rc<Self>) {
         self.fill();
         let q = self.typed();
-        if self.online() && !anticheat::plain(&q).is_empty() && !self.hits.borrow().contains_key(&q) {
+        if self.know.online() && !anticheat::plain(&q).is_empty() && !self.hits.borrow().contains_key(&q) {
             self.ask(q);
         }
     }
@@ -379,51 +262,98 @@ impl Ui {
             }
             match r {
                 Ok(f) => {
-                    u.net.replace(None);
+                    u.know.net.replace(None);
                     let mut all = u.hits.borrow_mut();
                     let h = all.entry(q.clone()).or_default();
                     h.asked = start + gamedb::PAGE;
                     h.total = f.total;
                     h.games.extend(f.games);
                 }
-                Err(e) => drop(u.net.replace(Some(e))),
+                Err(e) => drop(u.know.net.replace(Some(e))),
             }
             if u.typed() == q {
-                u.fill_from(start > 0);
+                u.fill();
             }
         });
     }
 
-    /// The end of the list was reached.
+    /// The end comes near: more covers, or more of what Steam has.
     fn more(self: &Rc<Self>) {
+        if self.cards.borrow().len() < self.shown.borrow().len() {
+            self.make(AT_ONCE);
+            return;
+        }
         let q = self.typed();
         let more = self.hits.borrow().get(&q).is_some_and(|h| h.asked < h.total);
-        if more && self.online() && self.asking.borrow().is_none() {
+        if more && self.know.online() && self.asking.borrow().is_none() {
             self.ask(q);
         }
     }
 
-    /// What the search found, or how it goes.
+    /// How it is with the person's games, in the heading.
+    fn say_head(&self) {
+        let all = self.mine.borrow();
+        if all.is_empty() {
+            return self.head.say(tr("g7.head_none"), tr("g7.head_none_d"));
+        }
+        let games = trn("g7.games", all.len(), &[]);
+        let n = all.iter().filter(|g| self.know.word(g).kind() == Some(Kind::Step)).count();
+        let title = if n == 0 { games } else { trn("g7.head_step", n, &[&games]) };
+        self.head.say(&title, tr(if all[0].played > 0 { "g7.sub" } else { "g7.sub_name" }));
+    }
+
+    /// The choices over the games: only those that leave some, with how many.
+    fn say_choices(self: &Rc<Self>) {
+        let count = |k: Kind| self.mine.borrow().iter().filter(|g| self.know.word(g).kind() == Some(k)).count();
+        let there: Vec<(&str, String, usize)> = KINDS.iter().map(|(id, k, key)| (*id, tr(key).to_string(), count(*k))).filter(|x| x.2 > 0).collect();
+        let typed = !self.typed().is_empty();
+        self.choices.set_visible(!there.is_empty() && !typed);
+        let ids: Vec<&str> = there.iter().map(|x| x.0).collect();
+        let now = KINDS.iter().find(|k| Some(k.1) == self.kind.get()).map_or("all", |k| k.0);
+        if self.choices.widget_name() != ids.join("-") || self.chosen.borrow().is_none() {
+            self.choices.set_widget_name(&ids.join("-"));
+            widgets::clear(&self.choices);
+            let mut v = vec![("all", tr("g7.f_all"))];
+            v.extend(there.iter().map(|x| (x.0, x.1.as_str())));
+            let c = Rc::new(seg(tr("g7.f"), &v, now));
+            let u = Rc::downgrade(self);
+            c.on_change(move |id| {
+                if let Some(u) = u.upgrade() {
+                    u.kind.set(KINDS.iter().find(|k| k.0 == id).map(|k| k.1));
+                    u.fill();
+                }
+            });
+            self.choices.append(c.widget());
+            self.chosen.replace(Some(c));
+        }
+        if let Some(c) = self.chosen.borrow().as_ref() {
+            c.count("all", Some(self.mine.borrow().len()));
+            for x in &there {
+                c.count(x.0, Some(x.2));
+            }
+        }
+    }
+
+    /// Under the games: what is not there or could not be read, or how the search goes.
     fn say_sum(&self) {
         let q = self.typed();
-        let searching = self.online() && !anticheat::plain(&q).is_empty();
         let mut sum = vec![];
-        if searching {
+        if self.know.online() && !anticheat::plain(&q).is_empty() {
             let n = self.hits.borrow().get(&q).map(|h| h.total);
             if self.asking.borrow().is_some() {
                 sum.push(tr("gl.asking").to_string());
-            } else if let Some(f) = self.net.borrow().as_ref() {
-                sum.push(net_text(f).to_string());
+            } else if let Some(f) = self.know.net.borrow().as_ref() {
+                sum.push(fail_text(f).to_string());
             } else if let Some(n) = n {
                 sum.push(trn("gl.hits", n, &[]));
             }
         } else if q.is_empty() {
             let lib = self.lib.borrow();
-            if !lib.games.is_empty() {
-                sum.push(trn("gl.n", lib.games.len(), &[]));
-            }
             if lib.broken > 0 {
                 sum.push(trn("gl.broken", lib.broken, &[]));
+            }
+            if self.other.borrow().broken > 0 {
+                sum.push(tr("g7.heroic_broken").into());
             }
             if lib.away > 0 {
                 sum.push(trn("gl.away", lib.away, &[]));
@@ -433,711 +363,383 @@ impl Ui {
         self.sum.set_visible(!sum.is_empty());
     }
 
+    /// Show the games that belong here now. Those that are there already stay as they are.
     fn fill(self: &Rc<Self>) {
-        self.fill_from(false);
-    }
-
-    /// Fill the list; `more`: what is there stays, and the new ones come after it.
-    fn fill_from(self: &Rc<Self>, more: bool) {
-        let q = self.entry.text();
-        let key = self.typed();
-        let v = {
-            let hits = self.hits.borrow();
-            found(&q, &self.mine.borrow(), self.table.borrow().as_ref(), hits.get(&key).filter(|_| self.online()))
-        };
-        let same = |i: usize, l: &Line| self.model.item(i as u32).and_downcast::<glib::BoxedAnyObject>().is_some_and(|o| {
-            let o = o.borrow::<Line>();
-            o.steam == l.steam && o.name == l.name
-        });
-        let stay = if more { v.iter().enumerate().take_while(|(i, l)| same(*i, l)).count() } else { 0 };
-        let none = v.is_empty();
-        let objs: Vec<glib::BoxedAnyObject> = v.into_iter().skip(stay).map(glib::BoxedAnyObject::new).collect();
-        self.model.splice(stay as u32, self.model.n_items() - stay as u32, &objs);
-        if !more {
-            self.list.vadjustment().set_value(0.0);
-        }
-        self.list.set_visible(!none);
-        let busy = none && self.asking.borrow().is_some();
-        self.empty.set_visible(none && !busy);
-        self.say_sum();
-        let lib = self.lib.borrow();
-        if none {
-            widgets::clear(&self.empty);
-            let typed = !q.trim().is_empty();
-            let on = self.online();
-            let (t, d) = match (typed, lib.steam, self.table.borrow().is_some()) {
-                (true, _, _) if on && self.net.borrow().is_some() => ("gl.no_answer", "gl.no_answer_d"),
-                (true, _, _) if on => ("gl.no_match", "gl.no_match_on"),
-                (true, _, true) => ("gl.no_match", "gl.no_match_d"),
-                (true, _, false) => ("gl.no_match", "gl.no_match_nt"),
-                (_, false, _) => ("gl.no_steam", "gl.no_steam_d"),
-                _ => ("gl.no_games", "gl.no_games_d"),
-            };
-            self.empty.append(&label(tr(t), &["need-title"]));
-            self.empty.append(&label(tr(d), &["need-sub"]));
-            if typed {
-                let b = self.link(tr("gl.ask_db"), protondb(None, q.trim()));
-                b.set_halign(gtk::Align::Start);
-                b.add_css_class("room-end");
-                self.empty.append(&b);
-            }
-            if !on {
-                let b = gtk::Button::with_label(tr("gl.net_on"));
-                b.add_css_class("basket-go");
-                b.add_css_class("room-end");
-                b.set_halign(gtk::Align::Start);
-                b.connect_clicked(|_| {
-                    if let Some(u) = open_now() {
-                        // (the button goes with what it does)
-                        glib::idle_add_local_once(move || {
-                            u.set_online(true);
-                            u.look();
-                        });
-                    }
-                });
-                self.empty.append(&label(tr("gl.net_d"), &["need-sub", "gl-says"]));
-                self.empty.append(&b);
-            }
-        }
-    }
-
-    /// A card shows this game now.
-    fn show(self: &Rc<Self>, c: &Rc<Card>, l: &Line) {
-        let table = self.table.borrow().is_some();
-        c.id.set(l.steam);
-        c.linux.set(l.linux);
-        c.name.set_label(&l.name);
-        c.name.set_tooltip_text(Some(&l.name));
-        c.letter.set_label(&l.name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string()).unwrap_or_default());
-        c.pic.set_paintable(gdk::Paintable::NONE);
-        let (w, level) = word(l, table);
-        c.state.set_label(w);
-        c.state.set_tooltip_text(Some(&under(l, table)));
-        for (k, on) in [("level-ok", Level::Ok), ("level-warn", Level::Warn), ("level-fail", Level::Fail), ("level-info", Level::Info)] {
-            if on == level { c.state.add_css_class(k) } else { c.state.remove_css_class(k) }
-        }
-        let Some(id) = l.steam else {
-            set_medal(&c.medal, None);
-            return;
-        };
-        self.show_medal(c, id);
-        if let Some(t) = self.textures.borrow().get(&id) {
-            c.pic.set_paintable(Some(t));
-            return;
-        }
-        let (u, mine, url) = (Rc::downgrade(self), l.mine, l.pic.clone());
-        let Some(st) = self.st.upgrade() else { return };
-        st.spawn(async move {
-            let t = engine::bg(move || {
-                let own = if mine { gamedb::steams_own(&andalus_core::data::home(), id) } else { None };
-                own.or_else(|| gamedb::picture_here(id)).and_then(|p| decoded(&p))
-            })
-            .await;
-            let Some(u) = u.upgrade() else { return };
-            match t {
-                Some(t) => u.has_picture(id, t),
-                None => u.need(id, false, Some(url)),
-            }
-        });
-    }
-
-    fn show_medal(self: &Rc<Self>, c: &Card, id: u32) {
-        let r = self.ratings.borrow().get(&id).copied();
-        set_medal(&c.medal, if self.online() || r.is_some() { medal(r.as_ref(), c.linux.get()) } else { None });
-        if r.is_none_or(|r| r.is_old(now())) {
-            self.need(id, true, None);
-        }
-    }
-
-    fn has_picture(&self, id: u32, t: gdk::Texture) {
-        for c in self.cards.borrow().values().filter(|c| c.id.get() == Some(id)) {
-            c.pic.set_paintable(Some(&t));
-        }
-        let mut all = self.textures.borrow_mut();
-        if all.len() >= HELD {
-            all.clear();
-        }
-        all.insert(id, t);
-    }
-
-    /// Something of this game has to come from the internet: with that of the others, in a moment.
-    fn need(self: &Rc<Self>, id: u32, rating: bool, picture: Option<String>) {
-        if !self.online() {
-            return;
-        }
-        let mut w = self.want.borrow_mut();
-        if rating && w.asked.insert(id) {
-            w.ratings.insert(id);
-        }
-        if let Some(p) = picture {
-            if w.asked_pictures.insert((id, p.clone())) {
-                w.pictures.insert(id, p);
-            }
-        }
-        if w.timer || w.ratings.is_empty() && w.pictures.is_empty() {
-            return;
-        }
-        w.timer = true;
-        let u = Rc::downgrade(self);
-        glib::timeout_add_local_once(std::time::Duration::from_millis(120), move || {
-            if let Some(u) = u.upgrade() {
-                u.fetch();
-            }
-        });
-    }
-
-    /// Ask for what the cards need, a page's worth at a time.
-    fn fetch(self: &Rc<Self>) {
-        let Some(st) = self.st.upgrade() else { return };
-        let (ids, pics) = {
-            let mut w = self.want.borrow_mut();
-            let ids: Vec<u32> = w.ratings.iter().copied().take(gamedb::PAGE).collect();
-            let pics: Vec<(u32, String)> = w.pictures.iter().take(gamedb::PAGE).map(|(k, v)| (*k, v.clone())).collect();
-            for i in &ids {
-                w.ratings.remove(i);
-            }
-            for (i, _) in &pics {
-                w.pictures.remove(i);
-            }
-            (ids, pics)
-        };
-        let u = Rc::downgrade(self);
-        st.spawn(async move {
-            let asked: Vec<u32> = ids.clone();
-            let ratings = async { engine::bg(move || gamedb::ratings(&ids)).await };
-            let pictures = async {
-                engine::bg(move || gamedb::pictures(&pics).map(|v| v.into_iter().filter_map(|(i, p)| Some((i, decoded(&p)?))).collect::<Vec<_>>())).await
-            };
-            let (r, p) = futures_join(ratings, pictures).await;
-            let Some(u) = u.upgrade() else { return };
-            if !u.online() {
-                return;
-            }
-            match r {
-                Ok(new) => {
-                    u.ratings.borrow_mut().extend(new);
-                    u.net.replace(None);
-                }
-                Err(f) => drop(u.net.replace(Some(f))),
-            }
-            for c in u.cards.borrow().values() {
-                if let Some(id) = c.id.get().filter(|i| asked.contains(i)) {
-                    let r = u.ratings.borrow().get(&id).copied();
-                    set_medal(&c.medal, medal(r.as_ref(), c.linux.get()));
-                }
-            }
-            for (id, t) in p.unwrap_or_default() {
-                u.has_picture(id, t);
-            }
-            u.say_net();
-            let left = {
-                let mut w = u.want.borrow_mut();
-                w.timer = !(w.ratings.is_empty() && w.pictures.is_empty());
-                w.timer
-            };
-            if left {
-                u.fetch();
-            }
-        });
-    }
-
-    /// No answer from ProtonDB, in the room with the switch.
-    fn say_net(&self) {
-        let f = self.net.borrow();
-        self.net_note.set_label(f.as_ref().map_or("", net_text));
-        self.net_note.set_visible(f.is_some());
-    }
-
-    /// The switch for the internet, with what it sends.
-    fn net_part(&self) -> gtk::Box {
-        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        b.add_css_class("gl-net");
-        let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        let h = heading(tr("gl.net"));
-        h.set_hexpand(true);
-        top.append(&h);
-        let on = gtk::Switch::builder().valign(gtk::Align::Center).css_classes(["sw"]).active(self.online()).build();
-        on.update_property(&[gtk::accessible::Property::Label(tr("gl.net")), gtk::accessible::Property::Description(tr("gl.net_d"))]);
-        on.connect_active_notify(|s| {
-            let on = s.is_active();
-            glib::idle_add_local_once(move || {
-                if let Some(u) = open_now() {
-                    u.set_online(on);
-                    u.look();
-                }
-            });
-        });
-        top.append(&on);
-        b.append(&top);
-        b.append(&label(tr(if self.online() { "gl.net_is" } else { "gl.net_d" }), &["basket-sub"]));
-        b
-    }
-
-    /// A button that opens a page in the browser.
-    fn link(&self, text: &str, uri: String) -> gtk::Button {
-        let b = gtk::Button::with_label(text);
-        b.add_css_class("ledge");
-        b.set_tooltip_text(Some(&uri));
-        let w = self.st.clone();
-        b.connect_clicked(move |_| {
-            if let Some(st) = w.upgrade() {
-                super::eac::open_uri(&st, &uri);
-            }
-        });
-        b
-    }
-
-    /// The room that says where the answers are from.
-    fn say_source(self: &Ui) {
-        let r = &self.source;
-        r.set_visible(self.read.get());
         if !self.read.get() {
             return;
         }
-        // (its button is made anew: the keyboard stays on it)
-        let there = r.focus_child().is_some();
-        let switch = there && r.first_child().and_then(|n| n.first_child()).and_downcast::<gtk::Box>().is_some_and(|t| t.focus_child().is_some());
-        widgets::clear(r);
-        let net = self.net_part();
-        r.append(&net);
-        r.append(&self.net_note);
-        self.say_net();
-        r.append(&heading(tr("gl.table")));
-        let table = self.table.borrow();
-        let text = match table.as_ref() {
-            None => tr("gl.table_d").to_string(),
-            Some(t) => format!("{} · {}", trf("gl.date", &[&widgets::date_in(&t.fetched.to_string())]), trn("gl.in_table", t.len(), &[])),
+        let key = self.typed();
+        self.say_head();
+        self.say_choices();
+        let all = {
+            let hits = self.hits.borrow();
+            found(&key, &self.mine.borrow(), self.know.table.borrow().as_ref(), hits.get(&key).filter(|_| self.know.online()))
         };
-        r.append(&label(&text, &["basket-sub"]));
-        if let Some(f) = self.fail.borrow().as_ref() {
-            let kept = if table.is_some() { tr("gl.f_kept") } else { "" };
-            let l = label(format!("{} {kept}", fail_text(f)).trim(), &["about-care"]);
-            if let Fail::Server(m) | Fail::Disk(m) = f {
-                l.set_tooltip_text(Some(m));
+        let kind = self.kind.get().filter(|_| key.is_empty());
+        let all: Vec<Game> = all.into_iter().filter(|g| kind.is_none_or(|k| self.know.word(g).kind() == Some(k))).collect();
+        let stays = self.cards.borrow().iter().zip(&all).take_while(|(c, g)| c.game.key() == g.key() && c.game.verdict == g.verdict && c.game.linux == g.linux).count();
+        for c in self.cards.borrow_mut().drain(stays..) {
+            if let Some(f) = c.root.parent().and_downcast::<gtk::FlowBox>() {
+                f.remove(&c.root);
             }
-            l.set_accessible_role(gtk::AccessibleRole::Alert);
-            r.append(&l);
-        } else if table.as_ref().is_some_and(|t| t.is_old(now())) {
-            r.append(&label(tr("gl.old"), &["about-care"]));
         }
-        let get = gtk::Button::with_label(&match (self.loading.get(), table.is_some()) {
-            (true, _) => tr("gl.getting").to_string(),
-            (_, true) => trf("gl.get_again", &[&ltr(SIZE)]),
-            _ => trf("gl.get", &[&ltr(SIZE)]),
-        });
-        get.add_css_class(if table.is_some() { "ledge" } else { "basket-go" });
-        get.set_sensitive(!self.loading.get());
-        let w = self.st.clone();
-        get.connect_clicked(move |_| {
-            if let Some(u) = w.upgrade().and_then(|_| open_now()) {
-                glib::idle_add_local_once(move || u.download());
-            }
-        });
-        r.append(&get);
-        if switch {
-            if let Some(s) = net.first_child().and_then(|t| t.last_child()) {
-                s.grab_focus();
-            }
-        } else if there {
-            get.grab_focus();
+        for c in self.cards.borrow().iter() {
+            c.show(&self.know);
         }
-        let notes = [trf("gl.from", &[&ltr(anticheat::HOST)]), trf("gl.credit", &[&ltr(CREDIT)])];
-        // (a small window keeps its room for the games, once the table is here)
-        if table.is_some() && theme::width() == Width::Small {
-            get.set_tooltip_text(Some(&widgets::plain(&notes.join("\n"))));
-            get.update_property(&[gtk::accessible::Property::Description(&widgets::plain(&notes.join(" ")))]);
-        } else {
-            for n in &notes {
-                r.append(&label(n, &["basket-note"]));
-            }
+        let none = all.is_empty();
+        self.shops.set_visible(!(none && key.is_empty()));
+        self.shown.replace(all);
+        self.make(AT_ONCE.saturating_sub(stays));
+        let shown = self.shown.borrow();
+        self.own.set_visible(shown.iter().any(|g| g.mine));
+        let others = shown.iter().any(|g| !g.mine);
+        self.others.set_visible(others);
+        self.away.set_visible(others);
+        self.empty.set_visible(none && self.asking.borrow().is_none());
+        if none {
+            self.say_empty(&key);
+        }
+        self.say_sum();
+        self.say_offer();
+        if let Some(r) = self.source.borrow().as_ref() {
+            r.set_what(&self.know.sources_line());
         }
     }
 
-    /// The person pressed the button that says what is downloaded.
-    fn download(self: &Rc<Self>) {
+    /// Make the next `n` cards.
+    fn make(self: &Rc<Self>, n: usize) {
+        let shown = self.shown.borrow();
+        let had = self.cards.borrow().len();
+        let shops: HashSet<Option<&str>> = self.mine.borrow().iter().map(Game::from).collect();
+        for g in shown.iter().skip(had).take(n) {
+            let c = Rc::new(Card::new(g, shops.len() > 1));
+            c.show(&self.know);
+            c.cover.set(self.know.picture(g));
+            if g.mine { self.own.append(&c.root) } else { self.others.append(&c.root) }
+            self.cards.borrow_mut().push(c);
+            self.know.find_picture(g);
+            self.know.find_rating(g);
+        }
+    }
+
+    fn say_empty(self: &Rc<Self>, typed: &str) {
+        widgets::clear(&self.empty);
         let Some(st) = self.st.upgrade() else { return };
-        if self.loading.replace(true) {
+        if !typed.is_empty() {
+            let on = self.know.online();
+            let me = Rc::downgrade(self);
+            let go = move || {
+                if let Some(u) = me.upgrade() {
+                    u.know.sources();
+                }
+            };
+            let what = tr(match (on, self.know.net.borrow().is_some()) {
+                (true, true) => "gl.no_answer_d",
+                (true, false) => "gl.no_match_on",
+                _ => "g7.no_match_off",
+            });
+            self.empty.append(&void(Void::Empty, tr("gl.no_match"), what, if on { None } else { Some((tr("g7.look_go"), Box::new(go))) }));
             return;
         }
-        self.fail.replace(None);
-        self.say_source();
-        let u = Rc::downgrade(self);
-        st.spawn(async move {
-            let r = engine::bg(anticheat::download).await;
-            let Some(u) = u.upgrade() else { return };
-            u.loading.set(false);
-            match r {
-                Ok(t) => drop(u.table.replace(Some(t))),
-                Err(f) => drop(u.fail.replace(Some(f))),
+        // (no games at all: where they come from)
+        let (e, steam) = (self.empty.downgrade(), self.lib.borrow().steam);
+        st.with_ctx(move |st, ctx| {
+            if let Some(e) = e.upgrade() {
+                widgets::clear(&e);
+                e.append(&label(tr(if steam { "g7.empty_steam" } else { "g7.empty_none" }), &["g7-lead"]));
+                e.append(&gameready::shops(st, ctx, None, true).root);
             }
-            u.answer();
         });
     }
 
-    /// Everything about one game, and what to do.
-    fn details(&self, l: &Line) {
+    /// Nobody was asked yet whether these run: offered once, and gone for good when it is not wanted.
+    fn say_offer(self: &Rc<Self>) {
         let Some(st) = self.st.upgrade() else { return };
-        let table = self.table.borrow().is_some();
-        let d = adw::Dialog::new();
-        d.set_content_width(theme::rem(34.0));
-        d.set_title(&l.name);
-        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        b.add_css_class("about-it");
-        if let Some(t) = l.steam.and_then(|i| self.textures.borrow().get(&i).cloned()) {
-            let p = gtk::Picture::for_paintable(&t);
-            p.set_content_fit(gtk::ContentFit::Cover);
-            p.set_size_request(-1, theme::rem(9.5));
-            p.set_overflow(gtk::Overflow::Hidden);
-            p.add_css_class("gl-big");
-            p.set_accessible_role(gtk::AccessibleRole::Presentation);
-            b.append(&p);
+        let wanted = !self.know.online() && self.know.table.borrow().is_none() && !st.settings.borrow().games_look_gone && !self.mine.borrow().is_empty() && self.typed().is_empty();
+        self.offer.set_visible(wanted);
+        if !wanted || self.offer.first_child().is_some() {
+            return;
         }
-        let t = label(&l.name, &["about-title"]);
-        t.set_accessible_role(gtk::AccessibleRole::Heading);
-        b.append(&t);
-        let rating = l.steam.and_then(|i| self.ratings.borrow().get(&i).copied());
-        if let Some((w, class, means)) = medal(rating.as_ref(), l.linux) {
-            let m = gtk::Label::new(Some(w));
-            m.add_css_class("gl-medal");
-            m.add_css_class(class);
-            m.set_halign(gtk::Align::Start);
-            b.append(&m);
-            b.append(&label(means, &["about-text"]));
-            if let Some(r) = rating.filter(|r| r.reports > 0) {
-                let mut facts = vec![trn("gl.reports", r.reports as usize, &[])];
-                if let Some((n, ..)) = r.newer.filter(|n| Some(*n) != r.tier && *n != Tier::Pending).and_then(|n| medal(Some(&Rating { tier: Some(n), ..r }), false)) {
-                    facts.push(trf("gl.newer", &[&n]));
-                }
-                facts.push(trf("gl.db_date", &[&widgets::date_in(&r.at.to_string())]));
-                b.append(&label(&facts.join(" · "), &["basket-note"]));
-            }
-            let h = heading(tr("gl.table"));
-            h.add_css_class("basket-part");
-            b.append(&h);
-        }
-        let (w, level) = word(l, table);
-        let s = widgets::status(w, level);
-        s.set_halign(gtk::Align::Start);
-        s.add_css_class("gl-status");
-        b.append(&s);
-        b.append(&label(&format!("{}.", reason(l, table)), &["about-text"]));
-        let more = match l.verdict {
-            Verdict::Works => None,
-            Verdict::Setting(Way::Guide) => Some("gl.d_guide"),
-            Verdict::Setting(Way::Proton) => Some("gl.d_proton"),
-            Verdict::Setting(Way::Line) => Some("gl.d_line"),
-            Verdict::Setting(Way::Remark) => Some("gl.d_remark"),
-            Verdict::NotOnline => Some("gl.d_offline"),
-            Verdict::Unknown if table => Some("gl.d_unknown"),
-            Verdict::Unknown => Some("gl.d_notable"),
-        };
-        if let Some(k) = more {
-            b.append(&label(tr(k), &["basket-sub"]));
-        }
-        if let Some(e) = &l.entry {
-            if !e.notes.is_empty() {
-                let h = heading(tr("gl.remark"));
-                h.add_css_class("basket-part");
-                b.append(&h);
-                for n in &e.notes {
-                    // (in English, whatever the window's language)
-                    let x = widgets::tech(n, &["gl-remark"]);
-                    x.set_selectable(true);
-                    x.set_xalign(if is_arabic() { 1.0 } else { 0.0 });
-                    b.append(&x);
-                }
-            }
-            if !e.anticheats.is_empty() {
-                b.append(&label(&trf("gl.anticheat", &[&ltr(&e.anticheats.join(", "))]), &["about-facts"]));
-            }
-        }
-        let source = match &l.entry {
-            Some(e) if !e.changed.is_empty() => trf("gl.source", &[&ltr(&e.changed)]),
-            Some(_) => tr("gl.source_nodate").into(),
-            None if l.verdict == Verdict::Setting(Way::Guide) => tr("gl.source_own").into(),
-            None => String::new(),
-        };
-        if !source.is_empty() {
-            b.append(&label(&source, &["basket-note"]));
-        }
-        let line = adw::WrapBox::new();
-        line.add_css_class("about-end");
-        line.set_child_spacing(theme::rem(0.7));
-        line.set_line_spacing(theme::rem(0.6));
-        let act = |text: &str, f: Do| {
-            let x = gtk::Button::with_label(text);
-            x.add_css_class("basket-go");
-            x.add_css_class("gl-do");
-            let (w, d) = (self.st.clone(), d.downgrade());
-            x.connect_clicked(move |_| {
-                if let Some(d) = d.upgrade() {
-                    d.close();
-                }
-                if let Some(st) = w.upgrade() {
-                    f(&st);
-                }
-            });
-            x
-        };
-        match l.verdict {
-            Verdict::Setting(Way::Guide) => line.append(&act(tr("gl.go_guide"), Box::new(|st| {
-                super::eac::play("eac");
-                st.go("eac");
-            }))),
-            Verdict::Setting(Way::Proton) => line.append(&act(tr("gl.go_proton"), Box::new(|st| st.go_at("center-apps", Some("protonplus".into()))))),
-            Verdict::Setting(Way::Line) => {
-                let f = self.to_line.clone();
-                line.append(&act(tr("gl.go_line"), Box::new(move |_| f())));
-            }
-            _ => {}
-        }
-        line.append(&self.link(tr("gl.go_db"), protondb(l.steam, &l.name)));
-        if let Some(id) = l.steam {
-            line.append(&self.link(tr("gl.go_store"), format!("https://store.steampowered.com/app/{id}")));
-        }
-        if let Some(e) = l.entry.as_ref().filter(|e| !e.slug.is_empty()) {
-            line.append(&self.link(tr("gl.go_table"), format!("{}game/{}", anticheat::SITE, e.slug)));
-        }
-        b.append(&line);
-        b.append(&label(tr("gl.links"), &["basket-note"]));
-        let close = gtk::Button::with_label(tr("common.close"));
-        close.add_css_class("flat");
-        close.add_css_class("more-link");
-        close.set_halign(gtk::Align::End);
-        let d2 = d.downgrade();
-        close.connect_clicked(move |_| {
-            if let Some(d) = d2.upgrade() {
-                d.close();
+        let g = group("", "");
+        let r = thing_row(Sign::Glyph("globe"), tr("g7.look"), tr("g7.look_d"), Level::Info);
+        let u = Rc::downgrade(self);
+        r.act(tr("g7.look_go"), move || {
+            if let Some(u) = u.upgrade() {
+                u.know.sources();
             }
         });
-        b.append(&close);
-        d.set_child(Some(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&b).build()));
-        d.set_focus(Some(&close));
-        d.present(Some(&st.host));
+        let no = gtk::Button::builder().child(&Glyph::new("win-close", 16)).build();
+        no.add_css_class("flat");
+        no.add_css_class("g7-no");
+        no.set_tooltip_text(Some(tr("g7.not_wanted")));
+        no.update_property(&[gtk::accessible::Property::Label(tr("g7.not_wanted"))]);
+        let u = Rc::downgrade(self);
+        no.connect_clicked(move |_| {
+            if let Some((u, st)) = u.upgrade().and_then(|u| u.st.upgrade().map(|st| (u, st))) {
+                st.settings.borrow_mut().games_look_gone = true;
+                st.settings.borrow().save();
+                u.offer.set_visible(false);
+            }
+        });
+        r.row.beside(&no);
+        g.add(&r.row);
+        self.offer.append(&g.root);
+    }
+
+    /// Whether this PC is ready: a quiet line beside the choices, or a row of its own when not.
+    fn say_ready(self: &Rc<Self>) {
+        let small = theme::width() == Width::Small;
+        widgets::clear(&self.ready);
+        widgets::clear(&self.alert);
+        let points = self.points.borrow();
+        let (l, text) = points.as_ref().map_or((Level::Info, tr(if small { "g7.ready_s_look" } else { "g7.ready_look" }).to_string()), |p| gameready::line(p, small));
+        let u = Rc::downgrade(self);
+        let open = move || {
+            if let Some((u, st)) = u.upgrade().and_then(|u| u.st.upgrade().map(|st| (u, st))) {
+                if let Some(p) = u.points.borrow().as_ref() {
+                    gameready::show(&st, p);
+                }
+            }
+        };
+        let wrong = l == Level::Fail;
+        self.alert.set_visible(wrong);
+        self.ready.set_visible(!wrong);
+        if wrong {
+            let g = group("", "");
+            let r = thing_row(Sign::Glyph("warn"), &text, tr("g7.ready_no_d"), Level::Fail);
+            r.act(tr("g7.see"), open);
+            g.add(&r.row);
+            self.alert.append(&g.root);
+            return;
+        }
+        let v = verdict_line(if l == Level::Ok { "check" } else { "info" }, l, &text);
+        v.append(&Glyph::new("chev", 16));
+        let b = gtk::Button::builder().child(&v).sensitive(points.is_some()).build();
+        b.add_css_class("flat");
+        b.add_css_class("g7-ready");
+        b.update_property(&[gtk::accessible::Property::Label(&text)]);
+        b.connect_clicked(move |_| open());
+        self.ready.append(&b);
+    }
+
+    /// The keyboard goes to what comes after (or before) this shelf.
+    fn leave(&self, from: &gtk::FlowBox, back: bool) {
+        let first = |f: &gtk::FlowBox| f.is_visible() && f.first_child().is_some_and(|c| c.grab_focus());
+        if back {
+            let _ = *from == self.others && first(&self.own) || self.ready.child_focus(gtk::DirectionType::TabBackward) || self.choices.child_focus(gtk::DirectionType::TabBackward) || self.entry.grab_focus();
+        } else {
+            let _ = *from == self.own && first(&self.others) || self.ends.child_focus(gtk::DirectionType::TabForward);
+        }
+    }
+
+    fn details(&self, g: &Game) {
+        if let Some(st) = self.st.upgrade() {
+            gamedetails::open(&st, &self.know, g, self.ge.borrow().as_deref());
+        }
     }
 }
 
-thread_local! {
-    static OPEN: RefCell<std::rc::Weak<Ui>> = RefCell::default();
+/// A link that opens a window of this page.
+fn opens(sign: &'static str, name: &str, what: &str, f: impl Fn() + 'static) -> (gtk::Button, Row) {
+    let r = Row::new(Sign::Glyph(sign), name, what);
+    r.end_named(&Glyph::new("chev", 18), None);
+    let b = gtk::Button::builder().child(&r).build();
+    b.add_css_class("k-link");
+    b.update_property(&[gtk::accessible::Property::Label(name)]);
+    b.connect_clicked(move |_| f());
+    (b, r)
 }
 
-fn open_now() -> Option<Rc<Ui>> {
-    OPEN.with_borrow(|u| u.upgrade())
-}
-
-/// Both, side by side.
-async fn futures_join<A, B>(a: impl std::future::Future<Output = A>, b: impl std::future::Future<Output = B>) -> (A, B) {
-    let (mut a, mut b) = (std::pin::pin!(a), std::pin::pin!(b));
-    let (mut x, mut y) = (None, None);
-    std::future::poll_fn(move |cx| {
-        use std::task::Poll::{Pending, Ready};
-        if x.is_none() {
-            if let Ready(v) = a.as_mut().poll(cx) {
-                x = Some(v);
-            }
-        }
-        if y.is_none() {
-            if let Ready(v) = b.as_mut().poll(cx) {
-                y = Some(v);
-            }
-        }
-        match (x.take(), y.take()) {
-            (Some(p), Some(q)) => Ready((p, q)),
-            (p, q) => {
-                (x, y) = (p, q);
-                Pending
-            }
-        }
-    })
-    .await
-}
-
-fn net_text(f: &Fail) -> &'static str {
-    tr(match f {
-        Fail::NoCurl => "gl.f_curl",
-        Fail::Offline => "gl.f_offline",
-        Fail::Server(_) => "gl.f_server",
-        Fail::Strange | Fail::Disk(_) => "gl.n_strange",
-    })
-}
-
-/// A card's widgets, which the list uses again for the games that scroll in.
-fn card() -> Card {
-    let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    root.add_css_class("gl-card");
-    let letter = gtk::Label::new(None);
-    letter.add_css_class("gl-letter");
-    letter.set_size_request(theme::rem(11.0), theme::rem(5.6));
-    let pic = gtk::Picture::new();
-    pic.set_content_fit(gtk::ContentFit::Cover);
-    pic.set_can_shrink(true);
-    pic.set_accessible_role(gtk::AccessibleRole::Presentation);
-    let face = gtk::Overlay::new();
-    face.add_css_class("gl-face");
-    face.set_overflow(gtk::Overflow::Hidden);
-    face.set_child(Some(&letter));
-    face.add_overlay(&pic);
-    root.append(&face);
-    let name = short("", "app-name");
-    root.append(&name);
-    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    line.add_css_class("gl-facts");
-    let medal = gtk::Label::new(None);
-    medal.add_css_class("gl-medal");
-    medal.set_visible(false);
-    let state = short("", "gl-state");
-    state.set_hexpand(true);
-    line.append(&medal);
-    line.append(&state);
-    root.append(&line);
-    Card { root, letter, pic, name, medal, state, id: Cell::new(None), linux: Cell::new(false) }
-}
-
-fn grid(model: &gio::ListStore) -> gtk::GridView {
-    let f = gtk::SignalListItemFactory::new();
-    let key = |i: &gtk::ListItem| i.as_ptr() as usize;
-    f.connect_setup(move |_, i| {
-        if let (Some(i), Some(u)) = (i.downcast_ref::<gtk::ListItem>(), open_now()) {
-            let c = card();
-            i.set_child(Some(&c.root));
-            u.cards.borrow_mut().insert(key(i), Rc::new(c));
-        }
-    });
-    f.connect_teardown(move |_, i| {
-        if let (Some(i), Some(u)) = (i.downcast_ref::<gtk::ListItem>(), open_now()) {
-            u.cards.borrow_mut().remove(&key(i));
-        }
-    });
-    f.connect_unbind(move |_, i| {
-        if let (Some(i), Some(u)) = (i.downcast_ref::<gtk::ListItem>(), open_now()) {
-            if let Some(c) = u.cards.borrow().get(&key(i)) {
-                c.id.set(None);
-            }
-        }
-    });
-    f.connect_bind(move |_, i| {
-        let (Some(i), Some(u)) = (i.downcast_ref::<gtk::ListItem>(), open_now()) else { return };
-        let Some(o) = i.item().and_downcast::<glib::BoxedAnyObject>() else { return };
-        let Some(c) = u.cards.borrow().get(&key(i)).cloned() else { return };
-        let l = o.borrow::<Line>();
-        u.show(&c, &l);
-        let table = u.table.borrow().is_some();
-        let m = l.steam.and_then(|id| medal(u.ratings.borrow().get(&id), l.linux)).map(|m| format!(", ProtonDB: {}", m.0)).unwrap_or_default();
-        i.set_accessible_label(&format!("{}{m}, {}", l.name, word(&l, table).0));
-        i.set_accessible_description(&under(&l, table));
-    });
-    let v = gtk::GridView::new(Some(gtk::NoSelection::new(Some(model.clone()))), Some(f));
-    v.set_single_click_activate(true);
-    v.set_min_columns(2);
-    v.set_max_columns(8);
-    // (Tab goes on past the list, the arrows go through it)
-    v.set_tab_behavior(gtk::ListTabBehavior::Item);
-    v.add_css_class("gl-grid");
-    v.update_property(&[gtk::accessible::Property::Label(tr("gl.title"))]);
-    v
-}
-
-/// The tab's page; `head` has the tabs, `to_line` opens the other one.
-pub fn build(st: &Rc<Studio>, head: &Rc<Head>, to_line: Rc<dyn Fn()>) -> gtk::Widget {
-    head.say(tr("gl.title"), tr("gl.sub"));
-    let page = Areas::new(GAP, plan);
-    page.add_css_class("pg");
-    let c = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    c.add_css_class("games");
-    c.append(&head.root);
+/// `at`: "does-not-start", "ready", "sources", "shops": the window of that name opens at once.
+pub fn build(st: &Rc<Studio>, at: Option<String>) -> gtk::Widget {
+    let head = status(st);
+    head.say(tr("or.play"), tr("common.looking"));
     let entry = gtk::SearchEntry::builder().placeholder_text(tr("gl.search")).build();
     entry.add_css_class("page-find");
     entry.update_property(&[gtk::accessible::Property::Label(tr("gl.search"))]);
-    head.beside_title(&entry);
-    let sum = label("", &["basket-note"]);
-    sum.set_visible(false);
-    let model = gio::ListStore::new::<glib::BoxedAnyObject>();
-    let view = grid(&model);
-    view.connect_activate(|v, i| {
-        let l = v.model().and_then(|m| m.item(i)).and_downcast::<glib::BoxedAnyObject>().map(|o| o.borrow::<Line>().clone());
-        if let (Some(u), Some(l)) = (open_now(), l) {
-            u.details(&l);
+    head.end(&entry);
+    let p = page(st, &head);
+    let v = || gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let (alert, offer, empty) = (v(), v(), v());
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    line.add_css_class("g7-line");
+    let choices = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let ready = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    ready.set_hexpand(true);
+    ready.set_halign(gtk::Align::End);
+    line.append(&choices);
+    line.append(&ready);
+    let (own, others) = (shelf(tr("or.play")), shelf(tr("g7.not_mine")));
+    let away = label(tr("g7.not_mine"), &["g7-part"]);
+    away.set_accessible_role(gtk::AccessibleRole::Heading);
+    let sum = label("", &["g7-fine"]);
+    let bones = bones();
+    for w in [&alert, &offer] {
+        w.set_visible(false);
+        p.wide(w);
+    }
+    p.wide(&line);
+    p.wide(&bones);
+    for w in [own.upcast_ref::<gtk::Widget>(), away.upcast_ref(), others.upcast_ref(), empty.upcast_ref(), sum.upcast_ref()] {
+        w.set_visible(false);
+        p.wide(w);
+    }
+    let w = Rc::downgrade(st);
+    let (shops, _) = opens("plus", tr("g7.l_shops"), "", move || {
+        if let Some(st) = w.upgrade() {
+            gameready::other_shops(&st);
         }
     });
-    let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).min_content_height(theme::rem(9.0)).child(&view).build();
-    sc.set_visible(false);
-    sc.connect_edge_reached(|_, side| {
-        if let Some(u) = open_now().filter(|_| side == gtk::PositionType::Bottom) {
+    let ends = v();
+    let know = Know::new(st);
+    let ui = Rc::new(Ui {
+        st: Rc::downgrade(st),
+        know: know.clone(),
+        head,
+        page: p,
+        entry: entry.clone(),
+        lib: RefCell::default(),
+        other: RefCell::default(),
+        ge: RefCell::default(),
+        mine: RefCell::default(),
+        hits: RefCell::default(),
+        asking: RefCell::default(),
+        kind: Cell::default(),
+        shown: RefCell::default(),
+        cards: RefCell::default(),
+        alert,
+        choices,
+        chosen: RefCell::default(),
+        ready,
+        offer,
+        own,
+        away,
+        others,
+        empty,
+        sum,
+        points: RefCell::default(),
+        source: RefCell::default(),
+        shops: shops.clone(),
+        ends: ends.clone(),
+        read: Cell::new(false),
+    });
+    st.keep(ui.clone());
+    for f in [&ui.own, &ui.others] {
+        let u = Rc::downgrade(&ui);
+        f.connect_child_activated(move |_, c| {
+            let Some(u) = u.upgrade() else { return };
+            let g = u.cards.borrow().iter().find(|x| x.root == *c).map(|x| x.game.clone());
+            if let Some(g) = g {
+                u.details(&g);
+            }
+        });
+    }
+    // (the arrows go from game to game; Tab goes on, past a library of hundreds)
+    for f in [&ui.own, &ui.others] {
+        let k = gtk::EventControllerKey::new();
+        k.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let u = Rc::downgrade(&ui);
+        let me = f.downgrade();
+        k.connect_key_pressed(move |_, key, _, m| {
+            let (Some(u), Some(me)) = (u.upgrade(), me.upgrade()) else { return glib::Propagation::Proceed };
+            let back = key == gtk::gdk::Key::ISO_Left_Tab;
+            if !back && (key != gtk::gdk::Key::Tab || m.contains(gtk::gdk::ModifierType::CONTROL_MASK)) {
+                return glib::Propagation::Proceed;
+            }
+            u.leave(&me, back);
+            glib::Propagation::Stop
+        });
+        f.add_controller(k);
+    }
+    // ---- the end: windows of this page
+    let act = |f: fn(&Rc<Ui>, &Rc<Studio>)| {
+        let u = Rc::downgrade(&ui);
+        move || {
+            if let Some((u, st)) = u.upgrade().and_then(|u| u.st.upgrade().map(|st| (u, st))) {
+                f(&u, &st);
+            }
+        }
+    };
+    let (not, _) = opens("tool", tr("g7.l_start"), "", act(|_, st| gameready::does_not_start(st, None)));
+    let (src, row) = opens("globe", tr("g7.l_src"), "", act(|u, _| u.know.sources()));
+    ui.source.replace(Some(row));
+    let mut all = vec![not, shops, src];
+    if st.settings.borrow().lab.on {
+        all.push(opens("game", tr("lab.tab"), "", act(|_, st| st.go_at("games", Some("lab".into())))).0);
+    }
+    ends.append(&links("", &all));
+    ui.page.last(&ends);
+    // ---- the window's width
+    let u = Rc::downgrade(&ui);
+    theme::follow(&ui.own, move |w| {
+        let Some(u) = u.upgrade() else { return };
+        for c in u.cards.borrow().iter() {
+            c.cover.set_least(wide(w));
+        }
+        u.say_ready();
+    });
+    // ---- the end comes near
+    let u = Rc::downgrade(&ui);
+    ui.page.root.vadjustment().connect_value_changed(move |a| {
+        if let Some(u) = u.upgrade().filter(|_| a.value() + 2.0 * a.page_size() > a.upper()) {
             u.more();
         }
     });
-    let empty = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    empty.add_css_class("gl-empty");
-    empty.set_visible(false);
-    let spin = widgets::spinner_box(tr("common.looking"));
-    c.append(&spin);
-    c.append(&sum);
-    c.append(&sc);
-    c.append(&empty);
-    page.put("c", &c);
-    let source = room();
-    source.add_css_class("gl-source");
-    source.set_valign(gtk::Align::Start);
-    page.put("t", &source);
-    let ui = Rc::new(Ui {
-        st: Rc::downgrade(st),
-        lib: RefCell::default(),
-        table: RefCell::default(),
-        mine: RefCell::default(),
-        model,
-        hits: RefCell::default(),
-        asking: RefCell::default(),
-        ratings: RefCell::default(),
-        textures: RefCell::default(),
-        cards: RefCell::default(),
-        want: RefCell::default(),
-        net: RefCell::default(),
-        net_note: {
-            let l = label("", &["about-care"]);
-            l.set_accessible_role(gtk::AccessibleRole::Alert);
-            l
-        },
-        entry: entry.clone(),
-        list: sc,
-        empty,
-        sum,
-        source,
-        to_line,
-        loading: Cell::new(false),
-        read: Cell::new(false),
-        fail: RefCell::default(),
-    });
-    OPEN.with_borrow_mut(|o| *o = Rc::downgrade(&ui));
-    st.keep(ui.clone());
+    // ---- news
     let u = Rc::downgrade(&ui);
-    theme::follow(&ui.source, move |_| {
-        if let Some(u) = u.upgrade() {
-            u.say_source();
+    know.hear(move |n| {
+        let Some(u) = u.upgrade() else { return false };
+        match n {
+            News::Table if u.know.loading.get() => {}
+            News::Table => u.answer(),
+            News::Online => {
+                u.answer();
+                u.look();
+            }
+            News::Ratings => u.fill(),
+            News::Picture(k) => {
+                for c in u.cards.borrow().iter().filter(|c| c.game.key() == *k) {
+                    c.cover.set(u.know.picture(&c.game));
+                }
+            }
         }
+        true
     });
     entry.set_search_delay(350);
     entry.connect_stop_search(|e| e.set_text(""));
-    // Ctrl+F goes here while the tab is open
+    // Ctrl+F goes here while the page is open
     let w = Rc::downgrade(st);
     entry.connect_map(move |e| {
         if let Some(st) = w.upgrade() {
             st.search.replace(Some(e.clone()));
         }
     });
-    let w = Rc::downgrade(st);
-    entry.connect_unmap(move |e| {
-        if let Some(st) = w.upgrade().filter(|st| st.search.borrow().as_ref() == Some(e)) {
-            st.search.replace(None);
+    let u = Rc::downgrade(&ui);
+    gameready::look(st, false, move |_, p| {
+        if let Some(u) = u.upgrade() {
+            u.points.replace(Some(p));
+            u.say_ready();
+            if std::env::var("ANDALUS_CENTER_OPEN").as_deref() == Ok("ready") {
+                if let (Some(st), Some(p)) = (u.st.upgrade(), u.points.borrow().as_ref()) {
+                    gameready::show(&st, p);
+                }
+            }
         }
     });
     let u = Rc::downgrade(&ui);
     st.spawn(async move {
-        let (lib, table, ratings) = engine::bg(|| (steamlib::read_home(&andalus_core::data::home()), Table::kept(), gamedb::kept())).await;
+        let (lib, other, table, ratings, ge) = engine::bg(|| {
+            let home = andalus_core::data::home();
+            (steamlib::read_home(&home), heroic::read(&home), Table::kept(), gamedb::kept(), core::proton_ge(&live::root(), &home))
+        })
+        .await;
         let Some(u) = u.upgrade() else { return };
-        c.remove(&spin);
+        bones.set_visible(false);
         u.lib.replace(lib);
-        u.table.replace(table);
-        u.ratings.replace(ratings);
+        u.other.replace(other);
+        u.know.table.replace(table);
+        u.know.ratings.replace(ratings);
+        u.ge.replace(ge);
         u.read.set(true);
         if let Ok(q) = std::env::var("ANDALUS_CENTER_TYPED") {
             u.entry.set_text(&q);
@@ -1150,24 +752,53 @@ pub fn build(st: &Rc<Studio>, head: &Rc<Head>, to_line: Rc<dyn Fn()>) -> gtk::Wi
                 u.look();
             }
         });
+        let Some(st) = u.st.upgrade() else { return };
+        match at.as_deref() {
+            Some("does-not-start") => gameready::does_not_start(&st, None),
+            Some("sources") => u.know.sources(),
+            Some("shops") => gameready::other_shops(&st),
+            _ => {}
+        }
         // (pictures: as if the button, or the first game, was pressed)
         if std::env::var_os("ANDALUS_CENTER_AC_PRESS").is_some() && std::env::var_os("ANDALUS_CENTER_AC_TABLE").is_some() {
-            u.download();
+            u.know.download();
         }
         if let Ok(n) = std::env::var("ANDALUS_CENTER_DETAILS") {
-            let l = found(&n, &u.mine.borrow(), u.table.borrow().as_ref(), None).into_iter().next();
-            if let Some(l) = l {
-                u.details(&l);
+            let g = found(&n, &u.mine.borrow(), u.know.table.borrow().as_ref(), None).into_iter().next();
+            if let Some(g) = g {
+                u.details(&g);
             }
         }
     });
-    page.upcast()
+    ui.page.widget()
+}
+
+/// Outlines of covers while the games are read; not at once, so that nothing flashes.
+fn bones() -> gtk::FlowBox {
+    let f = shelf(tr("common.loading"));
+    f.set_opacity(0.0);
+    f.set_can_focus(false);
+    for _ in 0..12 {
+        let c = gtk::FlowBoxChild::new();
+        c.add_css_class("g7-card");
+        c.set_focusable(false);
+        c.set_child(Some(&Cover::new("", wide(theme::width()))));
+        f.append(&c);
+    }
+    let w = f.downgrade();
+    glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
+        if let Some(f) = w.upgrade() {
+            f.set_opacity(0.6);
+        }
+    });
+    f
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use andalus_core::steamlib::Game;
+    use andalus_core::anticheat::{Verdict, Way};
+    use andalus_core::steamlib::Game as Steam;
 
     fn table() -> Table {
         Table::parse(
@@ -1183,27 +814,31 @@ mod tests {
     }
 
     fn lib() -> Library {
-        let g = |id, name: &str| Game { id, name: name.into(), ..Default::default() };
+        let g = |id, name: &str| Steam { id, name: name.into(), ..Default::default() };
         Library { steam: true, games: vec![g(413150, "Stardew Valley"), g(236390, "War Thunder"), g(1172470, "Apex Legends"), g(1097150, "Fall Guys")], ..Default::default() }
     }
 
-    fn names(v: &[Line]) -> Vec<&str> {
+    fn names(v: &[Game]) -> Vec<&str> {
         v.iter().map(|l| l.name.as_str()).collect()
     }
 
     #[test]
-    fn what_one_has_to_know_comes_first() {
-        let v = mine(&lib(), Some(&table()));
-        assert_eq!(names(&v), ["Fall Guys", "Apex Legends", "War Thunder", "Stardew Valley"]);
-        assert_eq!(v[0].verdict, Verdict::Setting(Way::Proton));
+    fn the_last_played_comes_first_whoever_it_is_from() {
+        let mut l = lib();
+        l.games[2].played = 50;
+        let other = heroic::Library { games: vec![heroic::Game { shop: heroic::Shop::Epic, id: "x".into(), name: "Alan Wake".into(), folder: "/g".into(), art: vec![], played: 90 }], broken: 0 };
+        let v = mine(&l, &other, Some(&table()));
+        assert_eq!(names(&v), ["Alan Wake", "Apex Legends", "Fall Guys", "Stardew Valley", "War Thunder"]);
+        assert_eq!((v[0].from(), v[0].key().as_str(), v[1].from()), (Some("Epic"), "legendary/x", None));
+        assert_eq!(v[2].verdict, Verdict::Setting(Way::Proton));
         // without the table nothing is claimed
-        assert!(mine(&lib(), None).iter().all(|l| l.verdict == Verdict::Unknown));
+        assert!(mine(&l, &other, None).iter().all(|l| l.verdict == Verdict::Unknown));
     }
 
     #[test]
     fn a_name_is_looked_for_in_the_library_then_in_the_table() {
         let t = table();
-        let m = mine(&lib(), Some(&t));
+        let m = mine(&lib(), &heroic::Library::default(), Some(&t));
         let v = found("war", &m, Some(&t), None);
         assert_eq!(names(&v), ["War Thunder", "War of Rights"], "no game twice");
         assert!(v[0].mine && !v[1].mine);
@@ -1216,31 +851,15 @@ mod tests {
     #[test]
     fn steams_answer_comes_after_the_library_and_nothing_twice() {
         let t = table();
-        let m = mine(&lib(), Some(&t));
+        let m = mine(&lib(), &heroic::Library::default(), Some(&t));
         let hit = |id, name: &str| Hit { id, name: name.into(), ..Default::default() };
         let mut h = Hits { games: vec![hit(236390, "War Thunder"), hit(7, "Warframe"), hit(413150, "Stardew Valley")], total: 90, asked: 50 };
         let v = found("war", &m, Some(&t), Some(&h));
         // (War of Rights has a number: it may be on Steam's next page)
-        assert_eq!(names(&v), ["War Thunder", "Warframe", "Stardew Valley"]);
-        assert!(v[2].mine && !v[1].mine, "found by Steam, and in the library");
+        assert_eq!(names(&v), ["War Thunder", "Stardew Valley", "Warframe"]);
+        assert!(v[1].mine && !v[2].mine, "found by Steam, and in the library");
         h.asked = 100;
         assert_eq!(names(&found("war", &m, Some(&t), Some(&h))).last(), Some(&"War of Rights"));
-        assert_eq!(names(&found("fortnite", &m, Some(&t), Some(&h)))[0], "Fortnite");
-    }
-
-    #[test]
-    fn a_medal_says_no_more_than_is_known() {
-        let r = |tier| Rating { tier, newer: None, reports: 1, at: 0 };
-        let class = |r: Option<Rating>, linux| medal(r.as_ref(), linux).map(|m| m.1);
-        assert_eq!(class(None, false), None, "not asked");
-        assert_eq!(class(Some(r(None)), false), Some("none"));
-        assert_eq!(class(Some(r(Some(Tier::Pending))), true), Some("linux"));
-        assert_eq!(class(Some(r(Some(Tier::Gold))), true), Some("gold"));
-    }
-
-    #[test]
-    fn a_games_page_is_only_an_address() {
-        assert_eq!(protondb(Some(620), "Portal 2"), "https://www.protondb.com/app/620");
-        assert_eq!(protondb(None, "Tom & Jerry?x=1#"), "https://www.protondb.com/search?q=Tom%20%26%20Jerry%3Fx%3D1%23");
+        assert_eq!(names(&found("fortnite", &m, Some(&t), None))[0], "Fortnite");
     }
 }

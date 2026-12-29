@@ -120,7 +120,7 @@ pub static PLACES: [Place; 10] = [
         icon: "game",
         parts: &[
             part("play", "or.play", "games", "").fix(&["game-slow", "game-start", "controller"]),
-            part("gaming", "or.gaming", "tweaks", "gaming").tweaks(&["game-power", "dual-gpu-games", "ntsync", "mangohud-config", "gamemode-group"]).fix(&["game-slow", "game-start", "controller"]),
+            part("gaming", "or.gaming", "games", "while").tweaks(&["game-power", "dual-gpu-games", "ntsync", "mangohud-config", "gamemode-group"]).fix(&["game-slow", "game-start", "controller"]),
             part("eac", "or.eac", "eac", "").fix(&["game-slow", "game-start", "controller"]),
         ],
     },
@@ -224,6 +224,7 @@ pub fn lead(page: &str, at: Option<String>) -> (String, Option<String>) {
             "security" => Some("firewall"),
             "hardware" => Some("drivers"),
             "maintenance" => Some("space"),
+            "gaming" => Some("gaming"),
             _ => None,
         };
         if let Some((_, p)) = old.and_then(by_id) {
@@ -234,10 +235,20 @@ pub fn lead(page: &str, at: Option<String>) -> (String, Option<String>) {
             return match p.page {
                 // its own card is there
                 "tweaks" => (page.into(), at),
+                "games" => (p.page.into(), Some(format!("{}-{a}", p.at))),
                 "center-look" => (p.page.into(), Some(if folded { p.id } else { a }.to_string())),
                 // the page is opened at the part, and the part is all there is
                 p2 => (p2.into(), Some(p.at.to_string()).filter(|a| !a.is_empty())),
             };
+        }
+    }
+    if page == "games" {
+        // (the tab with the launch line, its picture, and the games' own tab)
+        if a == "line" || a.starts_with("where") {
+            return (page.into(), Some(if a == "line" { "while".into() } else { format!("while-{a}") }));
+        }
+        if a == "library" {
+            return (page.into(), None);
         }
     }
     (page.into(), at)
@@ -316,6 +327,14 @@ mod tests {
         assert_eq!(to("devices", "keyboard-numlock-on"), "keyboard");
         assert_eq!(to("devices", "rest-night"), "night");
         assert_eq!(to("devices", "rest-lid"), "power");
+        assert_eq!(to("tweaks", "gaming"), "gaming");
+        assert_eq!(to("tweaks", "game-power"), "gaming");
+        assert_eq!(lead("tweaks", Some("ntsync".into())), ("games".into(), Some("while-ntsync".into())));
+        assert_eq!(to("games", "line"), "gaming");
+        assert_eq!(to("games", "where-heroic"), "gaming");
+        assert_eq!(to("games", "library"), "play");
+        assert_eq!(to("games", "does-not-start"), "play");
+        assert_eq!(to("eac", "guide"), "eac");
         assert_eq!(to("history", ""), "changed");
         assert_eq!(to("profiles", "pack"), "setups");
     }

@@ -64,9 +64,39 @@ pub fn word(v: Verdict, r: Option<&Rating>, linux: bool) -> Word {
     }
 }
 
+/// The launch option a remark of the table names, as a whole line for Steam: only when there is
+/// exactly one, of the kinds Proton and its parts read, and with nothing in it a shell would act on.
+/// (The remarks are other people's text, and Steam runs such a line.)
+pub fn option_in(notes: &[String]) -> Option<String> {
+    const OF: [&str; 7] = ["PROTON_", "WINE_", "DXVK_", "VKD3D_", "RADV_", "MESA_", "SteamDeck"];
+    let plain = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.,-".contains(&b));
+    let mut all: Vec<&str> = notes
+        .iter()
+        .flat_map(|n| n.split(|c: char| c.is_whitespace() || "`'\"()<>".contains(c)))
+        .map(|w| w.trim_end_matches(['.', ',', ';', ':']))
+        .filter(|w| w.split_once('=').is_some_and(|(k, v)| OF.iter().any(|o| k.starts_with(o)) && plain(k) && plain(v)))
+        .collect();
+    all.sort_unstable();
+    all.dedup();
+    match all[..] {
+        [one] => Some(format!("{one} %command%")),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_option_is_read_from_a_remark_only_when_it_is_clear() {
+        let o = |t: &str| option_in(&[t.to_string()]);
+        assert_eq!(o("Requires `PROTON_USE_WINED3D=1 %command%` to start.").as_deref(), Some("PROTON_USE_WINED3D=1 %command%"));
+        assert_eq!(o("Use SteamDeck=1.").as_deref(), Some("SteamDeck=1 %command%"));
+        assert_eq!(o("PROTON_A=1 or PROTON_B=1"), None, "which one?");
+        assert_eq!(o("PATH=/x and PROTON_LOG=$(reboot) and PROTON_X=1;reboot"), None);
+        assert_eq!(o("Requires Proton GE"), None);
+    }
 
     fn r(tier: Tier) -> Option<Rating> {
         Some(Rating { tier: Some(tier), newer: None, reports: 9, at: 0 })

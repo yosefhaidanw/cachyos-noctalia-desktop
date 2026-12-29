@@ -971,7 +971,6 @@ impl Studio {
             match page {
                 "dashboard" => sh.ground.set_light(0.78, Some(crate::pages::home::court)),
                 "perf" => sh.ground.set_light(0.74, Some(crate::pages::perf::court)),
-                "games" => sh.ground.set_light(0.78, Some(crate::pages::games::court)),
                 "devices" => sh.ground.set_light(0.8, Some(crate::pages::devices::court)),
                 "settings" => sh.ground.set_light(0.8, Some(crate::pages::settings::court)),
                 "history" | "profiles" => sh.ground.set_light(0.8, Some(crate::pages::center::court)),
@@ -1713,7 +1712,7 @@ pub fn page_key(p: &str) -> &'static str {
         "history" => "or.changed",
         "profiles" => "or.setups",
         "map" => "or.map",
-        "eac" => "page.eac",
+        "eac" => "or.eac",
         "windows" => "page.windows",
         "phone" => "page.phone",
         "troubleshoot" => "or.symptom",
