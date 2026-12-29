@@ -500,4 +500,15 @@ mod tests {
         std::fs::create_dir_all(d.join("sys/fs/cgroup/system.slice/firewalld.service")).unwrap();
         assert_eq!(view(&d, None, &ss).guard, Guard::Other("firewalld"));
     }
+
+    /// With stand-ins for `ss` and `tailscale` first in the PATH, and `ANDALUS_PHONE_ROOT`.
+    #[test]
+    #[ignore = "needs stand-ins for ss and tailscale"]
+    fn on_a_stand_in() {
+        assert!(std::env::var_os("FAKE_LOG").is_some() && std::env::var_os("ANDALUS_PHONE_ROOT").is_some());
+        let v = read();
+        let doors: Vec<String> = v.doors.iter().map(|d| format!("{}{}={:?}", d.id, d.known.map_or(String::new(), |k| format!("/{k:?}")), d.reach())).collect();
+        let t = crate::tailscale::read().map(|t| (t.state, t.others.iter().map(|d| (d.name.clone(), d.also.clone(), d.online, d.exit)).collect::<Vec<_>>()));
+        println!("SAID guard {:?} game {:?} docker {} quiet {} doors {doors:?} tailscale {t:?}", v.guard, v.game(), v.docker, v.quiet.len());
+    }
 }

@@ -18,8 +18,10 @@ pub enum State {
     Starting,
     /// the account's owner has to let this PC in
     Waits,
-    /// installed, and its service does not answer
+    /// installed, and its service does not run
     Off,
+    /// too slow, or an answer that cannot be read: nothing can be said
+    Unclear,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,13 +147,19 @@ pub fn parse(json: &str) -> Option<Status> {
     Some(Status { state, me, others: v.into_iter().map(|x| x.0).collect() })
 }
 
+const WAIT: u64 = 3;
+
 /// Ask now. None: not installed. Up to three seconds: not on the UI thread.
 pub fn read() -> Option<Status> {
     if !crate::system::have("tailscale") {
         return None;
     }
-    let off = Status { state: State::Off, me: None, others: vec![] };
-    Some(crate::system::output("tailscale", &["status", "--json"], 3).and_then(|t| parse(&t)).unwrap_or(off))
+    let since = std::time::Instant::now();
+    let none = |state| Status { state, me: None, others: vec![] };
+    Some(match crate::system::output("tailscale", &["status", "--json"], WAIT) {
+        Some(t) => parse(&t).unwrap_or(none(State::Unclear)),
+        None => none(if since.elapsed().as_secs() < WAIT { State::Off } else { State::Unclear }),
+    })
 }
 
 #[cfg(test)]

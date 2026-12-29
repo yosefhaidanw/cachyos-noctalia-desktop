@@ -76,6 +76,8 @@ mod find;
 mod frame;
 mod glyph;
 mod i18n;
+// (its new parts are for the page "Phone" that is built next)
+#[allow(dead_code)]
 mod kdeconnect;
 mod kdepages;
 mod leaf;
@@ -93,6 +95,8 @@ mod preview;
 mod rail;
 mod relight;
 mod render;
+#[allow(dead_code)]
+mod remote;
 mod runner;
 mod shelf;
 mod shot;
