@@ -405,7 +405,7 @@ fn export(st: &Rc<Studio>, ctx: &Rc<engine::Ctx>) {
     // the current default apps are read from this PC (a few small processes): off the UI thread
     let (st2, c2) = (st.clone(), ctx.clone());
     st.spawn(async move {
-        let (cat, tw, states, installed, host) = (c2.cat.clone(), c2.tweaks.clone(), c2.states.clone(), c2.installed.clone(), c2.hostname.clone());
+        let (cat, tw, states, installed, host) = (c2.cat.clone(), c2.tweaks.clone(), c2.states.borrow().clone(), c2.installed.clone(), c2.hostname.clone());
         let p = engine::bg(move || engine::export_from(&cat, &tw, &states, &installed, &host)).await;
         let name = if c2.hostname.is_empty() { "andalus-profile.toml".to_string() } else { format!("andalus-profile-{}.toml", c2.hostname) };
         super::done::export_dialog(&st2, p, &name);

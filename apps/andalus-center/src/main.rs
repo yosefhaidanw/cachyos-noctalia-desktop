@@ -84,6 +84,8 @@ mod mem;
 mod order;
 mod pages;
 mod mock;
+mod gone;
+mod now;
 mod pic;
 mod power;
 mod preview;

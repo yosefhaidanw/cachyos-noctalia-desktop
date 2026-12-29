@@ -48,7 +48,10 @@ pub struct Ctx {
     pub sys: Arc<System>,
     pub cat: Arc<Catalog>,
     pub tweaks: Arc<Vec<Tweak>>,
-    pub states: HashMap<String, TState>,
+    /// (a setting that works at once changes its own: crate::now)
+    pub states: std::cell::RefCell<HashMap<String, TState>>,
+    /// why a setting waits for the review; None: it may work at once
+    pub waits: std::cell::RefCell<HashMap<String, Option<andalus_core::now::Wait>>>,
     /// app id -> how it is installed ("repo", "aur", "flatpak", "webapp")
     pub installed: HashMap<String, &'static str>,
     /// the setup wizard's preflight checks (one of them connects to the internet): read right
@@ -82,7 +85,7 @@ impl Ctx {
     }
 
     pub fn state(&self, id: &str) -> TState {
-        self.states.get(id).cloned().unwrap_or(TState::Unknown(vec![]))
+        self.states.borrow().get(id).cloned().unwrap_or(TState::Unknown(vec![]))
     }
 
     /// Look options (data/appearance, one choice group each): the Look page's, never a switch on
@@ -296,6 +299,7 @@ pub fn load() -> Result<Ctx, String> {
         let own = states[&t.id].clone();
         states.insert(t.id.clone(), andalus_core::tweaks::combine_states(own, parts));
     }
+    let waits: HashMap<_, _> = tw.iter().map(|t| (t.id.clone(), andalus_core::now::waits(t, &cat, &sys))).collect();
     let helper = andalus_core::apply::helper_available();
     let pre = Default::default();
     let hostname = std::fs::read_to_string("/etc/hostname").unwrap_or_default().trim().to_string();
@@ -304,7 +308,7 @@ pub fn load() -> Result<Ctx, String> {
     let reference_tweaks = known("reference");
     let andalus_tweaks = known("andalus");
     let studio = tweaks::studio_installed();
-    Ok(Ctx { sys: Arc::new(sys), cat: Arc::new(cat), tweaks: Arc::new(tw), states, installed, pre, hw, hostname, reference_tweaks, andalus_tweaks, helper, studio, look })
+    Ok(Ctx { sys: Arc::new(sys), cat: Arc::new(cat), tweaks: Arc::new(tw), states: states.into(), waits: waits.into(), installed, pre, hw, hostname, reference_tweaks, andalus_tweaks, helper, studio, look })
 }
 
 /// plan::build on a worker thread.
@@ -346,7 +350,8 @@ pub fn bare(packages: &[&str]) -> Ctx {
         sys: Arc::new(sys),
         cat: Arc::new(cat),
         tweaks: Arc::new(tweaks::load().unwrap()),
-        states: HashMap::new(),
+        states: Default::default(),
+        waits: Default::default(),
         installed,
         pre: Default::default(),
         hw: Default::default(),

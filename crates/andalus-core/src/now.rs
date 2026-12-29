@@ -132,12 +132,15 @@ pub struct Done {
     /// its run, for [`undo`]
     pub run: String,
     pub shows: TakesEffect,
+    /// the run was taken back: the way back from here is to turn the setting on again
+    pub undid: bool,
 }
 
 /// One change or undo at a time: what a run finds before it is kept in one place for the process.
 static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn alone() -> std::sync::MutexGuard<'static, ()> {
+/// Held while something is changed: the review's run holds it too.
+pub fn alone() -> std::sync::MutexGuard<'static, ()> {
     ONE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -259,7 +262,7 @@ pub fn turn_on(ids: &[String], all: &[Tweak], cat: &Catalog, sys: &System, again
         // back where the first press began: nothing is left of the run
         apply::record_undo(&run, &apply::new_run_id(), 0);
     }
-    Ok(Some(Done { run, shows: chosen.iter().map(|t| t.takes_effect()).max().unwrap_or(TakesEffect::Now) }))
+    Ok(Some(Done { run, undid: false, shows: chosen.iter().map(|t| t.takes_effect()).max().unwrap_or(TakesEffect::Now) }))
 }
 
 /// Nothing was done or undone after this run.
@@ -313,7 +316,7 @@ pub fn turn_off(id: &str, all: &[Tweak], cat: &Catalog, sys: &System) -> Result<
             return Err(No::Kept(if u.job.ops.is_empty() { Refusal::Changed } else { Refusal::Steps }));
         }
         return match put_back(&r.run) {
-            Ok(true) => Ok(Done { run: r.run, shows }),
+            Ok(true) => Ok(Done { run: r.run, shows, undid: true }),
             Ok(false) => Err(No::Kept(Refusal::Steps)),
             Err(e) => Err(failed(e)),
         };
@@ -326,7 +329,7 @@ pub fn turn_off(id: &str, all: &[Tweak], cat: &Catalog, sys: &System) -> Result<
     apply::notify_after_undo(&u.user);
     part::record_undo(&r.run, id, &u.job.run, errors.len());
     match errors.into_iter().next() {
-        None => Ok(Done { run: r.run, shows }),
+        None => Ok(Done { run: r.run, shows, undid: true }),
         Some(e) => Err(failed(e)),
     }
 }
@@ -343,7 +346,7 @@ fn own_value(t: &Tweak, cat: &Catalog, sys: &System, shows: TakesEffect) -> Resu
     let stays = r.is_ok() && t.state(sys) == TweakState::Applied;
     let _ = state::record_run("apply", &serde_json::json!({ "run": run, "plan": {}, "failures": (r.is_err() || stays) as u8, "by": "now", "off": t.id }));
     match r {
-        Ok(()) if !stays => Ok(Done { run, shows }),
+        Ok(()) if !stays => Ok(Done { run, shows, undid: false }),
         // (the system's own value is the same)
         Ok(()) => {
             give_up(&run);
@@ -351,6 +354,38 @@ fn own_value(t: &Tweak, cat: &Catalog, sys: &System, shows: TakesEffect) -> Resu
         }
         Err(why) => Err(No::Failed { why, back: give_up(&run) }),
     }
+}
+
+/// Everything an action writes to, as names that can be compared: a theme and a font are KDE keys
+/// too, which other settings write by themselves.
+fn spots(a: &Action) -> Vec<String> {
+    use crate::settings as st;
+    let mut v: Vec<String> = a.target().into_iter().collect();
+    match a {
+        Action::Theme { kind, .. } => v.extend(st::theme_kind(kind).map(|(f, g, k, _)| format!("kconfig|{f}|{g}|{k}"))),
+        Action::Font { role, .. } => v.extend(st::font_role(role).into_iter().flat_map(|(keys, ..)| keys).map(|k| format!("kconfig|kdeglobals|{}|{}", k.group, k.key))),
+        _ => {}
+    }
+    v
+}
+
+/// The settings whose state may be another after these were changed: they write to the same
+/// places, are options of the same choice, follow the colours, or bring one of those along.
+pub fn touched(ids: &[String], all: &[Tweak]) -> Vec<String> {
+    let mine: Vec<&Tweak> = all.iter().filter(|t| ids.contains(&t.id)).collect();
+    let to: BTreeSet<String> = mine.iter().flat_map(|t| &t.actions).flat_map(spots).collect();
+    let colours = mine.iter().flat_map(|t| &t.actions).any(|a| matches!(a, Action::Theme { kind, .. } if kind == "colors"));
+    let first: BTreeSet<&str> = all
+        .iter()
+        .filter(|t| {
+            ids.contains(&t.id)
+                || t.choice.is_some() && mine.iter().any(|m| m.choice == t.choice)
+                || t.actions.iter().flat_map(spots).any(|s| to.contains(&s))
+                || colours && t.actions.iter().any(|a| a.by_colours(Some(true)).is_some())
+        })
+        .map(|t| t.id.as_str())
+        .collect();
+    all.iter().filter(|t| first.contains(t.id.as_str()) || t.included.iter().any(|i| first.contains(i.as_str()))).map(|t| t.id.clone()).collect()
 }
 
 /// A run that turned a setting on.
@@ -475,6 +510,19 @@ mod tests {
                 assert!(!text.lines().filter(|l| !l.trim_start().starts_with('#')).any(|l| l.contains(word)), "{s} uses {word}");
             }
         }
+    }
+
+    #[test]
+    fn what_a_change_touches() {
+        data();
+        let all = tweaks::load().unwrap();
+        let of = |id: &str| touched(&[id.to_string()], &all);
+        let has = |v: &[String], id: &str| v.iter().any(|x| x == id);
+        let v = of("look-colors-breeze-light");
+        assert!(["look-colors-breeze-dark", "look-colors-nord", "look-gtk-breeze", "andalus-desktop"].iter().all(|i| has(&v, i)), "{v:?}");
+        assert!(!has(&v, "sticky-keys"));
+        assert_eq!(of("sticky-keys"), ["sticky-keys"]);
+        assert!(has(&of("look-font-size-10"), "kde-fonts"));
     }
 
     #[test]
