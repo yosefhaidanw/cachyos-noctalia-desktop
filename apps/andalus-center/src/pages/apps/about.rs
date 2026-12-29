@@ -24,9 +24,14 @@ pub fn launcher_pic(face: &App) -> gtk::Widget {
 
 /// The step an app without a window begins with, as a row; `leave`: before another page opens.
 pub fn first_row(st: &Rc<Studio>, id: &str, leave: impl Fn() + 'static) -> Option<gtk::Widget> {
+    first_row_of(st, id, tr("a7.first"), leave)
+}
+
+/// The same under a name of its own: where several apps have one.
+pub fn first_row_of(st: &Rc<Studio>, id: &str, name: &str, leave: impl Fn() + 'static) -> Option<gtk::Widget> {
     let f = firststep::of(id)?;
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let row = Row::new(Sign::Glyph("arrow"), tr("a7.first"), f.say.get(lang()));
+    let row = Row::new(Sign::Glyph("arrow"), name, f.say.get(lang()));
     match f.go() {
         Some(Go::Page(p, at)) => {
             let go = small_button(tr("a7.first_go"));

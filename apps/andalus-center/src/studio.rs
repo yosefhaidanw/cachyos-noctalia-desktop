@@ -1073,6 +1073,7 @@ impl Studio {
 
     /// Open `page` at a place on it (see [`Studio::take_at`]).
     pub fn go_at(self: &Rc<Self>, page: &str, at: Option<String>) {
+        let asked = at.clone();
         // the keyboard's settings have a page of their own (old links to them still arrive)
         let page = if page == "tweaks" && self.mode.get() == Mode::Center && at.as_deref().is_some_and(crate::pages::tweaks::is_input) { "keyboard" } else { page };
         let (page, at) = if self.mode.get() == Mode::Center { crate::order::lead(page, at) } else { (page.to_string(), at) };
@@ -1080,8 +1081,50 @@ impl Studio {
         // (it is a tab of Devices)
         let (page, at) = if page == "keyboard" { ("devices", Some(at.map_or("keyboard".into(), |a| format!("keyboard-{a}")))) } else { (page, at) };
         self.at_set.set(at.is_some());
-        self.open_at.replace(at);
+        self.open_at.replace(at.clone());
         self.go(page);
+        if self.mode.get() == Mode::Center {
+            self.look_for(asked.into_iter().chain(at).collect());
+        }
+    }
+
+    /// Most pages show themselves the row they were opened for. Where one does not (it knows the row
+    /// by another name, or only its own part), it is looked for here once the page has been filled.
+    fn look_for(self: &Rc<Self>, asked: Vec<String>) {
+        if asked.is_empty() {
+            return;
+        }
+        let mut ids: Vec<String> = vec![];
+        for a in asked.iter().filter(|a| crate::order::by_id(a).is_none()) {
+            ids.push(a.clone());
+            // "mouse-speed" is the row "speed" of the part "mouse"
+            ids.extend(a.split_once('-').map(|(_, r)| r.to_string()));
+            if let Some(ctx) = self.ctx.borrow().as_ref() {
+                // an option stands in its group's row, a section begins with its first group
+                ids.extend(ctx.tweak(a).and_then(|t| t.choice.clone()));
+                ids.extend(ctx.look.choices.iter().filter(|c| c.section == *a).map(|c| c.id.clone()));
+            }
+        }
+        let named: Vec<&str> = crate::order::SHOWN_AS.iter().filter(|(id, _)| ids.iter().any(|x| x == id)).map(|(_, key)| tr(key)).collect();
+        self.when_filled(move |st| ids.iter().any(|id| crate::kit::arrive_at(&st.win, id)) || named.iter().any(|n| crate::kit::arrive_named(&st.win, n)));
+    }
+
+    /// The same for a row or a group of the open page, by its name.
+    pub fn look_for_row(self: &Rc<Self>, name: &'static str) {
+        self.when_filled(move |st| crate::kit::arrive_named(&st.win, name));
+    }
+
+    fn when_filled(self: &Rc<Self>, show: impl Fn(&Rc<Self>) -> bool + 'static) {
+        let (weak, page, part, turns) = (Rc::downgrade(self), self.page.borrow().clone(), self.part.get().map(|p| p.id), Cell::new(0));
+        glib::timeout_add_local(std::time::Duration::from_millis(300), move || {
+            let Some(st) = weak.upgrade() else { return glib::ControlFlow::Break };
+            let gone = *st.page.borrow() != page || st.part.get().map(|p| p.id) != part;
+            if gone || crate::kit::has_arrived(&st.win) || show(&st) {
+                return glib::ControlFlow::Break;
+            }
+            // (later than this the reader is somewhere else already)
+            if turns.replace(turns.get() + 1) < 10 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+        });
     }
 
     /// The place the page being built was opened at, once. ANDALUS_CENTER_OPEN stands in for it
@@ -1621,6 +1664,15 @@ impl Studio {
             return;
         }
         self.anew.set(true);
+        self.go_to(p);
+    }
+
+    /// Open a part, with the way back kept. The first of a page has no address: "where one was" on
+    /// that page is not meant then.
+    pub fn go_to(self: &Rc<Self>, p: &'static crate::order::Part) {
+        if p.at.is_empty() {
+            self.parts.borrow_mut().remove(p.page);
+        }
         self.go_at(p.page, Some(p.at.to_string()).filter(|a| !a.is_empty()));
     }
 
@@ -1736,6 +1788,14 @@ impl Studio {
             // (a name with "&" or "<" is text, not markup)
             sh.toast.add_toast(adw::Toast::builder().title(text).use_markup(false).build());
         }
+    }
+
+    /// The same, in the place of what is said now: that is no longer so.
+    pub fn toast_instead(&self, text: &str) {
+        if let Some(sh) = self.shell.borrow().as_ref() {
+            sh.toast.dismiss_all();
+        }
+        self.toast(text);
     }
 
     /// [`Studio::toast`] with a button that does something about it.

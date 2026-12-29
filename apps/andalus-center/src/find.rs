@@ -147,7 +147,8 @@ struct Hit {
 impl Hit {
     /// The place in the rail it is shown under.
     fn place(&self) -> &str {
-        crate::order::find(&self.page, self.at.as_deref(), None).map_or_else(|| rail::place_of(&self.page), |(p, _)| p.id)
+        let at = self.at.as_deref().map(|a| a.split_once(ROW).map_or(a, |(p, _)| p)).filter(|a| !a.is_empty());
+        crate::order::find(&self.page, at, None).map_or_else(|| rail::place_of(&self.page), |(p, _)| p.id)
     }
 }
 
@@ -425,6 +426,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     ] {
         v.push(Hit { title: try_tr(key).unwrap_or(key).into(), names: pair(key), kind: String::new(), words: words.into(), page: "settings".into(), at: Some(at.into()), sign: Sign::Glyph(sign) });
     }
+    v.extend(rows());
     v.extend(crate::pages::keyboard::PLACES.iter().map(|(at, key, words)| Hit { title: tr(key).into(), names: pair(key), kind: tr("tgrp.input").into(), words: (*words).into(), page: "devices".into(), at: Some(format!("keyboard-{at}")), sign: Sign::Icon("studio-input-keyboard-symbolic".into()) }));
     v.push(Hit { title: tr("su.add_at").into(), names: pair("su.add_at"), kind: String::new(), words: "autostart startup add program launch automatically login إضافة برنامج يفتح تلقائيا بدء التشغيل".into(), page: "startup".into(), at: Some("add".into()), sign: Sign::Glyph("plus") });
     v.push(Hit { title: tr("pk.dialog").into(), names: pair("pk.dialog"), kind: String::new(), words: "pack share give friends community apps look حزمة مشاركة إعطاء أصدقاء المجتمع تطبيقات مظهر".into(), page: "profiles".into(), at: Some("pack".into()), sign: Sign::Glyph("plus") });
@@ -557,6 +559,104 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     v
 }
 
+/// Rows and groups the pages made themselves, by the text that names them: (part, name, further
+/// words). They need no address: the row is looked for by its name once the part is open.
+const ROWS: &[(&str, &str, &str)] = &[
+    ("colors", "lk7.lightdark", "theme dark mode night ثيم وضع ليلي داكن فاتح"),
+    ("colors", "lk7.whole", "complete look theme all مظهر كامل كله"),
+    ("taskbar", "lk7.menus", "start menu launcher قائمة ابدأ البدء"),
+    ("windows-look", "lk7.w_kde", "titlebar close minimise order أزرار إغلاق ترتيب"),
+    ("fonts", "lk7.size", "letters bigger larger small تكبير الخط حجم"),
+    ("access", "lk7.a_zoom", "magnifier zoom enlarge تكبير مكبر عدسة"),
+    ("access", "lk7.a_more", "orca narrator blind voice قارئ الشاشة كفيف"),
+    ("screens", "in.bright", "brighter darker dim backlight إضاءة خافت سطوع"),
+    ("screens", "in.size_all", "scale zoom dpi bigger larger تكبير حجم"),
+    ("screens", "in.text_only", "font dpi letters خط حروف"),
+    ("screens", "in.films", "hdr vrr video أفلام فيديو"),
+    ("screens", "in.eyes", "eyes strain tired عين إجهاد"),
+    ("screens", "scr.setups", "profiles arrangements layouts ترتيبات جاهزة"),
+    ("night", "in.when", "schedule sunset time blue light وقت غروب جدول"),
+    ("night", "ev.warm", "blue light temperature kelvin colour ضوء أزرق حرارة"),
+    ("sound", "so.h_pc", "pipewire sound again صوت"),
+    ("sound", "so.h_steps", "no sound broken troubleshoot لا صوت مشكلة"),
+    ("sound", "so.effects", "easyeffects equalizer bass noise mic معادل ضوضاء"),
+    ("keyboard", "kb.switch", "alt shift layout language تبديل اللغة"),
+    ("keyboard", "in.letters", "layout drawing letters أماكن الحروف"),
+    ("bluetooth", "bl.phone", "phone files clipboard هاتف ملفات"),
+    ("printers", "pt.w_net", "wifi ipp airprint cups شبكة"),
+    ("printers", "pt.w_usb", "cable cups كيبل"),
+    ("printers", "pt.w_pdf", "export بي دي اف"),
+    ("printers", "pt.scan", "scanner sane skanlite ماسح"),
+    ("mine", "gr.batteries", "battery charge mouse headset شحن"),
+    ("mine", "gr.pair", "pair new device اقتران جهاز"),
+    ("net", "nw.a_home", "ssh samba share remote devices مشاركة"),
+    ("net", "nw.a_any", "vpn tailscale remote desktop عن بعد"),
+    ("net", "nw.w_speed", "speed test bandwidth download اختبار سرعة"),
+    ("phone", "ph.more", "notifications remote sms إشعارات تحكم"),
+    ("firewall", "fw.tail", "tailscale vpn"),
+    ("firewall", "fw.all", "open ports listening services منافذ مفتوحة"),
+    ("play", "g7.first", "begin start new بداية"),
+    ("gaming", "g7.fps", "fps counter mangohud overlay عداد إطارات"),
+    ("gaming", "g7.proton", "fsr dlss upscaling أوضح"),
+    ("gaming", "g7.more", "mods modding مودات تعديلات"),
+    ("gaming", "g7.hud_own", "mangohud keys shortcut شكل العداد"),
+    ("gaming", "g7.l_pad", "gamepad xbox playstation يد تحكم"),
+    ("heat", "sn.all", "temperature voltage fan rpm حرارة جهد مراوح"),
+    ("heat", "ht.two_min", "chart graph history رسم بياني"),
+    ("space", "sp.f_temporary", "cache temp مؤقتة كاش"),
+    ("space", "sp.f_apps", "programs data size برامج بيانات"),
+    ("space", "sp.f_media", "photos videos music صور فيديو موسيقى"),
+    ("space", "sp.f_files", "documents downloads home مستندات تنزيلات"),
+    ("space", "sp.safe", "clean free up delete junk تنظيف تفريغ"),
+    ("speed", "sd.now", "task manager processes cpu memory مدير المهام عمليات"),
+    ("speed", "sd.also", "slow lag بطيء"),
+    ("drivers", "dr.versions", "version kernel mesa nvidia إصدار"),
+    ("drivers", "dr.check", "vulkan opengl test فحص"),
+    ("new", "ut.u_before", "careful before update قبل"),
+    ("new", "ut.u_wrong", "broken rollback go back تراجع عطل"),
+    ("new", "upd.last", "when date history متى آخر"),
+    ("new", "upd.news", "arch news announcements أخبار"),
+    ("copies", "net.files", "backup documents drive نسخ ملفات"),
+    ("copies", "net.system", "snapshot restore btrfs لقطة استعادة"),
+    ("copies", "net.games", "save games ludusavi حفظ الألعاب"),
+    ("copies", "ut.b_lost", "deleted recover undelete lost محذوف استرجاع"),
+    ("copies", "ut.b_before", "rollback snapshot go back update رجوع تحديث"),
+    ("setups", "ut.s_ready", "preset profile جاهز"),
+    ("setups", "ut.s_backup", "backup نسخ احتياطي"),
+    ("setups", "prof.last", "previous last السابق"),
+    ("symptom", "hp.to_tests", "test speaker microphone keyboard screen اختبار"),
+    ("report", "rep.out", "privacy private personal خصوصية"),
+];
+
+fn rows() -> impl Iterator<Item = Hit> {
+    ROWS.iter().filter_map(|(part, key, words)| {
+        let (_, p) = crate::order::by_id(part)?;
+        Some(Hit { title: tr(key).into(), names: pair(key), kind: tr(p.name).into(), words: (*words).into(), page: p.page.into(), at: Some(format!("{}{ROW}{key}", p.at)), sign: Sign::Place })
+    })
+}
+
+/// Stands between a part's address and the name of a row in it.
+const ROW: char = '=';
+
+/// Open the page of a result, and show the row.
+fn go(st: &Rc<Studio>, page: &str, at: Option<&str>) {
+    // (a part without an address of its own is the first of its page: asked for by name it is not
+    // "where one was")
+    let to = |at: Option<&str>| match (at.filter(|a| !a.is_empty()), crate::order::all().find(|(_, p)| p.page == page && p.at.is_empty())) {
+        (None, Some((_, p))) => st.go_to(p),
+        (at, _) => st.go_at(page, at.map(String::from)),
+    };
+    match at.and_then(|a| a.split_once(ROW)) {
+        Some((part, key)) => {
+            to(Some(part));
+            if let Some(name) = ROWS.iter().find(|r| r.1 == key).map(|r| tr(r.1)) {
+                st.look_for_row(name);
+            }
+        }
+        None => to(at),
+    }
+}
+
 /// All there is to find, with what the window adds a moment later.
 async fn everything(st: &Rc<Studio>) -> Vec<Hit> {
     let mut v = hits(st);
@@ -565,6 +665,7 @@ async fn everything(st: &Rc<Studio>) -> Vec<Hit> {
     }
     let more = crate::engine::bg(|| Manifest::load().map(|m| { let fits = trouble::detect(&m); fixes(&m, &fits, &ttests::fitting()) })).await;
     v.extend(more.unwrap_or_default());
+    v.extend(crate::engine::bg(|| Manifest::load().ok().and_then(|m| Faults::load(&m, &trouble::detect(&m)))).await.map(|f| f.hits.into_iter().map(|h| h.1)).into_iter().flatten());
     v
 }
 
@@ -573,14 +674,23 @@ async fn everything(st: &Rc<Studio>) -> Vec<Hit> {
 /// third of the places.)
 pub async fn audit(st: &Rc<Studio>) {
     let how = std::env::var("ANDALUS_CENTER_FIND").unwrap_or_default();
+    if let Some((page, at)) = how.split_once(':') {
+        // one place, and its picture
+        go(st, page, Some(at));
+        glib::timeout_future(std::time::Duration::from_millis(3500)).await;
+        eprintln!("find: {at}: {}", if crate::kit::has_arrived(&st.win) { "marked" } else { "nothing marked" });
+        return;
+    }
     let all = everything(st).await;
     let wait = |ms| glib::timeout_future(std::time::Duration::from_millis(ms));
     let part_of = |page: &str, at: Option<&str>| {
+        let at = at.map(|a| a.split_once(ROW).map_or(a, |(p, _)| p)).filter(|a| !a.is_empty());
         let (p, a) = crate::order::lead(page, at.map(String::from));
         crate::order::find(&p, a.as_deref(), st.ctx.borrow().as_deref()).map_or(p, |(_, x)| x.id.to_string())
     };
     if how.is_empty() || how == "names" {
-        for (_, p) in crate::order::all() {
+        // (rows of these are programs, files and devices)
+        for (_, p) in crate::order::all().filter(|(_, p)| !["here", "get", "windows", "map", "changed"].contains(&p.id)) {
             st.go_at(p.page, Some(p.at.to_string()).filter(|a| !a.is_empty()));
             wait(1500).await;
             let mut names = vec![tr(p.name).to_string()];
@@ -600,17 +710,26 @@ pub async fn audit(st: &Rc<Studio>) {
         for h in all.iter().filter(|h| !matches!(h.sign, Sign::App(_)) && h.page != "windows").enumerate().filter(|(k, _)| k % n == i).map(|(_, h)| h) {
             st.go("dashboard");
             wait(60).await;
-            st.go_at(&h.page, h.at.clone());
-            wait(1100).await;
+            go(st, &h.page, h.at.as_deref());
+            let whole = h.at.as_deref().is_none_or(|a| crate::order::all().any(|(_, p)| p.at == a || p.id == a));
+            // (some pages read for a while first)
+            let (mut found, mut dialog) = (false, None);
+            for _ in 0..16 {
+                wait(250).await;
+                // (the help opens the visit itself: the sentence of its front page is gone then)
+                let mut there = vec![];
+                texts(st.win.upcast_ref(), &mut there);
+                found = crate::kit::has_arrived(&st.win) || h.page == "troubleshoot" && !there.iter().any(|t| t == tr("hp.ask_d"));
+                dialog = open_dialog(st.win.upcast_ref());
+                if whole || found || dialog.is_some() {
+                    break;
+                }
+            }
             seen += 1;
             let (page, part) = (st.page.borrow().clone(), st.part.get().map_or("-", |p| p.id));
             let to = part_of(&h.page, h.at.as_deref());
-            let dialog = open_dialog(st.win.upcast_ref());
-            let whole = h.at.as_deref().is_none_or(|a| crate::order::all().any(|(_, p)| p.at == a || p.id == a));
-            let mut found = vec![];
-            marked(st.win.upcast_ref(), &mut found);
-            if part != to && page != to || !whole && found.is_empty() && dialog.is_none() {
-                eprintln!("find: place: \"{}\" ({} {:?}) opens {page}/{part}, wanted {to}, {}", h.title, h.page, h.at, if found.is_empty() { "nothing marked" } else { "marked" });
+            if part != to && page != to || !whole && !found && dialog.is_none() {
+                eprintln!("find: place: \"{}\" ({} {:?}) opens {page}/{part}, wanted {to}, {}", h.title, h.page, h.at, if found { "marked" } else { "nothing marked" });
             }
             if let Some(d) = dialog {
                 d.force_close();
@@ -645,15 +764,12 @@ fn open_dialog(w: &gtk::Widget) -> Option<adw::Dialog> {
     std::iter::successors(w.first_child(), |c| c.next_sibling()).find_map(|c| open_dialog(&c))
 }
 
-fn marked(w: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
-    if w.has_css_class("found") {
-        out.push(w.clone());
+fn texts(w: &gtk::Widget, out: &mut Vec<String>) {
+    if !w.is_mapped() {
+        return;
     }
-    let mut c = w.first_child();
-    while let Some(x) = c {
-        c = x.next_sibling();
-        marked(&x, out);
-    }
+    out.extend(w.downcast_ref::<gtk::Label>().map(|l| l.text().to_string()));
+    std::iter::successors(w.first_child(), |c| c.next_sibling()).for_each(|c| texts(&c, out));
 }
 
 /// What the Fixes page has for this PC: its areas, their tools and tests (their list is a file of
@@ -933,7 +1049,7 @@ pub fn open_with(st: &Rc<Studio>, typed: &str) {
                 kdepages::open(&st, h.at.as_deref().unwrap_or(""));
                 return;
             }
-            st.go_at(&h.page, h.at.clone());
+            go(&st, &h.page, h.at.as_deref());
         })
     };
     let g = go.clone();

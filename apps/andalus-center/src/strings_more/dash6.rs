@@ -14,7 +14,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("dash6.temp", "Temporary files fill the memory", "ملفات مؤقتة تملأ الذاكرة"),
     ("dash6.temp_d", "{} of them is useless and can go.", "‏{} منها غير مفيد ويمكن حذفه."),
     ("dash6.temp_go", "Have a look", "افحصها"),
-    ("dash6.disk_low", "Disk almost full", "القرص ممتلئ تقريبًا"),
+    ("dash6.disk_low", "A disk is almost full", "قرص يكاد يمتلئ"),
     ("dash6.disk_low_d", "{} free on {}.", "المساحة الحرة {} على {}."),
     // services
     ("dash6.svc_ok", "All services running", "كل الخدمات تعمل"),
@@ -22,12 +22,12 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // drivers
     ("dash6.drv_ok", "Graphics drivers installed", "تعريفات الرسوميات مثبّتة"),
     ("dash6.drv_ok_d", "Driver set: {}", "مجموعة التعريفات: {}"),
-    ("dash6.drv_none", "No driver profile installed", "لا ملف تعريفات مثبّت"),
-    ("dash6.drv_none_d", "The setup's Drivers step installs the one for this graphics card.", "تثبّت خطوة «التعريفات» في الإعداد الملف المناسب لبطاقة الرسوميات هذه."),
+    ("dash6.drv_none", "The graphics driver is missing", "تعريف كرت الشاشة غير مثبّت"),
+    ("dash6.drv_none_d", "Games and video will be slow until it is there", "ستبقى الألعاب والفيديو بطيئة إلى أن يُثبَّت"),
     ("dash6.drv_na", "Driver check unavailable", "فحص التعريفات غير متاح"),
     ("dash6.drv_na_d", "chwd, CachyOS's driver tool, is not installed.", "أداة التعريفات chwd من CachyOS غير مثبّتة."),
-    ("dash6.ucode", "Processor microcode missing", "التحديث الدقيق للمعالج مفقود"),
-    ("dash6.ucode_d", "{} carries the processor's bug and security fixes.", "تحمل الحزمة {} إصلاحات الأخطاء والأمان للمعالج."),
+    ("dash6.ucode", "A processor update is missing", "ينقص تحديث للمعالج"),
+    ("dash6.ucode_d", "The package {} brings its repairs and its protection", "الحزمة {} تحمل إصلاحاته وحمايته"),
     // quick actions
     // this PC
     ("dash6.cpu", "Processor", "المعالج"),

@@ -89,7 +89,7 @@ pub static PLACES: [Place; 10] = [
             part("windows-look", "or.wins", "center-look", "windows-look").sections(&["buttons", "switcher", "effects"]).tweaks(&["unified-window-buttons"]).fix(&["desktop-gone"]),
             part("icons", "or.icons", "center-look", "icons").sections(&["icons", "cursor"]).tweaks(&["icon-overrides", "brand-app-icons"]).fix(&["desktop-gone", "thumbnails"]),
             part("fonts", "or.fonts", "center-look", "fonts").sections(&["fonts"]).fix(&["letters", "screen-wrong"]),
-            part("access", "or.access", "center-look", "access").tweaks(&["less-motion", "sticky-keys", "slow-double-click", "find-pointer"]).fix(&["keyboard", "mouse"]),
+            part("access", "or.access", "center-look", "access").sections(&["access"]).tweaks(&["less-motion", "sticky-keys", "slow-double-click", "find-pointer"]).fix(&["keyboard", "mouse"]),
             part("inside", "or.inside", "center-look", "inside").sections(&["style", "gtk", "files", "terminal"]).tweaks(&["thunar-explorer", "desktop-dotfiles"]).fix(&["desktop-gone"]),
             part("login", "or.login", "center-look", "login").sections(&["login"]).fix(&["no-start"]),
         ],
@@ -180,6 +180,30 @@ pub const FOLDED: [(&str, &str); 11] = [
     ("default-apps", "defaults"),
     // (the firewall and two openings at once: the part has a switch for each)
     ("firewall-lan-sharing", "firewall"),
+];
+
+/// Addresses whose page shows them under a row or a group with another name: (address, its text).
+/// Search and old links ring that one, and open it where it is a fold.
+pub const SHOWN_AS: [(&str, &str); 19] = [
+    ("style", "lk7.n_kde"),
+    ("gtk", "lk7.n_other"),
+    ("gtk-apps-match", "lk7.n_other"),
+    ("terminal", "lk7.n_term"),
+    ("konsole-profile", "lk7.n_term"),
+    ("fastfetch", "lk7.n_term"),
+    ("files", "lk7.n_files"),
+    ("file-manager", "lk7.n_files"),
+    ("taskbar-style", "lk7.bar_which"),
+    ("taskbar-position", "lk7.bar_which"),
+    ("taskbar-visibility", "lk7.bar_which"),
+    ("taskbar-size", "lk7.bar_which"),
+    ("firewall-minecraft", "fw.who"),
+    ("firewall-sunshine", "fw.who"),
+    ("performance-power", "mode.title"),
+    ("scx-loader", "sd.more"),
+    ("cachyos-services", "sd.more"),
+    ("firewall-lan-sharing", "fw.switch"),
+    ("remove-orphans", "sp.safe"),
 ];
 
 /// A part and the place it is in.

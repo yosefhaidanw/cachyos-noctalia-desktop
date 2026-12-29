@@ -9,6 +9,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("h7.lately", "Lately", "في الأيام الأخيرة"),
     ("h7.disk", "Disk", "القرص"),
     ("h7.offer", "You may like", "قد يعجبك"),
+    // (in a small window its name stands in the same line)
+    ("h7.offer_name", "You may like: {}", "قد يعجبك: {}"),
     ("h7.never", "Not checked for updates here yet", "لم نفحص التحديثات من هنا بعد"),
     ("h7.look_updates", "Look for updates", "ابحث عن تحديثات"),
     ("h7.restart", "Restart to finish the last update", "أعد التشغيل لإكمال آخر تحديث"),
@@ -38,6 +40,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("h7.no_printer", "No printer yet", "لا طابعة بعد"),
     ("h7.phone", "Phone", "الهاتف"),
     ("h7.no_phone", "Not connected", "غير متصل"),
+    ("h7.no_start", "No program of yours", "لا برنامج لك"),
     // lately
     ("h7.two", "{} · {}", "{} · {}"),
     ("h7.updated", "The system was updated", "حُدّث النظام"),
@@ -82,6 +85,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
 ];
 
 pub const PLURALS: &[Plural] = &[
+    ("h7.start", ["1 program", "{n} programs"], ["لا برامج", "برنامج واحد", "برنامجان", "{n} برامج", "{n} برنامجًا", "{n} برنامج"]),
     ("h7.in_days", ["In the last day", "In the last {n} days"], ["اليوم", "خلال يوم", "خلال يومين", "خلال آخر {n} أيام", "خلال آخر {n} يومًا", "خلال آخر {n} يوم"]),
     ("h7.needs", ["One thing needs you", "{n} things need you"], ["لا شيء ينتظرك", "أمر واحد يحتاج إليك", "أمران يحتاجان إليك", "{n} أمور تحتاج إليك", "{n} أمرًا يحتاج إليك", "{n} أمر يحتاج إليك"]),
 ];

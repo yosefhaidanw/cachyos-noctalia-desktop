@@ -1297,6 +1297,14 @@ fn glass_edge(sn: &gtk::Snapshot, (x, y, w, h): At, r: f64, ink: Rgb) {
     sn.append_border(&gsk::RoundedRect::from_rect(rect(x, y, w, h), r as f32), &[1.0; 4], &[gdk::RGBA::new(ink.0 as f32, ink.1 as f32, ink.2 as f32, 0.20); 4]);
 }
 
+/// Plasma's own taskbar on a card.
+pub fn plasma_bar(lc: &LookCtx) -> Pic {
+    let mut d = Desk::new(lc, |_| None, |g| lc.currents.get(g).and_then(|c| c.value.clone()).filter(|v| !v.is_empty()), "taskbar-style");
+    d.scene = Scene::Bar;
+    d.shell = None;
+    Pic::free(Box::new(move |sn, of, w, h| d.draw(sn, of, w, h)), 195.0)
+}
+
 /// The picture of a taskbar option or a file manager on its card: with everything else as it is.
 pub fn option_card(lc: &LookCtx, t: &Tweak, tweaks: &[Tweak]) -> Pic {
     let near = t.choice.clone().unwrap_or_default();

@@ -237,13 +237,14 @@ impl Told {
     }
 
     fn guessed(&self, entries: &[Entry]) -> Vec<Thing> {
-        let (own, rest): (Vec<Entry>, Vec<Entry>) = entries.iter().cloned().partition(|e| matches!(e.kind.as_str(), "autostart" | "autostart_unit" | "webapp" | "drivers" | "plymouth"));
+        let (own, rest): (Vec<Entry>, Vec<Entry>) = entries.iter().cloned().partition(|e| matches!(e.kind.as_str(), "autostart" | "autostart_unit" | "webapp" | "drivers" | "plymouth" | "kshortcut"));
         let mut v = vec![];
         for e in &own {
             let t = match e.kind.as_str() {
                 "drivers" => both("Drivers", "التعريفات"),
                 "plymouth" => both("Start screen", "شاشة الإقلاع"),
                 "webapp" => both("Web app", "تطبيق ويب"),
+                "kshortcut" => both("Key to switch the language", "مفتاح تبديل اللغة"),
                 _ => into("Starts with the PC: {}", "ما يبدأ مع الحاسوب: {}", &program(&e.key)),
             };
             v.push(thing(t, What::Other));
@@ -260,12 +261,17 @@ impl Told {
                 About::Packages(p) => v.push(self.some_packages("{} installed", "تثبيت {}", &p)),
                 About::Removed(p) => v.push(self.some_packages("{} removed", "إزالة {}", &p)),
                 About::Place(p) => v.push(thing(place(p), What::Other)),
-                About::Other => others += 1,
+                About::Other(kind, key) => match other(&kind, &key) {
+                    Some(t) => v.push(thing(t, What::Other)),
+                    None => others += 1,
+                },
             }
         }
-        // (several of them are one line)
+        // (the service of a program that came with it is a part of the program)
+        let came: Vec<String> = v.iter().filter_map(|t| t.en.strip_suffix(" installed")).map(String::from).collect();
+        v.retain(|t| !came.iter().any(|c| t.en == format!("{c} in the background")));
         if others > 0 {
-            v.push(thing(if v.is_empty() { both("A setting of the desktop", "إعداد في سطح المكتب") } else { both("other settings", "إعدادات أخرى") }, What::Other));
+            v.push(thing(settings(others), What::Other));
         }
         let mut once = BTreeSet::new();
         v.retain(|t| once.insert(t.en.clone()));
@@ -288,6 +294,31 @@ impl Told {
             }
         }
     }
+}
+
+/// What has no setting of its own, by the kind of its note.
+fn other(kind: &str, key: &str) -> Option<Two> {
+    match kind {
+        "service" | "user_service" => named::service(key).map(|(en, ar)| into("{} in the background", "{} في الخلفية", &(en.into(), if en == ar { ltr(ar) } else { ar.into() }))),
+        "task" => {
+            let id = key.strip_suffix(".sh").unwrap_or(key);
+            crate::tweaks::task_info(id).map(|i| name(|l| l10n::field(l, "task", id, "name", &i.name).to_string()))
+        }
+        "group" => Some(both("What your account may do", "صلاحيات حسابك")),
+        _ => None,
+    }
+}
+
+/// So many settings that have no name.
+fn settings(n: usize) -> Two {
+    let ar = match (n, n % 100) {
+        (1, _) => "إعداد واحد في سطح المكتب".into(),
+        (2, _) => "إعدادان في سطح المكتب".into(),
+        (_, 3..=10) => format!("{n} إعدادات في سطح المكتب"),
+        (_, 11..=99) => format!("{n} إعدادًا في سطح المكتب"),
+        _ => format!("{n} إعداد في سطح المكتب"),
+    };
+    (if n == 1 { "1 setting of the desktop".into() } else { format!("{n} settings of the desktop") }, ar)
 }
 
 /// The program of an autostart entry, by the name in its file if that is there.
@@ -337,8 +368,12 @@ mod tests {
         let of = |v: &[Entry]| n.of("8", v).into_iter().map(|t| t.en).collect::<Vec<_>>();
         assert_eq!(of(&[e("kconfig", "kdeglobals|KDE|AnimationDurationFactor"), e("packages", "vlc")]), ["Less motion", "VLC installed"]);
         assert_eq!(of(&[e("packages", "libone libtwo")]), ["2 programs installed"]);
-        assert_eq!(of(&[e("kconfig", "some|A|b"), e("kconfig", "some|A|c")]), ["A setting of the desktop"]);
-        assert_eq!(of(&[e("theme", "cursor"), e("kconfig", "some|A|c")]), ["Pointer", "other settings"]);
+        assert_eq!(of(&[e("kconfig", "some|A|b"), e("kconfig", "some|A|c")]), ["2 settings of the desktop"]);
+        assert_eq!(of(&[e("theme", "cursor"), e("kconfig", "some|A|c")]), ["Pointer", "1 setting of the desktop"]);
+        // a program's own service is a part of it; one by itself has a name, a script, too
+        assert_eq!(of(&[e("packages", "tailscale"), e("service", "tailscaled.service")]), ["Tailscale installed"]);
+        assert_eq!(of(&[e("service", "cups.service")]), ["Printing in the background"]);
+        assert!(!of(&[e("task", "noctalia.sh"), e("kshortcut", "Meta+Space")]).iter().any(|t| t.contains(".sh") || t.contains("setting of")));
         // none of them can be undone "alone": nobody noted what belongs to what
         assert!(n.of("8", &[e("kconfig", "kdeglobals|KDE|AnimationDurationFactor")])[0].setting().is_none());
         assert!(of(&[e("file", "/etc/very/secret/path.conf")]).iter().all(|x| !x.contains('/')), "no path is a name");

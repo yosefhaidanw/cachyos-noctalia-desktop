@@ -481,9 +481,40 @@ pub fn arrive(st: &Rc<Studio>, p: &Page) {
     }
 }
 
+/// Something is ringed already.
+pub fn has_arrived(under: &impl IsA<gtk::Widget>) -> bool {
+    fn ringed(w: &gtk::Widget) -> bool {
+        w.has_css_class("found") || std::iter::successors(w.first_child(), |c| c.next_sibling()).any(|c| ringed(&c))
+    }
+    ringed(under.upcast_ref())
+}
+
 /// The same for a place whose id is known. False: it is not there.
 pub fn arrive_at(under: &impl IsA<gtk::Widget>, id: &str) -> bool {
     let Some(w) = named(under.upcast_ref(), &super::at_name(id)) else { return false };
+    ring(w);
+    true
+}
+
+/// The same for the row or the group with this name on it (a row stands before a heading).
+pub fn arrive_named(under: &impl IsA<gtk::Widget>, name: &str) -> bool {
+    fn look(w: &gtk::Widget, is: &dyn Fn(&gtk::Widget) -> bool) -> Option<gtk::Widget> {
+        if is(w) {
+            return Some(w.clone());
+        }
+        std::iter::successors(w.first_child(), |c| c.next_sibling()).find_map(|c| look(&c, is))
+    }
+    let under = under.upcast_ref();
+    let row = look(under, &|w| w.get_visible() && w.downcast_ref::<Row>().is_some_and(|r| r.name() == name));
+    // (a group's title stands in its head, the head in the room)
+    let head = || look(under, &|w| w.has_css_class("k-h") && w.downcast_ref::<gtk::Label>().is_some_and(|l| widgets::plain(&l.text()) == name));
+    let Some(w) = row.or_else(|| head().and_then(|h| h.ancestor(gtk::Box::static_type())).map(|h| h.parent().unwrap_or(h))) else { return false };
+    ring(w);
+    true
+}
+
+/// Open what it is folded in, ring it for a while, and give it the focus.
+fn ring(w: gtk::Widget) {
     // (a fold that is asked for by name is opened too)
     let mut up = Some(w.clone());
     while let Some(p) = up {
@@ -496,7 +527,8 @@ pub fn arrive_at(under: &impl IsA<gtk::Widget>, id: &str) -> bool {
     // (what was opened needs a moment until it has its height)
     let (weak, tries) = (w.downgrade(), Cell::new(0));
     glib::timeout_add_local(Duration::from_millis(90), move || {
-        let Some(w) = weak.upgrade() else { return glib::ControlFlow::Break };
+        // (the page may be left again by now)
+        let Some(w) = weak.upgrade().filter(|w| w.root().is_some()) else { return glib::ControlFlow::Break };
         crate::shelf::show(&w);
         if tries.replace(tries.get() + 1) < 2 {
             return glib::ControlFlow::Continue;
@@ -510,7 +542,6 @@ pub fn arrive_at(under: &impl IsA<gtk::Widget>, id: &str) -> bool {
         });
         glib::ControlFlow::Break
     });
-    true
 }
 
 fn named(w: &gtk::Widget, name: &str) -> Option<gtk::Widget> {

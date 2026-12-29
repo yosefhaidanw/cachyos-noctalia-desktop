@@ -97,7 +97,7 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
                     }
                 });
             }
-            None if what.starts_with("gone:") => crate::gone::ask(&st, &what["gone:".len()..]),
+            None if what.starts_with("gone:") => crate::removal::ask_app(&st, &what["gone:".len()..]),
             None => match what.strip_prefix("open:") {
                 Some(t) => {
                     crate::find::open_with(&st, t);

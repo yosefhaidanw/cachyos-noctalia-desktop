@@ -10,6 +10,7 @@ use crate::kit::*;
 use crate::studio::Studio;
 use crate::widgets::{self, label};
 use adw::prelude::*;
+use andalus_core::audio::{self as core, Set};
 use andalus_core::listen;
 use andalus_core::symptom::{Next, Step, Symptom};
 use andalus_core::trouble::{Kind, Level as TLevel, Report, Status as Finding};
@@ -18,10 +19,14 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// These show only after a while whether something helped.
 const LATER: [&str; 9] = ["no-wake", "freeze", "crackle", "game-slow", "battery", "slow-start", "shutdown", "hot-loud", "since-update"];
+/// So long a visit waits for what only looks at this PC, and for what asks a server. A slow PC gets its
+/// time, a device that hangs does not hold the page.
+const PATIENCE: Duration = Duration::from_secs(8);
+const PATIENCE_NET: Duration = Duration::from_secs(45);
 /// A plain page of Arch's that NetworkManager asks too: a network that wants a sign-in puts its own in
 /// its place.
 const SIGN_IN: &str = "http://ping.archlinux.org/";
@@ -32,6 +37,8 @@ struct Memory {
     /// done without success, in order
     tried: Vec<String>,
     skipped: Vec<String>,
+    /// of the skipped: done, and taken back
+    undone: Vec<String>,
     /// done, and nobody has said yet whether it helped
     asking: Option<Asked>,
     /// this one next, whatever the order
@@ -55,6 +62,8 @@ enum Back {
     Action(String),
     /// the power mode before
     Mode(String),
+    /// a sound card and the setting it had
+    Card(String, String),
 }
 
 thread_local! {
@@ -186,9 +195,25 @@ impl Visit {
         let w = Rc::downgrade(self);
         let st2 = st.clone();
         st.spawn(async move {
+            // (what does not answer is not waited for: it is named, with "Again")
+            let net = left.iter().any(|t| d.m.tool(t).is_some_and(|t| t.net));
+            let end = Instant::now() + if net { PATIENCE_NET } else { PATIENCE };
             let got = engine::bg(move || {
-                let all: Vec<_> = left.into_iter().map(|t| std::thread::spawn(move || (tools::run_user(&t, "check").map(|x| x.1), t))).collect();
-                all.into_iter().filter_map(|t| t.join().ok()).collect::<Vec<_>>()
+                let (tx, rx) = std::sync::mpsc::channel();
+                for t in left.clone() {
+                    let tx = tx.clone();
+                    std::thread::spawn(move || {
+                        let _ = tx.send((tools::run_user(&t, "check").map(|x| x.1), t));
+                    });
+                }
+                let mut got: Vec<(Result<Report, String>, String)> = vec![];
+                while got.len() < left.len() {
+                    let Ok(x) = rx.recv_timeout(end.saturating_duration_since(Instant::now())) else { break };
+                    got.push(x);
+                }
+                let late: Vec<String> = left.into_iter().filter(|t| !got.iter().any(|g| g.1 == *t)).collect();
+                got.extend(late.into_iter().map(|t| (Err(String::new()), t)));
+                got
             })
             .await;
             let Some(v) = w.upgrade().filter(|v| v.page().is_some()) else { return };
@@ -275,7 +300,7 @@ impl Visit {
         let m = memory(&self.id);
         self.tried.clear();
         self.tried.root.set_visible(!m.tried.is_empty() || !m.skipped.is_empty());
-        for (id, word) in m.tried.iter().map(|t| (t, "hp.no_help")).chain(m.skipped.iter().map(|t| (t, "hp.skipped"))) {
+        for (id, word) in m.tried.iter().map(|t| (t, "hp.no_help")).chain(m.skipped.iter().map(|t| (t, if m.undone.contains(t) { "hp.taken_back" } else { "hp.skipped" }))) {
             let r = Row::new(Sign::None, &self.step_name(&h.data, id), "");
             r.state(tr(word), Level::Info);
             // (once more, or after all)
@@ -285,6 +310,7 @@ impl Visit {
                 change(&v.id, |m| {
                     m.tried.retain(|x| *x != id);
                     m.skipped.retain(|x| *x != id);
+                    m.undone.retain(|x| *x != id);
                     m.asking = None;
                     m.next = Some(id.clone());
                 });
@@ -460,6 +486,9 @@ impl Visit {
             }
             Stage::End => {
                 words("", tr("hp.end"), tr("hp.end_d"));
+                if d.s.get(&self.id).is_some_and(|s| s.fleeting) {
+                    self.room.append(&label(tr("hp.fleeting"), &["h7-why"]));
+                }
                 let (go, over) = (main_button(tr("hp.end_go")), quiet_button(tr("hp.over")));
                 self.on(&go, "main", |v, st| {
                     help::leave(&v.id);
@@ -533,6 +562,9 @@ impl Visit {
         if x.run.as_deref() == Some("undo.start-sheet") {
             return self.paint_sheet(st, &id, &skip, buttons);
         }
+        if x.run.as_deref() == Some("sound.output") {
+            return self.paint_outputs(st, &id, &skip, buttons);
+        }
         if x.run.as_deref() == Some("app.start") {
             return self.paint_program(&id, &skip, buttons);
         }
@@ -540,7 +572,7 @@ impl Visit {
             name.as_str()
         } else if x.tell {
             tr("hp.i_did")
-        } else if x.go.is_some() || x.run.as_deref().is_some_and(|r| elsewhere(r).is_some()) {
+        } else if x.go.is_some() {
             tr("hp.open")
         } else if name.ends_with('…') {
             tr("hp.try_ask")
@@ -575,7 +607,7 @@ impl Visit {
         if x.tell {
             return self.ask(st, asked);
         }
-        if let Some(to) = x.go.as_deref().or_else(|| x.run.as_deref().and_then(elsewhere)) {
+        if let Some(to) = x.go.as_deref() {
             // (one comes back to the question)
             change(&self.id, |m| m.asking = Some(asked));
             if let Some(kcm) = kde(to) {
@@ -593,6 +625,19 @@ impl Visit {
                 crate::restart::ask(st);
                 self.ask(st, asked);
             }
+            "update.everything" => {
+                super::updates::everything(st);
+                self.ask(st, asked);
+            }
+            "undo.before-update" => {
+                super::backups::before_update_sheet(st);
+                self.ask(st, asked);
+            }
+            "games.does-not-start" => {
+                super::gameready::does_not_start(st, None);
+                self.ask(st, asked);
+            }
+            "sound.bt-best" => self.best_sound(st, id),
             "network.portal" => {
                 if let Err(e) = gio::AppInfo::launch_default_for_uri(SIGN_IN, gio::AppLaunchContext::NONE) {
                     st.toast(e.message());
@@ -673,12 +718,25 @@ impl Visit {
                     m.helped = None;
                     m.next = None;
                     m.skipped.push(step2.clone());
+                    m.undone.push(step2.clone());
                 });
                 help::forget();
                 st.toast(tr("hp.undone"));
                 v.look(st);
             };
             match &back {
+                Back::Card(card, was) => {
+                    let (w, st2) = (Rc::downgrade(v), st.clone());
+                    let s = Set::Card { card: card.clone(), profile: was.clone() };
+                    st.spawn(async move {
+                        let taken = say_sound(s).await;
+                        match w.upgrade() {
+                            Some(v) if taken => gone(&v, &st2),
+                            _ if taken => {}
+                            _ => st2.toast(tr("hp.failed")),
+                        }
+                    });
+                }
                 Back::Mode(was) => {
                     crate::mode::set(st, was);
                     gone(v, st);
@@ -700,6 +758,41 @@ impl Visit {
             }
         });
         Some(b)
+    }
+
+    /// Where the sound goes: chosen right here, and it works at once.
+    fn paint_outputs(self: &Rc<Self>, st: &Rc<Studio>, id: &str, skip: &gtk::Button, buttons: &dyn Fn(&[&gtk::Button])) {
+        let w = crate::audio::outputs_room(st);
+        w.add_css_class("h7-program");
+        self.room.append(&w);
+        let (yes, no) = (main_button(tr("hp.hear")), button(tr("hp.hear_not")));
+        let (i, i2) = (id.to_string(), id.to_string());
+        self.on(&yes, "yes", move |v, st| {
+            change(&v.id, |m| m.helped = Some(Asked { step: i.clone(), ..Default::default() }));
+            v.go_on(st);
+        });
+        self.on(&no, "no", move |v, st| v.did(st, &i2));
+        buttons(&[&yes, &no, skip]);
+    }
+
+    /// A Bluetooth headset from calls to its best sound; the way back is the setting it had.
+    fn best_sound(self: &Rc<Self>, st: &Rc<Studio>, id: &str) {
+        self.paint(st, Stage::Running(id.into()));
+        let (w, st2, id) = (Rc::downgrade(self), st.clone(), id.to_string());
+        st.spawn(async move {
+            let head = engine::bg(|| core::read().ok().and_then(|a| a.headsets.into_iter().find(|h| h.in_call))).await;
+            let done = match &head {
+                Some(h) => say_sound(Set::Card { card: h.card.clone(), profile: h.best.clone() }).await,
+                None => false,
+            };
+            help::forget();
+            let Some(v) = w.upgrade() else { return };
+            match head {
+                Some(h) if done => v.ask(&st2, Asked { step: id, said: Some((tr("hp.done").into(), Level::Ok)), back: Some(Back::Card(h.card, h.calls)) }),
+                None => v.ask(&st2, Asked { step: id, said: Some((tr("hp.nothing_to_do").into(), Level::Info)), back: None }),
+                _ => v.paint(&st2, Stage::Step(Next { step: id, found: None }, Some(tr("hp.failed").into()))),
+            }
+        });
     }
 
     /// What to do when the PC does not start: to be read while it does.
@@ -740,7 +833,7 @@ impl Visit {
             Some((file.to_string_lossy().into_owned(), a.display_name().to_string(), a.executable().file_name()?.to_string_lossy().into_owned()))
         }).collect();
         all.sort_by_key(|a| a.1.to_lowercase());
-        let crashed: Vec<String> = self.seen.borrow().values().flat_map(|r| &r.statuses).filter(|s| s.key == "crashes_found").filter_map(|s| s.args.first().cloned()).collect();
+        let crashed: Vec<String> = self.seen.borrow().values().flat_map(|r| &r.statuses).filter(|s| matches!(s.key.as_str(), "crashes_found" | "crashes_once")).filter_map(|s| s.args.first().cloned()).collect();
         // (one that crashed; else nobody guesses which one is meant)
         let now = all.iter().find(|a| crashed.contains(&a.2)).map(|a| a.0.clone()).unwrap_or_default();
         if now.is_empty() {
@@ -843,12 +936,13 @@ fn sheet() -> Vec<String> {
     vec![tr("hp.sheet_1").into(), tr("hp.sheet_2").into(), tr("hp.sheet_3").into(), trf("hp.sheet_4", &[&widgets::ltr(menu)]), tr("hp.sheet_5").into()]
 }
 
-/// Parts of the app that do a step on their own page.
-fn elsewhere(run: &str) -> Option<&'static str> {
-    match run {
-        "sound.output" | "sound.bt-best" => Some("sound"),
-        _ => None,
-    }
+/// Say it to the sound service; was it taken?
+async fn say_sound(s: Set) -> bool {
+    let (tx, rx) = async_channel::bounded(1);
+    core::set(s, move |ok| {
+        let _ = tx.send_blocking(ok);
+    });
+    rx.recv().await.unwrap_or(false)
 }
 
 fn kde(go: &str) -> Option<&'static str> {
@@ -859,8 +953,6 @@ fn kde(go: &str) -> Option<&'static str> {
 fn place(go: &str) -> Option<(&'static str, &'static str)> {
     let part = match go {
         "undo:updates" => "changed",
-        "undo:before-update" => "copies",
-        "games:does-not-start" => "play",
         _ => go.split(':').next()?,
     };
     let (_, p) = crate::order::by_id(part)?;
@@ -889,7 +981,7 @@ mod tests {
                 assert!(super::super::ttests::all().any(|a| a == t), "{id}: no test {t}");
             }
             if let Some(r) = x.run.as_deref().filter(|r| andalus_core::symptom::OTHERS.contains(r)) {
-                assert!(elsewhere(r).is_some_and(|p| place(p).is_some()) || ["app.start", "network.portal", "speed.mode", "undo.start-sheet", "restart"].contains(&r), "{id}: {r}");
+                assert!(["app.start", "update.everything", "undo.before-update", "games.does-not-start", "sound.output", "sound.bt-best", "network.portal", "speed.mode", "undo.start-sheet", "restart"].contains(&r), "{id}: {r}");
             }
         }
         assert!(LATER.iter().all(|l| s.get(l).is_some()));

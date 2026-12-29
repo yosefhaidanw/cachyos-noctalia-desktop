@@ -37,7 +37,7 @@ struct Last {
 type Heard = (glib::WeakRef<gtk::Widget>, Rc<dyn Fn()>);
 
 thread_local! {
-    static LAST: RefCell<[Last; 8]> = RefCell::default();
+    static LAST: RefCell<[Last; 9]> = RefCell::default();
     static HEARD: RefCell<Vec<Heard>> = const { RefCell::new(vec![]) };
 }
 
@@ -111,6 +111,14 @@ pub fn screens(st: &Rc<Studio>) -> Short {
         let l = crate::engine::bg(|| andalus_core::screens::read().ok()).await.filter(|l| !l.screens.is_empty())?;
         let (_, _, short, look) = crate::pages::screens::state(&l);
         Some((short, look))
+    })
+}
+
+/// "3 programs": what of the person's own starts with the PC.
+pub fn startup(st: &Rc<Studio>) -> Short {
+    last(st, 8, || async {
+        let n = crate::engine::bg(|| andalus_core::startup::starting(crate::i18n::lang()).ok()).await?;
+        Some((if n == 0 { tr("h7.no_start").into() } else { trn("h7.start", n, &[]) }, false))
     })
 }
 

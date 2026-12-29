@@ -493,6 +493,15 @@ impl Row {
         i.sign.replace(Some(b.upcast()));
     }
 
+    /// A sign for a row that was made without one (a list, among rows that have theirs).
+    pub fn with_sign(&self, sign: Sign) {
+        if let Some(s) = tile(sign).filter(|_| self.imp().sign.borrow().is_none()) {
+            s.insert_after(self, gtk::Widget::NONE);
+            self.imp().sign.replace(Some(s));
+            self.queue_resize();
+        }
+    }
+
     /// Another sign in the tile.
     pub fn set_glyph(&self, name: &str) {
         let s = self.imp().sign.borrow().clone();
