@@ -317,15 +317,23 @@ pub async fn plan(ctx: &Ctx, profile: Profile) -> Result<Plan, String> {
     bg(move || plan::build(&profile, &cat, &tw, &sys)).await
 }
 
+/// The option in effect in each group of the look; none where it was set by hand. (Files: off the
+/// window's thread.)
+pub fn look_now(look: &andalus_core::look::Look, tweaks: &[Tweak], sys: &System) -> Vec<String> {
+    look.choices.iter().filter_map(|c| look.current(&c.id, tweaks, sys).option).collect()
+}
+
 /// This machine as a profile: the same logic as `andalus profile export`, including which app is
-/// the default where several of one role are installed.
-pub fn export_from(cat: &Catalog, tweaks: &[Tweak], states: &HashMap<String, TState>, installed: &HashMap<String, &'static str>, hostname: &str) -> Profile {
+/// the default where several of one role are installed. `look`: the option in effect in each group of
+/// the look ([`look_now`]).
+pub fn export_from(cat: &Catalog, tweaks: &[Tweak], states: &HashMap<String, TState>, installed: &HashMap<String, &'static str>, look: &[String]) -> Profile {
     let apps: Vec<String> = cat.apps.iter().filter(|a| installed.contains_key(&a.id)).map(|a| a.id.clone()).collect();
-    let applied: Vec<String> = tweaks.iter().filter(|t| states.get(&t.id) == Some(&TState::Applied)).map(|t| t.id.clone()).collect();
+    let applied: Vec<String> = tweaks.iter().filter(|t| if t.choice.is_some() { look.contains(&t.id) } else { states.get(&t.id) == Some(&TState::Applied) }).map(|t| t.id.clone()).collect();
     let defaults = andalus_core::roles::current_defaults(cat, &apps.iter().cloned().collect());
     Profile {
-        name: format!("{hostname} export"),
-        description: "Exported from Andalus Center (Profiles → Export)".into(),
+        // (the file is made to be given away: nothing in it says whose PC it was)
+        name: "My setup".into(),
+        description: "Saved with Andalus Center".into(),
         apps,
         // never "remove every other app of the role" on the PC that imports it: that PC's own
         // apps are its owner's business (the defaults still follow this PC)
@@ -372,12 +380,32 @@ mod tests {
     fn an_export_never_removes_apps_on_the_importing_pc() {
         let cat = Catalog::parse("[[category]]\nid = \"x\"\nname = \"X\"\n[[app]]\nid = \"vlc\"\nname = \"VLC\"\ndescription = \"d\"\ncategory = \"x\"\nsource = \"repo\"\nrecommended = true\npackages.pacman = [\"vlc\"]\n").unwrap();
         let installed: HashMap<String, &'static str> = [("vlc".to_string(), "repo")].into_iter().collect();
-        let p = export_from(&cat, &[], &HashMap::new(), &installed, "pc");
+        let p = export_from(&cat, &[], &HashMap::new(), &installed, &[]);
         assert_eq!(p.apps, ["vlc"]);
         assert!(!p.replace_defaults, "importing it elsewhere must not remove that PC's apps");
         assert!(p.remove.is_empty());
         assert!(p.set_defaults);
         // and it says so in the file
         assert!(!p.to_toml().contains("replace_defaults = true"));
+    }
+
+    /// The file is made to be given away: every word in it is an id of ours, so no name, path, host,
+    /// address or network of this PC can be in it.
+    #[test]
+    fn a_saved_setup_says_nothing_about_whose_it_was() {
+        let ctx = bare(&[]);
+        let installed: HashMap<String, &'static str> = ctx.cat.apps.iter().map(|a| (a.id.clone(), "repo")).collect();
+        let states: HashMap<String, TState> = ctx.tweaks.iter().map(|t| (t.id.clone(), TState::Applied)).collect();
+        let look: Vec<String> = ctx.look.choices.iter().filter_map(|c| ctx.tweaks.iter().find(|t| t.choice.as_deref() == Some(&c.id)).map(|t| t.id.clone())).collect();
+        let p = export_from(&ctx.cat, &ctx.tweaks, &states, &installed, &look);
+        assert!(p.apps.len() > 100 && p.tweaks.len() > look.len() && look.iter().all(|l| p.tweaks.contains(l)));
+        assert_eq!(p.tweaks.iter().filter(|t| ctx.tweak(t).is_some_and(|t| t.choice.is_some())).count(), look.len(), "one option of each group");
+        let known = |s: &str| ["My setup", "Saved with Andalus Center"].contains(&s) || ctx.cat.app(s).is_some() || ctx.tweak(s).is_some() || ctx.cat.role(s).is_some();
+        // (every quoted text of the file, and no comment)
+        let text = p.to_toml();
+        assert!(text.lines().all(|l| !l.trim_start().starts_with('#')));
+        let v: Vec<&str> = text.split('"').skip(1).step_by(2).collect();
+        let strange: Vec<&&str> = v.iter().filter(|s| !known(s)).collect();
+        assert!(v.len() > 100 && strange.is_empty(), "{strange:?}");
     }
 }

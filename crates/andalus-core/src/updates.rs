@@ -571,7 +571,7 @@ pub fn need(name: &str, running: Option<&str>) -> Need {
     }
 }
 
-fn kind(name: &str, desc: &str, files: &str) -> Kind {
+pub(crate) fn kind(name: &str, desc: &str, files: &str) -> Kind {
     let n = name.strip_prefix("lib32-").unwrap_or(name);
     if is_nvidia(n) || n == "mesa" || n.starts_with("mesa-") || n.starts_with("vulkan-") || n.starts_with("libva-") || n == "libdrm" || n == "libglvnd" {
         return Kind::Graphics;
@@ -587,7 +587,7 @@ fn kind(name: &str, desc: &str, files: &str) -> Kind {
 }
 
 /// The package of the running kernel ("linux-cachyos"), when its folder still says it.
-fn running(env: &Env) -> (String, Option<String>) {
+pub(crate) fn running(env: &Env) -> (String, Option<String>) {
     let rel = std::fs::read_to_string(env.p("proc/sys/kernel/osrelease")).unwrap_or_default().trim().to_string();
     let base = Some(&rel).filter(|r| !r.is_empty()).and_then(|r| std::fs::read_to_string(env.p("usr/lib/modules").join(r).join("pkgbase")).ok()).map(|s| s.trim().to_string());
     (rel, base)
@@ -716,7 +716,7 @@ pub struct After {
 }
 
 /// The end of pacman's log: months of updates.
-fn log(env: &Env) -> String {
+pub(crate) fn log(env: &Env) -> String {
     use std::io::{Seek, SeekFrom};
     let read = || {
         let mut f = std::fs::File::open(env.p("var/log/pacman.log")).ok()?;
@@ -729,7 +729,7 @@ fn log(env: &Env) -> String {
     read().unwrap_or_default()
 }
 
-fn stamp(l: &str) -> Option<i64> {
+pub(crate) fn stamp(l: &str) -> Option<i64> {
     times::iso(l.strip_prefix('[')?.split(']').next()?)
 }
 

@@ -754,7 +754,7 @@ pub(crate) fn pieces(line: &[(f64, Option<f64>)]) -> Vec<Vec<(f64, f64)>> {
 }
 
 /// A calm line through the points; `base`: closed down (or up) to there.
-fn curve(p: &[(f32, f32)], base: Option<f32>) -> gsk::Path {
+pub(crate) fn curve(p: &[(f32, f32)], base: Option<f32>) -> gsk::Path {
     let b = gsk::PathBuilder::new();
     let at = |i: isize| p[i.clamp(0, p.len() as isize - 1) as usize];
     b.move_to(p[0].0, p[0].1);
@@ -870,11 +870,6 @@ impl Pool {
         v.set_text(value);
         l.set_text(after);
         l.set_visible(!after.is_empty());
-    }
-
-    /// Only what the lines are, without their readings (these stand elsewhere on the page).
-    pub fn name(&self, i: usize, on: bool) {
-        self.reads[i].0.set_visible(on);
     }
 
     pub fn set(&self, lines: Vec<Wave>) {

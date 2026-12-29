@@ -1,6 +1,5 @@
 //! Strings of the packs (key, English, Arabic).
 pub const STRINGS: &[(&str, &str, &str)] = &[
-    ("pk.title", "From the community", "من المجتمع"),
     ("pk.safe", "A pack only chooses apps and looks that Andalus knows. It cannot bring a command or a program of its own, and it removes nothing.", "لا تختار الحزمة إلا تطبيقات ومظاهر يعرفها أندلس. لا يمكنها أن تجلب أمرًا أو برنامجًا من عندها، ولا تحذف شيئًا."),
     ("pk.fetch", "Look for new ones", "ابحث عن الجديد"),
     ("pk.fetch_tip", "Asks the project's page on GitHub, only when you press it", "يسأل صفحة المشروع على GitHub، وفقط عندما تضغط عليه"),
@@ -8,9 +7,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("pk.fetch_failed", "The list could not be fetched. The packs you have stay as they are.", "تعذر جلب القائمة. الحزم الموجودة عندك تبقى كما هي."),
     ("pk.by", "by {}", "من {}"),
     ("pk.sign", "Pack: {}", "حزمة: {}"),
-    ("pk.make", "A pack for friends", "حزمة لأصدقائك"),
-    ("pk.make_d", "Choose some of your apps, your look, or both, as a pack that friends can open.", "اختر بعض تطبيقاتك أو مظهرك أو كليهما، في حزمة يفتحها أصدقاؤك."),
-    ("pk.make_btn", "Make a pack…", "اصنع حزمة…"),
     ("pk.dialog", "Make a pack", "اصنع حزمة"),
     ("pk.f_name", "Name", "الاسم"),
     ("pk.f_about", "What it is for (optional)", "لماذا هي (اختياري)"),
@@ -23,7 +19,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("pk.full", "A pack holds up to {} apps", "تتسع الحزمة لـ {} تطبيقًا"),
     ("pk.no_look", "Your look was set by hand, so a pack cannot describe it.", "ضُبط مظهرك يدويًا، فلا تستطيع الحزمة وصفه."),
     ("pk.saved", "Pack saved", "حُفظت الحزمة"),
-    ("pk.saved_d", "Send this file to a friend. They open it in Andalus Center > Profiles > Open a file.", "أرسل هذا الملف إلى صديق. يفتحه من أندلس سنتر ← الملفات الشخصية ← فتح ملف."),
+    ("pk.saved_d", "Send this file to a friend. They open it in Andalus Center: “Updates & undo”, “Take my setup along”, “Open a setup file…”.", "أرسل هذا الملف إلى صديق. يفتحه في مركز أندلس: «التحديثات والتراجع»، ثم «نقل إعداداتي»، ثم «افتح ملف إعداد…»."),
     ("pk.offer", "Offer it to everyone…", "اقترحها للجميع…"),
     ("pk.filter", "Andalus packs (*.toml)", "حزم أندلس (*.toml)"),
     ("pk.bad", "This pack cannot be read: {}", "تعذرت قراءة هذه الحزمة: {}"),
