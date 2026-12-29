@@ -128,6 +128,16 @@ pub fn up_button() -> gtk::Button {
     r
 }
 
+/// The words of an [`up_button`], and what a reader says.
+pub fn up_word(b: &gtk::Button, word: &str, said: &str) {
+    if let Some(l) = b.child().and_then(|c| c.first_child()).and_then(|g| g.next_sibling()).and_downcast::<gtk::Label>() {
+        l.set_label(word);
+        l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        l.set_max_width_chars(26);
+    }
+    b.update_property(&[gtk::accessible::Property::Label(said)]);
+}
+
 /// A status in words: a small caption in the status colour ("Installed", "Needs attention").
 pub fn status(text: &str, l: Level) -> gtk::Label {
     let s = gtk::Label::new(Some(text));

@@ -139,7 +139,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "troubleshoot" => trouble::build(st),
         "report" => report::build(st),
         "sensors" => sensors::build(st),
-        "measures" if std::env::var_os("ANDALUS_KIT").is_some() => crate::measure::samples(st),
+        "measures" if crate::kit::on_show() => crate::measure::samples(st),
         "startup" => startup::build(st),
         "space" => space::build(st),
         "games" => games::build(st),
@@ -147,7 +147,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         crate::order::THING => thing::build(st),
         "map" => thing::map(st),
         "settings" => settings::build(st),
-        "kit" => crate::kit::show::build(st),
+        "kit" if crate::kit::on_show() => crate::kit::show::build(st),
         p if machine::is_stage(p) => machine::build(st, p),
         _ => welcome::build(st),
     }

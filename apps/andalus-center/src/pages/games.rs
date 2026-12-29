@@ -83,7 +83,7 @@ fn list_of(names: &[&str]) -> gtk::DropDown {
     let d = gtk::DropDown::from_strings(names);
     let all: Vec<String> = names.iter().map(ToString::to_string).collect();
     d.connect_map(move |d| {
-        let Some(l) = super::live::first_label(d.upcast_ref()) else { return };
+        let Some(l) = crate::kit::first_label(d.upcast_ref()) else { return };
         let wide = |t: &str| l.create_pango_layout(Some(t)).pixel_size().0;
         let now = d.selected_item().and_downcast::<gtk::StringObject>().map_or(0, |s| wide(&s.string()));
         d.set_size_request(-1, -1);

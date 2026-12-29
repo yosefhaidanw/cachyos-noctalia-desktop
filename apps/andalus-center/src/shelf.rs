@@ -670,6 +670,9 @@ pub struct Head {
     pub link: gtk::Button,
     tabs: adw::WrapBox,
     buttons: RefCell<Vec<gtk::ToggleButton>>,
+    /// the whole names, and the short ones
+    names: Vec<String>,
+    short: RefCell<Vec<String>>,
     /// a tab is lit because the page asked for it, not because it was pressed
     quiet: Cell<bool>,
 }
@@ -699,7 +702,7 @@ impl Head {
         root.append(&sub);
         row.set_visible(!tabs.is_empty());
         root.append(&row);
-        let h = Rc::new(Head { root, title, sub, link, tabs: row, buttons: RefCell::default(), quiet: Cell::new(false) });
+        let h = Rc::new(Head { root, title, sub, link, tabs: row, buttons: RefCell::default(), names: tabs.iter().map(|t| t.0.clone()).collect(), short: RefCell::default(), quiet: Cell::new(false) });
         h.set_link(None);
         let open = Rc::new(open);
         let mut first: Option<gtk::ToggleButton> = None;
@@ -729,10 +732,38 @@ impl Head {
         h
     }
 
-    /// The strip under the search: only the tabs.
-    pub fn strip(&self) {
+    /// The strip under the search: only the tabs. `short`: their names where the whole ones have no
+    /// room ([`Head::one_line`]).
+    pub fn strip(&self, short: Vec<String>) {
+        self.short.replace(short);
         for w in [self.link.parent(), Some(self.sub.clone().upcast())].into_iter().flatten() {
             w.set_visible(false);
+        }
+    }
+
+    /// All tabs on one line of this width: with the short names when the whole ones do not fit. Each
+    /// is as wide as it is when it is the open one, so that its neighbours stay where they are.
+    pub fn one_line(&self, width: i32) {
+        let all = |names: &[String]| -> i32 {
+            self.buttons.borrow().iter().zip(names).zip(&self.names).map(|((b, n), whole)| {
+                if let Some(l) = b.child().and_then(|c| c.first_child()).and_downcast::<gtk::Label>() {
+                    let p = l.create_pango_layout(Some(n));
+                    let a = gtk::pango::AttrList::new();
+                    a.insert(gtk::pango::AttrInt::new_weight(gtk::pango::Weight::Semibold));
+                    p.set_attributes(Some(&a));
+                    if l.label() != n.as_str() {
+                        l.set_label(n);
+                    }
+                    if l.width_request() != p.pixel_size().0 {
+                        l.set_width_request(p.pixel_size().0);
+                    }
+                }
+                b.set_tooltip_text((n != whole).then_some(whole.as_str()));
+                b.measure(gtk::Orientation::Horizontal, -1).1
+            }).sum()
+        };
+        if all(&self.names) > width && self.short.borrow().len() == self.names.len() {
+            all(&self.short.borrow());
         }
     }
 

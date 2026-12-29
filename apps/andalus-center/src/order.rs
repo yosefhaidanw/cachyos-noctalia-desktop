@@ -5,6 +5,7 @@
 //! A page keeps the name it always had, so every old link arrives; the table says which part of which
 //! place shows it.
 use crate::engine::Ctx;
+use crate::i18n::tr;
 
 /// A part of a place: a tab of the strip under the search.
 pub struct Part {
@@ -53,6 +54,12 @@ pub struct Place {
     pub name: &'static str,
     pub icon: &'static str,
     pub parts: &'static [Part],
+}
+
+/// A place's or a part's name in one or two words, where the whole one has no room: `<name>_s`, or
+/// the name itself.
+pub fn short(name: &'static str) -> &'static str {
+    crate::i18n::try_tr(&format!("{name}_s")).unwrap_or_else(|| tr(name))
 }
 
 /// The page that is made of a part's own list: its settings, its repairs, the doors to KDE.

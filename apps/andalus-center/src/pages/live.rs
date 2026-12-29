@@ -320,17 +320,6 @@ where
     d
 }
 
-pub(super) fn first_label(w: &gtk::Widget) -> Option<gtk::Label> {
-    let mut c = w.first_child();
-    while let Some(x) = c {
-        if let Some(l) = x.downcast_ref::<gtk::Label>().cloned().or_else(|| first_label(&x)) {
-            return Some(l);
-        }
-        c = x.next_sibling();
-    }
-    None
-}
-
 /// A slider with its name and value over it; `set` runs when it has been still for a moment. `moved`
 /// is told of every step on the way (for the picture).
 #[allow(clippy::too_many_arguments)]

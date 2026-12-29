@@ -609,7 +609,8 @@ fn steady(d: &gtk::DropDown, model: &gtk::StringList) {
     });
 }
 
-fn first_label(w: &gtk::Widget) -> Option<gtk::Label> {
+/// The first label in `w` (a list's own word).
+pub fn first_label(w: &gtk::Widget) -> Option<gtk::Label> {
     let mut c = w.first_child();
     while let Some(x) = c {
         if let Some(l) = x.downcast_ref::<gtk::Label>().cloned().or_else(|| first_label(&x)) {
