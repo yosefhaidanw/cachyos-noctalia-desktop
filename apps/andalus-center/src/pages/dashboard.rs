@@ -72,6 +72,8 @@ pub enum Act {
     Temp,
     /// the page that makes room on the disk
     Room,
+    /// the page of the drivers
+    Drivers,
     /// the page of the fans
     Fans,
     /// the services that were not to be spoken of: speak of them again
@@ -322,13 +324,14 @@ impl Board {
         let drv = if !hw.chwd_available {
             Check::new(Level::Info, tr("dash6.drv_na"), tr("dash6.drv_na_d")).unsure()
         } else if hw.chwd_installed.is_empty() {
-            Check::new(Level::Warn, tr("dash6.drv_none"), tr("dash6.drv_none_d"))
+            Check::new(Level::Warn, tr("dash6.drv_none"), tr("dash6.drv_none_d")).act(Act::Drivers)
         } else {
             Check::new(Level::Ok, tr("dash6.drv_ok"), &trf("dash6.drv_ok_d", &[&widgets::driver_sets(&hw.chwd_installed)]))
         };
         self.set("6-drivers", Some(drv));
         let ucode = match &hw.microcode {
-            Some((pkg, false)) => Some(Check::new(Level::Warn, tr("dash6.ucode"), &trf("dash6.ucode_d", &[&ltr(pkg)]))),
+            // (told and not counted: nothing in the app brings it yet)
+            Some((pkg, false)) => Some(Check::new(Level::Info, tr("dash6.ucode"), &trf("dash6.ucode_d", &[&ltr(pkg)]))),
             _ => None,
         };
         self.set("7-microcode", ucode);
@@ -431,6 +434,7 @@ impl Board {
             Act::Services => tr("h7.repair"),
             Act::Temp => tr("dash6.temp_go"),
             Act::Room => tr("h7.make_room"),
+            Act::Drivers => tr("or.drivers"),
             Act::Fans => tr("part.fans"),
             Act::Loud => tr("h7.loud"),
         };
@@ -454,6 +458,7 @@ impl Board {
             Act::Temp => st.go_at("troubleshoot", Some("temp-files".into())),
             Act::Restart => crate::restart::ask(&st),
             Act::Room => st.go("space"),
+            Act::Drivers => st.go_at(crate::order::THING, Some("drivers".into())),
             Act::Fans => st.go("part-fans"),
             Act::Loud => self.hush(false),
             Act::Services => st.go_at("troubleshoot", Some("failed-units".into())),
@@ -556,7 +561,7 @@ impl Board {
         let low = h.disks.iter().filter(|d| d.mount != "/").find(|d| d.avail < 20 << 30 || d.avail * 10 < d.size);
         self.set(
             "4-disk",
-            low.map(|d| Check::new(if d.avail < 5 << 30 { Level::Fail } else { Level::Warn }, tr("dash6.disk_low"), &trf("dash6.disk_low_d", &[&size(d.avail), &ltr(&d.mount)]))),
+            low.map(|d| Check::new(if d.avail < 5 << 30 { Level::Fail } else { Level::Warn }, tr("dash6.disk_low"), &trf("dash6.disk_low_d", &[&size(d.avail), &ltr(&d.mount)])).act(Act::Room)),
         );
         self.set("4-temp", h.temp.as_ref().map(|n| Check::new(Level::Warn, tr("dash6.temp"), &trf("dash6.temp_d", &[n])).act(Act::Temp)));
         let hushed = self.st.upgrade().map(|st| st.settings.borrow().hushed.clone()).unwrap_or_default();
@@ -571,8 +576,8 @@ impl Board {
         self.set("5-hushed", (!quiet.is_empty()).then(|| Check { level: Some(Level::Info), sub: tr("h7.hushed").into(), ..stopped(&quiet) }.act(Act::Loud)));
         self.render();
         fill_storage(&self.storage, &h.disks);
-        let foot = match h.last_update.as_deref().and_then(age_secs) {
-            Some(a) => trf("p6.last_update", &[&ago(a)]),
+        let foot = match h.last_update {
+            Some(at) => trf("p6.last_update", &[&ago(andalus_core::times::now() - at)]),
             None => String::new(),
         };
         self.foot.set_label(&foot);
@@ -603,15 +608,6 @@ fn counted(l: Level, r: &Report, now: i64) -> Level {
     } else {
         l
     }
-}
-
-/// Seconds since a local "YYYY-MM-DD HH:MM:SS".
-pub fn age_secs(date: &str) -> Option<i64> {
-    let n: Vec<i32> = date.split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty()).filter_map(|s| s.parse().ok()).collect();
-    let [y, mo, d, h, mi, s] = n.as_slice() else { return None };
-    let t = glib::DateTime::from_local(*y, *mo, *d, *h, *mi, f64::from(*s)).ok()?;
-    let now = glib::DateTime::now_local().ok()?;
-    Some((now.to_unix() - t.to_unix()).max(0))
 }
 
 /// "5 minutes ago", "3 hours ago", "9 days ago".
