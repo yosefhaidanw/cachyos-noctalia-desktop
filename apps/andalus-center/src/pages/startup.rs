@@ -395,12 +395,7 @@ fn offer_row(o: &Offer) -> gtk::ListBoxRow {
     let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
     t.set_hexpand(true);
     t.set_valign(gtk::Align::Center);
-    let one = |text: &str, class: &str| {
-        let l = label(text, &[class]);
-        l.set_wrap(false);
-        l.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        l
-    };
+    let one = |text: &str, class: &str| label(text, &[class]);
     t.append(&one(&ltr(&o.name), "find-title"));
     if !o.what.is_empty() {
         t.append(&one(&o.what, "need-sub"));
