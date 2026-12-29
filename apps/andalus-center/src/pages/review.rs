@@ -593,12 +593,27 @@ fn update_first(st: &Rc<Studio>, restart: &Rc<Cell<bool>>) -> gtk::Box {
     all
 }
 
+/// Does it install or remove packages of the system? (Then pacman has to be free.)
+pub fn packages(p: &Plan) -> bool {
+    !p.pacman.is_empty() || !p.aur.is_empty() || p.drivers || p.remove.iter().any(|r| !r.flatpak)
+}
+
 /// The room: what to know before it starts, the AUR choice, and Apply.
 fn before(st: &Rc<Studio>, ctx: &Rc<Ctx>, r: &gtk::Box, plan: &Plan, restart: &Rc<Cell<bool>>) {
     r.append(&super::home::heading(tr("rev.before")));
     let root = plan.needs_root();
     if st.mode.get() == Mode::Wizard {
         first(ctx, r, root);
+    }
+    if packages(plan) {
+        // (there only when something is in the way; asked again when the button is pressed)
+        let room = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        r.append(&room);
+        st.spawn(async move {
+            if let Some((t, d)) = super::unlock::line_for(engine::bg(super::unlock::now).await) {
+                room.append(&line("studio-status-attention-symbolic", "level-warn", &t, &d));
+            }
+        });
     }
     if root && !ctx.helper {
         let msg = if st.fake.is_some() { tr("rev.no_helper_fake") } else { tr("rev.no_helper") };
@@ -701,6 +716,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, head: &gtk
     st.next_sensitive(!blocked);
     // what goes besides, under what goes and in the question; the button waits for it
     let besides: Rc<RefCell<String>> = Rc::default();
+    let wants_pacman = packages(plan);
     let packages: Vec<String> = plan.remove.iter().filter(|r| !r.flatpak).map(|r| r.package.clone()).collect();
     if !packages.is_empty() {
         st.next_sensitive(false);
@@ -744,8 +760,12 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, head: &gtk
         });
         d.present(Some(&st.host));
     });
-    let c = confirm.clone();
-    st.on_next(move || c());
+    let (c, w) = (confirm.clone(), Rc::downgrade(st));
+    st.on_next(move || {
+        let Some(st) = w.upgrade() else { return };
+        let c = c.clone();
+        if wants_pacman { super::unlock::when_free(&st, move |_| c()) } else { c() }
+    });
     // screenshots: `ANDALUS_CENTER_SHOT_CONFIRM=1` opens the confirm dialog once the plan is shown
     if st.fake.is_some() && std::env::var_os("ANDALUS_CENTER_SHOT_CONFIRM").is_some() {
         gtk::glib::idle_add_local_once(move || confirm());

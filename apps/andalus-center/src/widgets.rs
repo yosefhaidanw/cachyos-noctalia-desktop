@@ -250,20 +250,22 @@ pub fn group(title: &str, desc: &str) -> adw::PreferencesGroup {
     g
 }
 
-/// A boxed list (keyboard-navigable rows) for custom rows.
 /// A list that is longer than `most` ends in the middle of a line, not between two: so one sees that
 /// it goes on.
-pub fn show_there_is_more(sw: &gtk::ScrolledWindow, list: &gtk::ListBox, most: i32) {
+pub fn show_there_is_more(sw: &gtk::ScrolledWindow, list: &impl IsA<gtk::Widget>, most: i32) {
     let l = list.downgrade();
     sw.connect_map(move |sw| {
         let Some(l) = l.upgrade() else { return };
+        let l = l.upcast_ref::<gtk::Widget>();
         let mut heights = vec![];
         let mut row = l.first_child();
+        // (a box: the space below a line belongs to it)
+        let space = l.downcast_ref::<gtk::Box>().map_or(0, |b| b.spacing());
         while let Some(r) = row {
-            heights.push(r.measure(gtk::Orientation::Vertical, -1).1);
+            heights.push(r.measure(gtk::Orientation::Vertical, -1).1 + space);
             row = r.next_sibling();
         }
-        sw.set_max_content_height(cut(&heights, most));
+        sw.set_max_content_height(l.margin_top() + cut(&heights, most - l.margin_top()));
     });
 }
 
@@ -284,6 +286,7 @@ fn cut(heights: &[i32], most: i32) -> i32 {
     best
 }
 
+/// A boxed list (keyboard-navigable rows) for custom rows.
 pub fn boxed_list() -> gtk::ListBox {
     let l = gtk::ListBox::new();
     l.add_css_class("boxed-list");

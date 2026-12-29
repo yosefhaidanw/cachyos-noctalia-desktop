@@ -451,7 +451,9 @@ pub fn reason_key(s: &str) -> Option<&'static str> {
         "p6.r_not_found"
     } else if has(&["could not resolve host", "failed to retrieve", "failed to connect", "timed out", "network is unreachable", "download failed"]) {
         "p6.r_network"
-    } else if has(&["unable to lock database", "db.lck"]) {
+    } else if has(&["is left over"]) {
+        "ul.r_left"
+    } else if has(&["unable to lock database", "db.lck", "pacman is busy"]) {
         "p6.r_locked"
     } else if has(&["not enough free disk space", "no space left"]) {
         "p6.r_disk"

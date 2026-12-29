@@ -154,10 +154,11 @@ fn name_of(w: What, now: &Power) -> String {
 type Get<V> = Box<dyn Fn(&Power) -> V>;
 type Put<V> = Box<dyn Fn(&mut Power, V)>;
 
-type Times = (Vec<(Option<u32>, String)>, Get<Option<u32>>, Put<Option<u32>>);
+/// What can be chosen, in words; how it is read and set.
+type Choice<V> = (Vec<(V, String)>, Get<V>, Put<V>);
 
 /// The time after which something happens: how it is read and set.
-fn time(w: What, on: On, now: &Power) -> Times {
+fn time(w: What, on: On, now: &Power) -> Choice<Option<u32>> {
     match w {
         What::Dim => (after(&idle::DIM), Box::new(move |p| p.of(on).dim.get()), Box::new(move |p, v| p.of_mut(on).dim.set(v))),
         What::Off => (after(&idle::OFF), Box::new(move |p| p.of(on).off.get()), Box::new(move |p, v| p.of_mut(on).off.set(v))),
@@ -177,7 +178,7 @@ fn time(w: What, on: On, now: &Power) -> Times {
     }
 }
 
-fn deed(w: What, on: On, now: &Power) -> (Vec<(u32, String)>, Get<u32>, Put<u32>) {
+fn deed(w: What, on: On, now: &Power) -> Choice<u32> {
     let (_, buttons, lids) = idle::choices(now.can);
     let named = |v: Vec<u32>| v.into_iter().map(|a| (a, act_name(a).to_string())).collect::<Vec<_>>();
     if w == What::Lid {
@@ -188,7 +189,7 @@ fn deed(w: What, on: On, now: &Power) -> (Vec<(u32, String)>, Get<u32>, Put<u32>
 }
 
 /// The power modes this computer offers, for one source, and to leave it alone.
-fn modes(on: On, now: &Power) -> (Vec<(Option<String>, String)>, Get<Option<String>>, Put<Option<String>>) {
+fn modes(on: On, now: &Power) -> Choice<Option<String>> {
     let all = crate::power::MODES.iter().filter(|m| now.modes.iter().any(|x| x == m.0)).map(|m| (Some(m.0.to_string()), tr(m.1).to_string()));
     let all = std::iter::once((None, tr("pw.mode_as").to_string())).chain(all).collect();
     (all, Box::new(move |p| p.of(on).mode.clone()), Box::new(move |p, v| p.of_mut(on).mode = v))

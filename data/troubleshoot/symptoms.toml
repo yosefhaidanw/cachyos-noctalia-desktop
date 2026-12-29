@@ -42,7 +42,7 @@ what = { en = "It stops with an error, or never ends", ar = "يتوقف بخطأ
 words = { en = ["mirror*", "keyring*", "signature*", "mirrorlist"], ar = ["مرايا", "توقيع"] }
 say = ["update dead", "update opens dead", "update wrong", "update slow", "disk update dead"]
 look = ["pacman-lock", "disk-space", "keyring", "mirrors", "net:update-try"]
-steps = ["free-space?", "remove-lock", "refresh-keys?", "rank-mirrors", "update-all", "conflict?"]
+steps = ["remove-lock", "wait-lock?", "free-space?", "refresh-keys?", "rank-mirrors", "update-all", "conflict?"]
 near = ["since-update", "get-app", "no-internet"]
 
 [[symptom]]
@@ -202,7 +202,7 @@ thing = "updates"
 name = { en = "An app won't install", ar = "تطبيق لا يُثبَّت" }
 say = ["install opens dead", "install program dead", "install dead", "install program wrong"]
 look = ["pacman-lock", "flatpak", "net:update-try"]
-steps = ["free-space?", "remove-lock", "update-all", "repair-flatpak?", "repair-flatpak-own?"]
+steps = ["remove-lock", "wait-lock?", "free-space?", "update-all", "repair-flatpak?", "repair-flatpak-own?"]
 near = ["update-fails", "app-crash"]
 
 [[symptom]]
@@ -391,7 +391,8 @@ reload-bt = { do = "bluetooth.reload", undo = "none", en = "Load the Bluetooth d
 bt-near = { tell = true, en = "Bring it closer, away from USB 3 plugs", ar = "قرّبه وأبعده عن منافذ USB 3", why = { en = "They disturb the same radio band.", ar = "فهي تشوّش على نطاق الإشارة نفسه." } }
 # updates
 free-space = { when = ["try_space", "disk_full_root", "disk_full_home", "steam_low_space", "temp_full"], go = "space", en = "Make room on the disk", ar = "أفرغ مساحة في القرص" }
-remove-lock = { when = ["lock_stale"], do = "pacman-lock.remove-lock", undo = "gone", en = "Remove the left-over lock…", ar = "أزِل القفل المتبقي…", why = { en = "An earlier update was cut off. Update right afterwards.", ar = "انقطع تحديث سابق. حدّث بعدها مباشرة." } }
+remove-lock = { when = ["lock_stale"], do = "pacman-lock.remove-lock", undo = "gone", en = "Remove the left-over lock…", ar = "أزِل القفل المتبقي…", why = { en = "Until it is gone nothing can be installed or updated.", ar = "لا يمكن تثبيت شيء ولا تحديثه حتى يزول." } }
+wait-lock = { when = ["lock_in_use", "lock_fresh"], tell = true, en = "Wait until the update is done", ar = "انتظر حتى ينتهي التحديث", why = { en = "If none is running, try again in ten minutes.", ar = "إن لم يكن هناك تحديث يعمل فأعد المحاولة بعد عشر دقائق." } }
 refresh-keys = { when = ["try_keys", "key_missing", "key_dir_missing", "key_dir_half"], do = "keyring.refresh", undo = "update", en = "Refresh the keys and update…", ar = "جدّد المفاتيح وحدّث…" }
 rank-mirrors = { when = ["try_mirror", "mirrors_empty"], do = "mirrors.rank", undo = "kept", en = "Choose faster servers…", ar = "اختر خوادم أسرع…", why = { en = "A few minutes. The old list is kept.", ar = "بضع دقائق، وتبقى القائمة القديمة." } }
 update-all = { when = ["try_ready", "pkg_deps_missing"], do = "update.everything", en = "Update everything", ar = "حدّث كل شيء", why = { en = "Newer versions repair many faults.", ar = "الإصدارات الأحدث تُصلح أعطالًا كثيرة." } }

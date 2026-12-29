@@ -373,10 +373,16 @@ fn run(st: &Rc<Studio>, title: String, goes: Vec<String>, along: Option<Vec<Stri
             return st.review(profile, title);
         }
         plan.along = along;
-        st.pending.replace(Some(Pending::Profile { profile, setup: false, title, next: None }));
-        st.plan.replace(Some(plan));
-        st.apply.replace(None);
-        st.go("apply");
+        let packages = crate::pages::review::packages(&plan);
+        let plan = std::cell::RefCell::new(Some(plan));
+        let go = move |st: &Rc<Studio>| {
+            let Some(plan) = plan.take() else { return };
+            st.pending.replace(Some(Pending::Profile { profile: profile.clone(), setup: false, title: title.clone(), next: None }));
+            st.plan.replace(Some(plan));
+            st.apply.replace(None);
+            st.go("apply");
+        };
+        if packages { crate::pages::unlock::when_free(&st, go) } else { go(&st) }
     });
 }
 

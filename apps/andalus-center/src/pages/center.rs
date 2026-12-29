@@ -228,6 +228,7 @@ fn ask_undo(st: &Rc<Studio>, asked: Asked) {
         (true, [e]) if e.kind == "screens" => e.before.as_deref().and_then(|b| andalus_core::screens::Setup::parse(b).ok()),
         _ => None,
     };
+    let packages = super::unlock::needs(&u.job.ops);
     let w = Rc::downgrade(st);
     d.connect_response(None, move |_, resp| {
         if resp != "undo" {
@@ -243,10 +244,14 @@ fn ask_undo(st: &Rc<Studio>, asked: Asked) {
             if !now.is_empty() {
                 return crate::now::put_back(&st, vec![run.clone()], now.clone());
             }
-            *st.pending.borrow_mut() = Some(Pending::Undo { run: run.clone(), one: one.as_ref().map(|o| o.0.clone()) });
-            st.apply.replace(None);
-            st.result.replace(None);
-            st.go("apply");
+            let (run, one) = (run.clone(), one.as_ref().map(|o| o.0.clone()));
+            let go = move |st: &Rc<Studio>| {
+                *st.pending.borrow_mut() = Some(Pending::Undo { run: run.clone(), one: one.clone() });
+                st.apply.replace(None);
+                st.result.replace(None);
+                st.go("apply");
+            };
+            if packages { super::unlock::when_free(&st, go) } else { go(&st) }
         }
     });
     d.present(Some(&st.host));

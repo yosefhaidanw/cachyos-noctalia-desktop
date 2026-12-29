@@ -42,7 +42,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // ------------------------------------------------------------------ preflight
     ("pre.internet", "Internet connection", "الاتصال بالإنترنت"),
     ("pre.disk", "Free disk space", "المساحة الحرة على القرص"),
-    ("pre.lock", "Package manager free", "مدير الحزم غير مشغول"),
     ("pre.snapshots", "Snapshots (btrfs + snapper)", "اللقطات الاحتياطية (btrfs + snapper)"),
     ("pre.os", "Operating system", "نظام التشغيل"),
     ("pre.gpu", "Graphics and drivers", "الرسوميات والتعريفات"),

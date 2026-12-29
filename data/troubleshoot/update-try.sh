@@ -10,7 +10,6 @@ case "${1:-check}" in
         have pacman && have fakeroot || exit 3
         ;;
     check)
-        [ -e "$ROOT/var/lib/pacman/db.lck" ] && say warn try_locked
         mkdir -p "$DB" || exit 1
         ln -sfn "$ROOT/var/lib/pacman/local" "$DB/local"
         rm -f "$DB/db.lck"
