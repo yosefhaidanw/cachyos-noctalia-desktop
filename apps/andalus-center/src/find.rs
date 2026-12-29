@@ -99,7 +99,7 @@ const SAME: &[&str] = &[
 
 /// Words of a question that say nothing of what is looked for ("how do I", "وين").
 const ASKED: &str = "how do does did i can could where is are was the a an my me to in on of for what which why when it its this that there please want need find get \
-    كيف كيفية اين وين فين ازاي شلون شو ايش وش هل ما ماذا ليش ليه لماذا متى من في على الى إلى عن هذا هذه انا يا لو سمحت ممكن اريد ابي ابغى بدي عايز عاوز اقدر استطيع يمكن عندي لي هناك القى الاقي اجد اشوف ارى مكان اعرف مثل كان";
+    كيف كيفية اين وين فين ازاي شلون شو ايش وش هل ما ماذا ليش ليه لماذا متى من في على الى إلى عن هذا هذه انا يا لو سمحت ممكن اريد ابي ابيها ابيه ابغى ابغاها ابغاه بدي عايز عاوز اقدر استطيع يمكن عندي لي هناك القى الاقي اجد اشوف ارى مكان اعرف مثل كان";
 /// What one wants to do with it: it helps the order, and is never a reason to find nothing.
 const DOING: &str = "remove delete uninstall install add close kill end quit change switch connect open start run turn set make use enable disable stop show see update work works working \
     حذف احذف امسح مسح ازيل اثبت انصب انزل اغلق اقفل اسكر غير اغير ابدل اوصل وصل اشبك اربط افتح فتح يفتح تفتح اسمح سماح allow permit اشغل شغل يشتغل تشتغل يعمل تعمل اعمل اسوي سوي اضبط اخلي خلي اوقف وقف امنع احدث يحدث ارجع رجع اظهر استخدم استعمل ادخل اروح لا مش مو ما";
@@ -137,6 +137,8 @@ const BECAUSE: &[&str] = &["because of", "due to", "thanks to", "بسبب"];
 const TOGETHER: &[(&str, &str, &str)] = &[
     // (it is about sleep, not about the picture)
     ("screen display monitor شاشه شاشتي سكرين", "off timeout dark black تطفي تنطفي ينطفي يطفي تطفا انطفاء اطفاء تقفل تسكر تسود", "sleep"),
+    // (where they come from, not what is there already)
+    ("get download obtain انزل تنزيل تحميل اجيب نجيب جيب تجيب يجيب احصل", "app apps program programs software تطبيق تطبيقات برنامج برامج", "store"),
     ("eye eyes عين عيني عيون عيوني", "screen night light dark hurt hurts hurting tired strain شاشه ليل ضوء اضاءه تعب تتعب توجع توجعني تعور تعورني تولمني", "night eye"),
 ];
 /// What a program opens: with a verb of opening and a program (or "another") it is about which one does.
@@ -257,25 +259,28 @@ impl Query {
         let text = plain(q).trim().to_string();
         let one = |l: &str, w: &str| plain(l).split_whitespace().any(|x| x == bare(w) || x == w || x.chars().count() > 2 && without(w).any(|o| o == x));
         let clean = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_string();
-        let known = |w: &str| [ASKED, DOING, THE_PC].iter().any(|l| one(l, w)) || SAME.iter().any(|l| one(l, w));
+        let known = |w: &str| [ASKED, DOING, THE_PC].iter().any(|l| one(l, w)) || SAME.iter().any(|l| one(l, w)) || TOGETHER.iter().any(|(a, b, _)| one(a, w) || one(b, w));
         let text: String = text.split_whitespace().map(|w| { let c = clean(w); verb(&c).filter(|_| !known(&c)).unwrap_or(w) }).collect::<Vec<_>>().join(" ");
         let split = |t| -> Vec<&str> { str::split_whitespace(t).filter(|w| w.chars().any(char::is_alphanumeric)).collect() };
         // (before "because of": only what one notices of it)
         let (seen, text_now) = BECAUSE.iter().filter_map(|b| text.split_once(&format!("{} ", plain(b)))).find(|(_, r)| !split(r).is_empty()).unwrap_or(("", &text));
         let mut all = split(text_now);
-        let mut means: Vec<&str> = vec![];
+        let mut means: Vec<(usize, &str)> = vec![];
         if let Some(i) = (0..all.len()).find(|i| one(FROM, &clean(all[*i])) && all[i + 1..].iter().take(3).any(|w| one(SITE, &clean(w))) && *i > 0) {
             let n = all[i + 1..].iter().take(4).rposition(|w| one(SITE, &clean(w))).map_or(0, |n| n + 1);
             // (alone it is about the page itself)
             if all[..i].iter().chain(&all[i + 1 + n..]).any(|w| !one(ASKED, &clean(w))) {
                 all.drain(i..=i + n);
-                means.push("download");
+                means.push((1, "download"));
             }
         }
         for (a, b, m) in TOGETHER {
-            if all.iter().any(|w| one(a, &clean(w))) && all.iter().any(|w| one(b, &clean(w))) {
+            // (one gets rid of what is there)
+            let rid = *m == "store" && all.iter().any(|w| clean(w) == "rid");
+            if !rid && all.iter().any(|w| one(a, &clean(w))) && all.iter().any(|w| one(b, &clean(w))) {
                 all.retain(|w| !one(a, &clean(w)) && !one(b, &clean(w)));
-                means.extend(m.split_whitespace());
+                // (that is what it is about, whatever else was said)
+                means.extend(m.split_whitespace().map(|m| (2, m)));
             }
         }
         let says = |l: &str, all: &[&str]| all.iter().any(|w| one(l, &clean(w)));
@@ -287,17 +292,16 @@ impl Query {
         let (asked, rest): (Vec<&str>, Vec<&str>) = all.into_iter().partition(|w| one(ASKED, &clean(w)));
         let (it, rest): (Vec<&str>, Vec<&str>) = rest.into_iter().partition(|w| one(THE_PC, &clean(w)));
         let (mut doing, mut words): (Vec<&str>, Vec<&str>) = rest.into_iter().partition(|w| one(DOING, &clean(w)));
-        words.extend(means);
         // (nothing else was typed: then that is what is looked for)
-        if words.is_empty() {
+        if words.is_empty() && means.is_empty() {
             words = std::mem::take(&mut doing);
         }
-        if words.is_empty() {
+        if words.is_empty() && means.is_empty() {
             words = it;
         } else {
             doing.extend(it);
         }
-        if words.is_empty() {
+        if words.is_empty() && means.is_empty() {
             words = asked;
         }
         let meant = |v: Vec<&str>| v.into_iter().map(meant).collect::<Vec<_>>();
@@ -305,7 +309,15 @@ impl Query {
         let seen: Vec<&str> = split(seen).into_iter().filter(|w| ![ASKED, DOING, THE_PC].iter().any(|l| one(l, &clean(w)))).collect();
         let much = if seen.is_empty() { 1 } else { 2 };
         let default = opens.then(|| (much * 2, vec![("default".to_string(), 0)]));
-        let words = meant(words).into_iter().map(|w| (much, w)).chain(default).chain(meant(seen).into_iter().map(|w| (1, w))).collect();
+        let means = means.into_iter().map(|(n, m)| {
+            let mut v = meant(vec![m]).remove(0);
+            // (this app's own shop, by its name)
+            if m == "store" {
+                v.push(("get apps".into(), 0));
+            }
+            (much * n, v)
+        });
+        let words = meant(words).into_iter().map(|w| (much, w)).chain(default).chain(means).chain(meant(seen).into_iter().map(|w| (1, w))).collect();
         Query { words, doing: meant(doing), text }
     }
 
@@ -456,7 +468,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         ("status", "status health checks failed services حالة صحة خدمات"),
         ("updates", "update updates upgrade pacman aur flatpak news restart reboot pacnew pacsave kernel driver تحديث تحديثات ترقية أخبار إعادة تشغيل نواة"),
         ("safety", "safety net شبكة الأمان backup backups snapshot snapshots restore timeshift snapper kup pika vorta deja dup ludusavi saves files copy نسخ احتياطي نسخة لقطات لقطة استعادة حفظ"),
-        ("center-apps", "install remove تثبيت حذف"),
+        ("center-apps", "install remove store shop تثبيت حذف متجر"),
         ("perf", "performance الأداء أداء parts processor graphics memory disk أجزاء المعالج كرت الشاشة الذاكرة القرص"),
         ("sensors", "sensors rpm سخونة"),
         ("startup", "autostart startup login apps programs background slow boot برامج بدء تشغيل تلقائي إقلاع الدخول خلفية"),
