@@ -27,7 +27,8 @@ pub fn icon_of(t: &Tweak) -> &'static str {
     let name = match t.id.as_str() {
         "ntsync" | "gamemode-group" | "game-power" | "dual-gpu-games" => "input-gaming",
         "bluetooth" | "headset-sound" => "bluetooth",
-        "drivers" | "printing" => "computer",
+        "drivers" => "computer",
+        "printing" | "printer-names" => "printer",
         "hello-autostart-off" => "system-run",
         "remove-orphans" => "edit-clear-all",
         "brave-debloat" | "brave-user" => "web-browser",
@@ -55,6 +56,7 @@ pub fn icon_of(t: &Tweak) -> &'static str {
         "security-high" => "studio-security-high-symbolic",
         "bluetooth" => "studio-bluetooth-symbolic",
         "computer" => "studio-computer-symbolic",
+        "printer" => "studio-printer-symbolic",
         "system-run" => "studio-system-run-symbolic",
         "edit-clear-all" => "studio-edit-clear-all-symbolic",
         "web-browser" => "studio-web-browser-symbolic",

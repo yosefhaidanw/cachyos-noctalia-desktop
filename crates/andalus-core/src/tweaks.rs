@@ -75,6 +75,8 @@ pub enum Action {
     PowerProfile { profile: String },
     /// add the user to a group (gamemode, docker, libvirt, ...)
     GroupAdd { group: String },
+    /// Names in the network (`printer.local`) can be looked up ([`crate::hosts`]). Nothing to choose.
+    PrinterNames,
     /// default application for a MIME type (xdg-mime, user)
     DefaultApp { desktop: String, mime: String },
     /// make an app the default for its role (data/catalog/roles.toml): the role's MIME types that
@@ -979,7 +981,7 @@ impl Action {
     /// True when the action needs root to apply.
     pub fn needs_root(&self) -> bool {
         match self {
-            Action::Packages { .. } | Action::PowerProfile { .. } | Action::UfwAllow { .. } | Action::GroupAdd { .. } | Action::UfwEnable => true,
+            Action::Packages { .. } | Action::PowerProfile { .. } | Action::UfwAllow { .. } | Action::GroupAdd { .. } | Action::UfwEnable | Action::PrinterNames => true,
             Action::DefaultApp { .. } | Action::RoleDefault { .. } | Action::Task { .. } => false,
             Action::Drivers | Action::RemoveOrphans => true,
             Action::Service { user, .. } => !user,
@@ -1189,6 +1191,7 @@ impl Action {
             }
             Action::PowerProfile { profile } => t!("power_profile", "power profile: {} (also after reboot)", profile),
             Action::GroupAdd { group } => t!("group_add", "add you to the '{}' group (takes effect at the next login)", group),
+            Action::PrinterNames => t!("printer_names", "find devices by their name in the network ({}: mdns_minimal)", crate::hosts::FILE),
             Action::DefaultApp { desktop, mime } => t!("default_app", "default app for {}: {}", mime, desktop),
             Action::RoleDefault { role, app, .. } => t!("role_default", "{}: {} becomes the default", role.arg(), app),
             Action::KeyboardLayout { add } => t!("keyboard_layout", "add the keyboard layout {}, keeping yours", add),
@@ -1460,6 +1463,11 @@ impl Action {
             Action::GroupAdd { group } => {
                 if sys.groups.iter().any(|g| g == group) { Check::Ok } else { Check::Needed(self.text()) }
             }
+            Action::PrinterNames => match crate::hosts::now() {
+                crate::hosts::Names::Ours | crate::hosts::Names::Asked => Check::Ok,
+                crate::hosts::Names::Without => Check::Needed(self.text()),
+                crate::hosts::Names::Strange => Check::Unavailable(t!("printer_names_own", "{} has its own way of looking names up: Andalus leaves it as it is", crate::hosts::FILE)),
+            },
             Action::DefaultApp { desktop, mime } => match xdg_mime_query(mime) {
                 Some(v) if v == *desktop => Check::Ok,
                 Some(v) if v.is_empty() => Check::Needed(t!("now_none", "{} (now: none)", self.text())),

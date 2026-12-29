@@ -352,7 +352,7 @@ name = { en = "The printer does not print", ar = "الطابعة لا تطبع" 
 what = { en = "Nothing comes out, or it is not found", ar = "لا يخرج شيء أو لا يُعثر عليها" }
 say = ["printer dead", "printer works dead", "printer pairs dead", "printer black", "printer wrong", "printer bad", "printer slow"]
 look = ["printer"]
-steps = ["printer-on", "start-printing", "cancel-jobs", "go-printers"]
+steps = ["printer-on", "start-printing", "printer-names", "cancel-jobs", "go-printers"]
 near = []
 
 # ---------------------------------------------------------------- the steps
@@ -475,5 +475,6 @@ mouse-test = { test = "mouse", yes = "go-mouse", en = "Try the buttons and the w
 go-mouse = { go = "mouse", en = "Set speed and touchpad", ar = "اضبط السرعة ولوحة اللمس" }
 printer-on = { tell = true, en = "Is it on, with paper, and in the same network?", ar = "هل هي مشغّلة وفيها ورق وعلى الشبكة نفسها؟" }
 start-printing = { when = ["print_off", "print_avahi_off"], do = "printer.start", undo = "none", en = "Start printing", ar = "شغّل الطباعة" }
+printer-names = { when = ["print_names"], go = "printers", en = "Repair how this PC finds the printer", ar = "أصلح طريقة وصول الحاسوب إلى الطابعة", why = { en = "It sees the printer, but its name in the network leads nowhere. The page Printers has the button for it.", ar = "يرى الحاسوب الطابعة، لكن اسمها في الشبكة لا يوصل إليها. والزر في صفحة الطابعات." } }
 cancel-jobs = { when = ["print_jobs"], do = "printer.cancel-jobs", undo = "gone", en = "Cancel stuck jobs…", ar = "ألغِ المهام العالقة…" }
 go-printers = { go = "printers", en = "See your printers", ar = "انظر طابعاتك" }

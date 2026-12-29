@@ -19,6 +19,7 @@ pub(crate) fn kind_name(k: &str) -> &'static str {
         "ufw" => tr("hist.k_firewall"),
         "kconfig" => tr("hist.k_kconfig"),
         "default_app" => tr("hist.k_default"),
+        andalus_core::hosts::KIND => tr("hist.k_names"),
         "group" => tr("hist.k_group"),
         "packages" => tr("hist.k_packages"),
         "task" => tr("hist.k_task"),

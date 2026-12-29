@@ -66,6 +66,11 @@ pub enum RootOp {
     /// `ufw disable` (undo of [`RootOp::UfwEnable`], only planned when the journal says the firewall
     /// was off before that run)
     UfwDisable,
+    /// Names in the network (`printer.local`) can be looked up: two fixed words in one fixed file
+    /// ([`crate::hosts`]).
+    PrinterNames,
+    /// These two words out again, when they are still as we wrote them (undo).
+    PrinterNamesBack,
     /// `ufw delete allow` (undo of the above)
     UfwDelete { ports: String, proto: String, from: String },
     /// add the *calling* user (pkexec's PKEXEC_UID, not a name from the job) to a group
@@ -303,7 +308,7 @@ impl RootOp {
                     return bad("snapshot description", description);
                 }
             }
-            RootOp::Upgrade | RootOp::Drivers | RootOp::UfwEnable | RootOp::UfwDisable | RootOp::EacRemove | RootOp::EacStatus => {}
+            RootOp::Upgrade | RootOp::Drivers | RootOp::UfwEnable | RootOp::UfwDisable | RootOp::PrinterNames | RootOp::PrinterNamesBack | RootOp::EacRemove | RootOp::EacStatus => {}
             RootOp::RemoveNamed { packages, along } => {
                 RootOp::Remove { packages: packages.clone() }.validate(tweaks)?;
                 if !along.is_empty() {
@@ -498,6 +503,8 @@ impl RootOp {
             RootOp::UfwDelete { ports, proto, from } => t!("op_ufw_delete", "firewall: delete allow {} {} from {}", crate::tweaks::proto_arg(proto), ports, from),
             RootOp::GroupAdd { group } => t!("op_group", "add you to the '{}' group", group),
             RootOp::UfwEnable => t!("op_ufw_enable", "firewall on"),
+            RootOp::PrinterNames => t!("printer_names", "find devices by their name in the network ({}: mdns_minimal)", crate::hosts::FILE),
+            RootOp::PrinterNamesBack => t!("printer_names_back", "names in the network: {} as it was before", crate::hosts::FILE),
             RootOp::UfwDisable => t!("op_ufw_disable", "firewall off (as it was before)"),
             RootOp::LoginScreen { theme, sync, reset, .. } => match (*reset, *sync) {
                 (true, _) => t!("login_reset", "login screen: back to the system's own settings"),

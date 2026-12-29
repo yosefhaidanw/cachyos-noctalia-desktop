@@ -18,7 +18,7 @@
 //! - never takes a shell string from anyone.
 use andalus_core::job::{Event, Job, RootOp, BACKUP_DIR, HELPER_PATH};
 use andalus_core::tweaks::{self, Action, Tweak, UnitState};
-use andalus_core::{data, journal};
+use andalus_core::{data, hosts, journal};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -390,6 +390,32 @@ fn write_atomic(target: &Path, bytes: &[u8], mode: u32, owner: Option<(u32, u32)
     })
 }
 
+/// Two fixed words into the `hosts:` line of `file`, or out of it again ([`hosts`]). What the file
+/// is not known to say is left alone; nothing of the job gets here.
+fn printer_names(i: usize, run_id: &str, file: &Path, module: &Path, back: bool) -> Result<bool, String> {
+    let m = std::fs::symlink_metadata(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    if !m.is_file() || m.len() > MAX_JOB {
+        return Err(format!("{} is not a plain file: left as it is", file.display()));
+    }
+    let old = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let new = if back { hosts::take_out(&old) } else { hosts::insert(&old) };
+    let Some(new) = new else {
+        return match (back, hosts::of(&old)) {
+            // the person's own words since: theirs
+            (true, _) | (_, hosts::Names::Ours | hosts::Names::Asked) => Ok(false),
+            _ => Err(format!("{} has a hosts line of its own making: left as it is", file.display())),
+        };
+    };
+    if !back {
+        if !module.exists() {
+            return Err("nss-mdns is not installed, so names in the network cannot be looked up".into());
+        }
+        before(run_id, i, hosts::KIND, &file.to_string_lossy(), None, None)?;
+    }
+    write_atomic(file, new.as_bytes(), m.mode() & 0o7777, Some((m.uid(), m.gid())))?;
+    Ok(true)
+}
+
 /// uid and gid of a system user (from /etc/passwd).
 fn user_ids(name: &str) -> Result<(u32, u32), String> {
     let passwd = std::fs::read_to_string("/etc/passwd").map_err(|e| e.to_string())?;
@@ -721,6 +747,9 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
                 return Ok(false);
             }
             run(i, "ufw", &["disable"])?;
+        }
+        RootOp::PrinterNames | RootOp::PrinterNamesBack => {
+            return printer_names(i, run_id, Path::new(hosts::FILE), Path::new(hosts::MODULE), *op == RootOp::PrinterNamesBack);
         }
         RootOp::UfwDelete { ports, proto, from } => {
             for (_, a) in ufw_args(&["delete", "allow"], ports, proto, from) {
@@ -1081,6 +1110,39 @@ esac
         let op = RootOp::TweakFile { tweak: "brave-debloat".into(), index: 0 };
         assert_eq!(exec(0, &op, "1", &tw, false), Ok(false));
         assert_eq!(std::fs::read_to_string(&p).unwrap(), old);
+    }
+
+    #[test]
+    fn names_in_the_network_go_in_and_out() {
+        let d = Scratch::new("hosts");
+        let (f, module) = (d.join("nsswitch.conf"), d.join("libnss"));
+        let old = "# mine\npasswd: files\nhosts: mymachines resolve [!UNAVAIL=return] files myhostname dns\n";
+        let read = || std::fs::read_to_string(&f).unwrap();
+        std::fs::write(&f, old).unwrap();
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o640)).unwrap();
+        let go = |back| printer_names(0, "1", &f, &module, back);
+        assert!(go(false).unwrap_err().contains("nss-mdns"));
+        assert_eq!((go(true), read().as_str()), (Ok(false), old), "nothing of ours to take out");
+        std::fs::write(&module, "").unwrap();
+        assert_eq!(go(false), Ok(true));
+        assert_eq!(read(), old.replace("resolve", "mdns_minimal [NOTFOUND=return] resolve"));
+        assert_eq!(std::fs::metadata(&f).unwrap().mode() & 0o7777, 0o640);
+        assert_eq!(go(false), Ok(false), "never twice");
+        assert_eq!((go(true), read().as_str()), (Ok(true), old));
+        assert_eq!(std::fs::metadata(&f).unwrap().mode() & 0o7777, 0o640);
+        // what we do not know stays, and so does what somebody made of it since
+        for (own, back) in [("hosts: files wins dns\n", false), ("hosts: files mdns4_minimal [NOTFOUND=return] dns\n", true)] {
+            std::fs::write(&f, own).unwrap();
+            assert_eq!(go(back).ok(), back.then_some(false));
+            assert_eq!(read(), own);
+        }
+        // nothing is left lying about, and a link is not followed
+        assert_eq!(std::fs::read_dir(&*d).unwrap().count(), 2);
+        std::fs::write(&f, old).unwrap();
+        let link = d.join("link");
+        std::os::unix::fs::symlink(&f, &link).unwrap();
+        assert!(printer_names(0, "1", &link, &module, false).is_err());
+        assert_eq!(read(), old);
     }
 
     #[test]

@@ -162,6 +162,7 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
                 Action::PowerProfile { profile } => ops.push(RootOp::PowerProfile { profile: profile.clone() }),
                 Action::GroupAdd { group } => ops.push(RootOp::GroupAdd { group: group.clone() }),
                 Action::UfwEnable => ops.push(RootOp::UfwEnable),
+                Action::PrinterNames => ops.push(RootOp::PrinterNames),
                 Action::Drivers => ops.push(RootOp::Drivers),
                 Action::RemoveOrphans => {} // merged into the removals by the plan
                 Action::UfwAllow { ports, proto, from, comment, .. } => match resolve_from(from, &lan) {
@@ -1068,6 +1069,7 @@ fn thing(e: &Entry) -> String {
     match e.kind.as_str() {
         "power_profile" => "power profile".into(),
         "plymouth" => "boot splash".into(),
+        crate::hosts::KIND => crate::hosts::FILE.into(),
         // "set|names"
         "screens" => e.key.split('|').nth(1).unwrap_or(&e.key).to_string(),
         crate::startup::FILE | crate::startup::UNIT => crate::startup::short_name(&e.key).to_string(),
@@ -1182,6 +1184,8 @@ pub(crate) fn plan_undo_of(run: &str, entries: Vec<Entry>) -> Undo {
                     ops.push(RootOp::UfwDisable);
                 }
             }
+            // (the helper takes out our two words, not the whole line)
+            crate::hosts::KIND => ops.push(RootOp::PrinterNamesBack),
             "group" => not.push(t!("undo_group", "group membership stays: {}", &e.key)),
             // the boot splash theme from before (the boot image is rebuilt again)
             "plymouth" => {

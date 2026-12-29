@@ -105,7 +105,7 @@ pub static PLACES: [Place; 10] = [
             part("keyboard", "dev.keyboard", "devices", "keyboard").fix(&["keyboard"]),
             part("mouse", "ev.mouse_tab", "devices", "mouse").fix(&["mouse", "keyboard"]),
             part("bluetooth", "or.bluetooth", THING, "bluetooth").tweaks(&["bluetooth"]).kde(&["kcm_bluetooth"]).fix(&["bt-pair", "bt-sound", "controller"]),
-            part("printers", "or.printers", THING, "printers").tweaks(&["printing"]).kde(&["kcm_printer_manager"]).fix(&["printer"]),
+            part("printers", "or.printers", THING, "printers").tweaks(&["printing", "printer-names"]).kde(&["kcm_printer_manager"]).fix(&["printer"]),
             part("mine", "dev.mine", "devices", "mine").fix(&["mouse", "keyboard"]),
         ],
     },

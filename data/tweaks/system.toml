@@ -259,11 +259,27 @@ risk = ["root", "package", "service"]
 notes = "The print service sleeps until something is printed. Printers in your network and on USB show up by themselves; others are added on KDE's printer page."
 [[tweak.action]]
 type = "packages"
-install = ["cups", "print-manager", "cups-pdf"]
+install = ["cups", "print-manager", "cups-pdf", "nss-mdns"]
 [[tweak.action]]
 type = "service"
 unit = "cups.socket"
 state = "enabled"
+[[tweak.action]]
+type = "printer_names"
+
+[[tweak]]
+id = "printer-names"
+name = "Printers are found by their name"
+description = "Printers in your network have names that end in .local. This PC then knows where they are, so programs can print on them."
+category = "devices"
+risk = ["root", "package"]
+notes = "Adds the words mdns_minimal [NOTFOUND=return] to the hosts line of /etc/nsswitch.conf (from the Arch wiki) and changes nothing else in it. \"Set up printing\" does the same. Undo takes exactly these words out again."
+when_installed = ["cups"]
+[[tweak.action]]
+type = "packages"
+install = ["nss-mdns"]
+[[tweak.action]]
+type = "printer_names"
 
 # --- Drivers (own page) ---------------------------------------------------------------------------
 

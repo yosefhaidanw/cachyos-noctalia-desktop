@@ -221,6 +221,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("hist.k_firewall", "Firewall", "الجدار الناري"),
     ("hist.k_kconfig", "KDE setting", "إعداد KDE"),
     ("hist.k_default", "Default app", "التطبيق الافتراضي"),
+    ("hist.k_names", "Names in the network", "الأسماء في الشبكة"),
     ("hist.k_group", "Group", "مجموعة"),
     ("hist.k_packages", "Packages", "حزم"),
     ("hist.k_task", "Desktop task", "مهمة سطح المكتب"),

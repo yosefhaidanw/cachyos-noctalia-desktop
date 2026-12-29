@@ -48,6 +48,10 @@ A job is JSON on the helper's stdin: a run id and a list of operations.
 - `ufw_allow`, `ufw_enable`, `ufw_delete`, `ufw_disable` (takes no argument; only planned by undo, when
   the journal says the firewall was off before that run)
 - `group_add`
+- `printer_names`, `printer_names_back`: no argument. Two fixed words (`mdns_minimal [NOTFOUND=return]`)
+  into the `hosts:` line of `/etc/nsswitch.conf`, before `resolve` or `dns`, or out of it again
+  (`andalus_core::hosts`). Only a line of a known form is changed, only when nss-mdns is installed,
+  and only our own words are taken out
 - `login_screen` (theme, sync, reset, keys) and `plymouth_theme` (theme): the login screen and
   the boot splash (docs/14 §4.8, §13.7)
 
@@ -159,6 +163,7 @@ Every change records the state before it in `~/.local/state/andalus/journal.json
 | boot splash | `plymouth_theme` with the theme before (kind `plymouth`; the initramfs is rebuilt again) |
 | firewall rules | deleted |
 | firewall on (`ufw_enable`) | `ufw disable`, when it was off before the run (the helper reports `ufw_state`) |
+| names in the network (`printer_names`) | our two words out of the hosts line, when they are still as we wrote them; the rest of the line may have changed (kind `printer_names`) |
 | KDE keys | old value written back, or the key deleted |
 | user units, user files, default apps | put back |
 

@@ -59,6 +59,7 @@ fn places(a: &Action) -> Option<Vec<Place>> {
         Action::Template { path, .. } | Action::RemoveFile { path } => one("user_file", path.clone()),
         Action::DefaultApp { mime, .. } => one("default_app", mime.clone()),
         Action::PowerProfile { .. } => one("power_profile", String::new()),
+        Action::PrinterNames => one(crate::hosts::KIND, crate::hosts::FILE.into()),
         Action::UfwEnable => one("ufw_state", "ufw".into()),
         // (as the helper writes them: ufw takes a range of ports only with a protocol)
         Action::UfwAllow { ports, proto, .. } => {
@@ -128,6 +129,9 @@ fn meet(a: &Place, b: &Place) -> bool {
 /// Changes that may reach places they do not name.
 fn reaches(e: &Entry, to: &Place) -> bool {
     let root = matches!(to.0.as_str(), "service" | "file" | "power_profile" | "ufw" | "ufw_state");
+    if to.0 == crate::hosts::KIND {
+        return false;
+    }
     match e.kind.as_str() {
         "task" | "theme" | "shell" => !root,
         "drivers" | "plymouth" => root,

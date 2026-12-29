@@ -48,6 +48,7 @@ fn made(a: &Action, e: &Entry) -> bool {
             p.next().is_some_and(|f| same_path(path, f)) && p.next() == Some(section) && p.next() == Some(key)
         }
         (Action::GroupAdd { group }, "group") => group == k,
+        (Action::PrinterNames, crate::hosts::KIND) => true,
         (Action::Theme { kind, .. }, "theme") => kind == k,
         (Action::Shell { set, .. }, "shell") => set == k,
         _ => false,

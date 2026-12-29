@@ -61,6 +61,7 @@ helper only executes these types, with their arguments validated.
 | `ufw_allow` | `ports` ("53317", "1714:1764"), `proto` (any/tcp/udp), `from` ("lan" = the network this PC is on now, or a CIDR), `comment`, `if_installed` (any of these packages / Flatpak ids, else nothing to do) | `/etc/ufw/user.rules` (world-readable); "any" also matches separate tcp + udp rules |
 | `drivers` | – | `chwd --list` / `--list-installed` in the C locale (chwd translates its tables); a device counts as served when any of its non-fallback profiles is installed; no chwd = unavailable ("CachyOS only") |
 | `ufw_enable` | – | `ENABLED=yes` in `/etc/ufw/ufw.conf` |
+| `printer_names` | – | the `hosts:` line of `/etc/nsswitch.conf` asks nss-mdns; a line of an unknown form = unavailable |
 | `group_add` | `group` | the user's groups (group database) |
 | `default_app` | `desktop`, `mime` | `xdg-mime query default` |
 | `remove_orphans` | – | `pacman -Qdtq`, without protected packages; cannot be undone |

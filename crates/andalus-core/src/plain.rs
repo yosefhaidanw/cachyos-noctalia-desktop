@@ -78,6 +78,10 @@ fn drivers() -> Two {
     both("The drivers that fit this PC are installed", "تُثبَّت التعريفات المناسبة لهذا الحاسوب")
 }
 
+fn names() -> Two {
+    both("Devices in your network are found by their name, printers too", "يُعثر على أجهزة شبكتك بأسمائها، ومنها الطابعات")
+}
+
 fn rights() -> Two {
     both("Your account gets the right it needs, from the next sign-in on", "يحصل حسابك على الصلاحية اللازمة، ابتداءً من الدخول القادم")
 }
@@ -144,6 +148,8 @@ impl Told {
             RootOp::GroupAdd { .. } => rights(),
             RootOp::UfwEnable => firewall_on(),
             RootOp::UfwDisable => both("The firewall is switched off, as it was before", "يُطفأ الجدار الناري كما كان من قبل"),
+            RootOp::PrinterNames => names(),
+            RootOp::PrinterNamesBack => both("Devices in your network are looked up as they were before", "يُبحث عن أجهزة شبكتك كما كان من قبل"),
             RootOp::LoginScreen { theme, sync, reset, .. } => login(theme, *sync, *reset),
             RootOp::Troubleshoot { .. } => both("A repair from Help is carried out", "يُنفَّذ إصلاح من صفحة المساعدة"),
             RootOp::EacRemove => both("What was set up for Easy Anti-Cheat is taken out", "يُزال ما أُعدّ لـ Easy Anti-Cheat"),
@@ -162,6 +168,7 @@ impl Told {
             Action::KeyboardLayout { .. } => both("A keyboard language is added; yours stay", "تُضاف لغة إلى لوحة المفاتيح، وتبقى لغاتك"),
             Action::PowerProfile { profile } => power(profile),
             Action::GroupAdd { .. } => rights(),
+            Action::PrinterNames => names(),
             Action::DefaultApp { .. } => both("The app that opens such files changes", "يتغيّر التطبيق الذي يفتح هذا النوع من الملفات"),
             Action::RoleDefault { app, .. } => into("{} becomes the default app", "يصبح {} التطبيق الافتراضي", &as_is(app)),
             Action::UfwEnable => firewall_on(),
@@ -298,6 +305,8 @@ mod tests {
             R::UfwAllow { ports: "8080".into(), proto: "tcp".into(), from: "192.168.1.0/24".into(), comment: String::new() },
             R::UfwEnable,
             R::UfwDisable,
+            R::PrinterNames,
+            R::PrinterNamesBack,
             R::UfwDelete { ports: "1714:1764".into(), proto: "tcp".into(), from: "192.168.1.0/24".into() },
             R::GroupAdd { group: "gamemode".into() },
             login("", true, false),
@@ -363,7 +372,7 @@ mod tests {
             .map(String::from)
             .collect();
         assert!(kinds.iter().any(|k| k == "keyfile") && kinds.iter().any(|k| k == "ufw_state"), "{kinds:?}");
-        kinds.extend([crate::langkeys::KIND, crate::startup::FILE, crate::startup::UNIT, "of tomorrow"].map(String::from));
+        kinds.extend([crate::langkeys::KIND, crate::startup::FILE, crate::startup::UNIT, crate::hosts::KIND, "of tomorrow"].map(String::from));
         for k in &kinds {
             // (these are names of programs)
             if matches!(k.as_str(), "packages" | "removed" | "removed_flatpak" | "group" | "drivers") {

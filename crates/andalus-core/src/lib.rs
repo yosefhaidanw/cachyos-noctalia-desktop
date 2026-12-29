@@ -34,6 +34,7 @@ pub mod guide;
 pub mod hardware;
 pub mod heroic;
 pub mod health;
+pub mod hosts;
 pub mod idle;
 pub mod firststep;
 pub mod installed;

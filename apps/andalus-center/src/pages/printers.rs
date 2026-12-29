@@ -11,7 +11,7 @@ use crate::kit::*;
 use crate::studio::Studio;
 use crate::{kdepages, widgets};
 use adw::prelude::*;
-use andalus_core::printing::{self, Job, Printer, Printing};
+use andalus_core::printing::{self, Found, Job, Printer, Printing};
 use andalus_core::{profile::Profile, ttest};
 use gtk::glib;
 use std::cell::{Cell, RefCell};
@@ -97,6 +97,13 @@ fn set_up(st: &Rc<Studio>) {
     st.review(Profile { name: tr("or.printers").into(), tweaks: vec!["printing".into()], ..Default::default() }, tr("or.printers").into());
 }
 
+/// Only what lets a printer that is there be reached.
+fn repair(st: &Weak<Studio>) {
+    if let Some(st) = st.upgrade() {
+        st.review(Profile { name: tr("pt.repair_t").into(), tweaks: vec!["printer-names".into()], ..Default::default() }, tr("pt.repair_t").into());
+    }
+}
+
 /// KDE's page of the printers; where that is missing, the setting that brings it.
 fn in_kde(st: &Weak<Studio>) {
     let Some(st) = st.upgrade() else { return };
@@ -130,8 +137,8 @@ impl Desk {
         if self.shows.replace(what) != what {
             self.fill(what);
         }
-        if let Printing::Here { printers, found, jobs } = &now {
-            self.renew(printers, found, jobs);
+        if let Printing::Here { printers, found, jobs, own_way } = &now {
+            self.renew(printers, found, jobs, *own_way);
         }
         self.last.replace(Some(now));
     }
@@ -202,7 +209,7 @@ impl Desk {
         glib::spawn_future_local(async move { ask_now(&w).await });
     }
 
-    fn renew(self: &Rc<Self>, printers: &[Printer], found: &[String], jobs: &[Job]) {
+    fn renew(self: &Rc<Self>, printers: &[Printer], found: &[Found], jobs: &[Job], own_way: bool) {
         let r = self.rooms.borrow();
         let Some(r) = r.as_ref() else { return };
         r.jobs.0.root.set_visible(!jobs.is_empty());
@@ -212,15 +219,16 @@ impl Desk {
         let usual = printers.iter().find(|p| p.usual).map(|p| p.id.clone()).unwrap_or_default();
         r.usual.replace(usual);
         // (what can be done with it is part of what it is here: another state, another row)
-        let of = |p: &Printer| (format!("{} {} {}", p.id, p.stopped, p.usual), p.clone());
-        r.printers.1.renew(&printers.iter().map(of).collect::<Vec<_>>(), |_, p| self.printer(p), |t, p| {
+        let of = |p: &Printer| (format!("{} {} {} {} {own_way}", p.id, p.stopped, p.usual, p.lost), p.clone());
+        r.printers.1.renew(&printers.iter().map(of).collect::<Vec<_>>(), |_, p| self.printer(p, own_way), |t, p| {
             let (text, l) = match p {
+                _ if p.lost => (tr("pt.lost_d"), Level::Warn),
                 _ if p.stopped => (tr("pt.stopped"), Level::Warn),
                 _ if p.usual => (tr("pt.usual"), Level::Ok),
                 _ => (tr("pt.idle"), Level::Info),
             };
             t.say(text, l);
-            t.row.lit(p.usual && !p.stopped);
+            t.row.lit(p.usual && !p.stopped && !p.lost);
         });
 
         let name = |id: &str| printers.iter().find(|p| p.id == id).map_or_else(String::new, |p| glance::own(&p.name));
@@ -237,27 +245,45 @@ impl Desk {
             t
         }, |t, j| t.say(&if j.now { tr("pt.now").to_string() } else { trf("pt.on", &[&name(&j.printer)]) }, if j.now { Level::Ok } else { Level::Info }));
 
-        r.found.1.renew(&found.iter().map(|f| (f.clone(), f.clone())).collect::<Vec<_>>(), |_, f| {
-            let t = thing_row(Sign::Glyph("print"), &glance::own(f), tr("pt.found_d"), Level::Info);
-            let w = self.st.clone();
-            t.act(tr("pt.add"), move || in_kde(&w));
+        r.found.1.renew(&found.iter().map(|f| (format!("{} {} {own_way}", f.id, f.lost), f.clone())).collect::<Vec<_>>(), |_, f| {
+            let (text, l) = if f.lost { (tr("pt.lost_d"), Level::Warn) } else { (tr("pt.found_d"), Level::Ok) };
+            let t = thing_row(Sign::Glyph("print"), &glance::own(&f.name), text, l);
+            if f.lost {
+                self.mend(&t, own_way);
+            } else {
+                self.test(&t, &f.id);
+            }
             t
         }, |_, _| {});
     }
 
-    fn printer(self: &Rc<Self>, p: &Printer) -> ThingRow {
+    /// The one repair of a printer that cannot be reached, where it is ours to do.
+    fn mend(&self, t: &ThingRow, own_way: bool) {
+        if !own_way {
+            let w = self.st.clone();
+            t.act(tr("pt.repair"), move || repair(&w));
+        }
+    }
+
+    fn test(self: &Rc<Self>, t: &ThingRow, id: &str) {
+        let (w, id) = (Rc::downgrade(self), id.to_string());
+        t.act(tr("pt.test"), move || {
+            let id = id.clone();
+            if let Some(d) = w.upgrade() {
+                d.done(move || printing::test_page(&id, &ttest::cache_dir()), |st| st.toast(tr("pt.sent")));
+            }
+        });
+    }
+
+    fn printer(self: &Rc<Self>, p: &Printer, own_way: bool) -> ThingRow {
         let t = thing_row(Sign::Glyph("print"), &glance::own(&p.name), "", Level::Info);
-        if p.stopped {
+        if p.lost {
+            self.mend(&t, own_way);
+        } else if p.stopped {
             let w = self.st.clone();
             t.act(tr("pt.go_on"), move || in_kde(&w));
         } else {
-            let (w, id) = (Rc::downgrade(self), p.id.clone());
-            t.act(tr("pt.test"), move || {
-                let id = id.clone();
-                if let Some(d) = w.upgrade() {
-                    d.done(move || printing::test_page(&id, &ttest::cache_dir()), |st| st.toast(tr("pt.sent")));
-                }
-            });
+            self.test(&t, &p.id);
         }
         let mut more = vec![("kde", tr("pt.settings"), false)];
         if !p.usual {
@@ -304,12 +330,18 @@ impl Desk {
 }
 
 fn heading(p: &Printing) -> (String, String, Option<Level>) {
-    let Printing::Here { printers, found, jobs } = p else {
+    let Printing::Here { printers, found, jobs, own_way } = p else {
         return (tr(if *p == Printing::Off { "pt.off" } else { "pt.missing" }).into(), String::new(), None);
     };
     let own = |p: &Printer| glance::own(&p.name);
     if let Some(p) = printers.iter().find(|p| p.stopped && (p.usual || p.jobs > 0)) {
         return (trf("pt.halted", &[&own(p)]), tr("pt.halted_sub").into(), Some(Level::Warn));
+    }
+    // one that cannot be reached is news when it is the one programs print on, or the only one
+    let first = printers.iter().find(|p| p.usual && p.lost).or(printers.iter().all(|p| p.lost).then(|| printers.first()).flatten()).map(own);
+    let first = first.or_else(|| (printers.is_empty() && found.iter().all(|f| f.lost)).then(|| found.first()).flatten().map(|f| glance::own(&f.name)));
+    if let Some(name) = first {
+        return (trf("pt.lost", &[&name]), tr(if *own_way { "pt.lost_own" } else { "pt.lost_sub" }).into(), Some(Level::Warn));
     }
     let waits = if jobs.is_empty() { String::new() } else { trn("gl7.waiting", jobs.len(), &[]) };
     if let Some(p) = jobs.iter().find(|j| j.now).and_then(|j| printers.iter().find(|p| p.id == j.printer)) {
@@ -318,7 +350,10 @@ fn heading(p: &Printing) -> (String, String, Option<Level>) {
     }
     let title = match (&printers[..], &found[..]) {
         ([], []) => tr("pt.none").into(),
-        ([], [f, ..]) => return (trf("pt.nearby", &[&glance::own(f)]), tr("pt.nearby_sub").into(), None),
+        ([], _) => {
+            let ready: Vec<_> = found.iter().filter(|f| !f.lost).collect();
+            if ready.len() == 1 { trf("pt.ready", &[&glance::own(&ready[0].name)]) } else { trn("pt.many", ready.len(), &[]) }
+        }
         (all, _) => match all.iter().find(|p| p.usual).or(if all.len() == 1 { all.first() } else { None }) {
             Some(p) => trf("pt.ready", &[&own(p)]),
             None => trn("pt.many", all.iter().filter(|p| !p.stopped).count(), &[]),
@@ -333,12 +368,17 @@ mod tests {
 
     #[test]
     fn the_heading_says_what_matters_most() {
-        let p = |id: &str, stopped, usual, jobs| Printer { id: id.into(), name: id.into(), stopped, usual, jobs };
+        let p = |id: &str, stopped, usual, jobs| Printer { id: id.into(), name: id.into(), stopped, usual, jobs, lost: false };
         let j = |p: &str, now| Job { id: format!("{p}-1"), printer: p.into(), title: String::new(), now };
-        let h = |printers, found: &[&str], jobs| heading(&Printing::Here { printers, found: found.iter().map(|f| f.to_string()).collect(), jobs });
+        let h = |printers, found: &[&str], jobs| heading(&Printing::Here { printers, found: found.iter().map(|f| Found { id: f.to_string(), name: f.to_string(), lost: f.starts_with('-') }).collect(), jobs, own_way: false });
         assert_eq!(heading(&Printing::Missing).0, "Printing is not set up");
         assert_eq!(h(vec![], &[], vec![]).0, "No printer found");
-        assert_eq!(h(vec![], &["B"], vec![]).0, "B was found nearby");
+        assert_eq!(h(vec![], &["B"], vec![]).0, "B is ready");
+        assert_eq!(h(vec![], &["B", "C"], vec![]).0, "2 printers are ready");
+        assert_eq!((h(vec![], &["-B"], vec![]).0.as_str(), h(vec![], &["-B"], vec![]).2), ("-B cannot be reached yet", Some(Level::Warn)));
+        assert_eq!(h(vec![], &["-B", "C"], vec![]).0, "C is ready", "one that works is enough");
+        let lost = Printer { lost: true, ..p("A", false, true, 0) };
+        assert_eq!(h(vec![lost, p("B", false, false, 0)], &[], vec![]).0, "A cannot be reached yet");
         assert_eq!(h(vec![p("A", false, false, 0), p("B", false, true, 0)], &["C"], vec![]).0, "B is ready");
         assert_eq!(h(vec![p("A", false, false, 0), p("B", false, false, 0)], &[], vec![]).0, "2 printers are ready");
         // a stopped one nobody waits for is no news

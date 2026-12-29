@@ -238,7 +238,7 @@ mod tests {
         assert_eq!((crate::widgets::plain(&low).replace('\u{a0}', " "), look), ("Mouse X, 12 %".into(), true));
         assert_eq!(said(say_mine(&[mouse(12, Charge::Charging, Link::Receiver)])), ("1 connected".into(), false));
         assert_eq!(say_mine(&[mouse(80, Charge::Full, Link::Inside)]), None);
-        let p = |name: &str, stopped, jobs, usual| Printer { id: name.into(), name: name.into(), stopped, usual, jobs };
+        let p = |name: &str, stopped, jobs, usual| Printer { id: name.into(), name: name.into(), stopped, usual, jobs, lost: false };
         assert_eq!(said(say_printers(&[p("A", false, 0, false), p("B", false, 0, true)])).0, "B");
         assert_eq!(said(say_printers(&[p("A", false, 2, true)])).0, "2 print jobs wait");
         assert_eq!(said(say_printers(&[p("A", true, 1, false)])), ("A has stopped".into(), true));

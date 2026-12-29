@@ -462,6 +462,7 @@ fn goes_back(a: &Action) -> bool {
         | Action::DefaultApp { .. }
         | Action::RoleDefault { .. }
         | Action::UfwEnable
+        | Action::PrinterNames
         | Action::UfwAllow { .. }
         | Action::Gsettings { .. }
         | Action::Keyfile { .. }

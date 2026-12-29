@@ -49,7 +49,7 @@ fn kind(a: &Action) -> Option<Wait> {
         Action::Task { script } => (!(QUICK.contains(&script.as_str()) && tweaks::task_can_undo(script) && tweaks::task_records(script))).then_some(Wait::Script),
         Action::RemoveFile { .. } | Action::RemoveOrphans => Some(Wait::Removes),
         Action::Service { user: true, .. } => Some(Wait::Service),
-        Action::Service { .. } | Action::PowerProfile { .. } | Action::GroupAdd { .. } | Action::UfwEnable | Action::UfwAllow { .. } => Some(Wait::Root),
+        Action::Service { .. } | Action::PowerProfile { .. } | Action::GroupAdd { .. } | Action::PrinterNames | Action::UfwEnable | Action::UfwAllow { .. } => Some(Wait::Root),
         Action::Drivers | Action::LoginScreen { .. } | Action::Plymouth { .. } => Some(Wait::Root),
         Action::File { .. } if a.needs_root() => Some(Wait::Root),
         // (packages: [`waits`] looks at what is installed)

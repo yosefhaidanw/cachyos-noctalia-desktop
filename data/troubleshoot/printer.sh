@@ -23,6 +23,13 @@ case "${1:-check}" in
             else
                 say info print_none
             fi
+            # found, and its name leads nowhere: nothing can print on it (the page Printers repairs it)
+            if [ -n "$p" ] && have avahi-browse && ! grep -Eq '^[[:space:]]*hosts[[:space:]]*:.*mdns' /etc/nsswitch.conf; then
+                h=$(for t in _ipp._tcp _ipps._tcp; do timeout 6 avahi-browse -rpt "$t" 2>/dev/null; done | sed -n 's/^=;//p' | cut -d';' -f6 | sort -u | head -5)
+                for x in $h; do
+                    [ -n "$(timeout 4 getent ahosts "$x")" ] || { say warn print_names; break; }
+                done
+            fi
             j=$(timeout 8 lpstat -o 2>/dev/null)
             if [ -n "$j" ]; then
                 say warn print_jobs "$(echo "$j" | wc -l)"
