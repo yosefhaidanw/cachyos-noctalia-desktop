@@ -316,7 +316,10 @@ impl Desk {
     /// What an option of the taskbar changes, alone: the desk with the bar, and for its hiding the
     /// window that stands in its way.
     pub(super) fn bar_only(&self, pen: &Pen, sn: &gtk::Snapshot, back: Option<&Node>, w: f64, h: f64, near: &str) {
-        let Some(bar) = &self.shell else { return };
+        let Some(bar) = &self.shell else {
+            self.panel(pen, sn, back, w, h, self.panel_h());
+            return;
+        };
         let k = &self.front;
         let window = |sn: &gtk::Snapshot, (x, y, ww, wh): At| {
             let cr = sn.append_cairo(&rect(x, y, ww, wh));

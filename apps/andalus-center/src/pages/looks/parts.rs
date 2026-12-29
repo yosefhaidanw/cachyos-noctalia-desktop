@@ -60,6 +60,7 @@ pub(super) fn heading(ui: &Ui, st: &Studio) -> (String, String) {
                 None => trf("lk7.h_own", &[&how]),
             }
         }
+        "taskbar" if !has_bar(ui) && !ui.lc().plasma => tr("lk7.h_bar_not").into(),
         "taskbar" if !has_bar(ui) => tr(if ui.brings() { "lk7.h_bar_wait" } else { "lk7.h_bar_kde" }).into(),
         "taskbar" if ui.now("taskbar-style").is_none() => tr("lk7.h_bar_own").into(),
         "taskbar" => trf("lk7.h_bar", &[&name("taskbar-style")]),
@@ -81,6 +82,7 @@ pub(super) fn heading(ui: &Ui, st: &Studio) -> (String, String) {
     };
     let sub = match part {
         "colors" => "lk7.h_look_d",
+        "taskbar" if !has_bar(ui) && !ui.lc().plasma => "lk7.h_bar_not_d",
         "taskbar" if !has_bar(ui) => "lk7.h_bar_kde_d",
         "taskbar" => "lk7.h_bar_d",
         "windows-look" => "lk7.h_wins_d",
@@ -94,7 +96,7 @@ pub(super) fn heading(ui: &Ui, st: &Studio) -> (String, String) {
 }
 
 /// Is the taskbar of Andalus here?
-fn has_bar(ui: &Ui) -> bool {
+pub(super) fn has_bar(ui: &Ui) -> bool {
     ui.lc().look.options("taskbar-style", &ui.ctx.tweaks).iter().any(|t| !matches!(ui.ctx.state(&t.id), TState::Unavailable(_)))
 }
 
@@ -109,6 +111,15 @@ fn size_word(ui: &Ui) -> String {
 type Wide = (f64, f64);
 const SMALL: Wide = (9.5, 6.4);
 const LARGE: Wide = (13.0, 9.0);
+
+/// A shelf whose lines are even. (In a small window the cards are smaller, so that a whole question is
+/// seen at once.)
+fn even_shelf((wide, least): Wide) -> Shelf {
+    let small = crate::theme::width() == crate::theme::Width::Small;
+    let s = if small { Shelf::new(wide.min(7.0), least.min(5.6)) } else { Shelf::new(wide, least) };
+    s.set_even();
+    s
+}
 
 struct Make<'a> {
     ui: &'a Rc<Ui>,
@@ -196,8 +207,7 @@ impl Make<'_> {
 
     /// Cards of these options, and how many there are.
     fn shelf(&self, g: &str, options: &[Tweak], (wide, least): Wide) -> Shelf {
-        let s = Shelf::new(wide, least);
-        s.set_even();
+        let s = even_shelf((wide, least));
         s.set_gaps(0.7, 0.7);
         for t in options {
             s.put(&self.card(vec![(g.to_string(), t.id.clone())], t, true));
@@ -279,10 +289,10 @@ impl Make<'_> {
         Some(c)
     }
 
-    fn list(&self, room: &impl Room, g: &'static str, name: &str) {
-        if let Some(c) = self.choice(g, |w, now| kit::list_row(name, "", w.to_vec(), now)) {
-            room.row(c.widget());
-        }
+    fn list(&self, room: &impl Room, g: &'static str, name: &str) -> Option<kit::Row> {
+        let c = self.choice(g, |w, now| kit::list_row(name, "", w.to_vec(), now))?;
+        room.row(c.widget());
+        c.row().cloned()
     }
 
     /// Settings of ours that belong here.
@@ -334,10 +344,9 @@ impl Make<'_> {
     fn taskbar(&self, p: &Part) {
         let here = has_bar(self.ui);
         if !here {
-            // (nothing dimmed: what it takes to have one, and what it looks like)
-            let g = group(tr("lk7.get_bar"), tr("lk7.get_bar_d"));
-            self.settings(&g, &["andalus-desktop"]);
-            self.put(&g);
+            if self.ui.lc().plasma {
+                self.which_bar();
+            }
         } else {
             let g = group(tr("lk7.bar_style"), tr("lk7.bar_larger"));
             self.cards(&g, "taskbar-style", "", LARGE);
@@ -348,8 +357,52 @@ impl Make<'_> {
             self.segments(&g, "taskbar-size", tr("lk7.bar_size"));
             self.put(&g);
         }
+        // (what makes up the taskbar is no question of its own: it is behind the first one)
+        let own = |id: &&str| matches!(*id, "noctalia-shell" | "desktop-menu");
         let g = group(tr("lk7.menus"), "");
-        self.settings(&g, p.tweaks);
+        self.settings(&g, &p.tweaks.iter().copied().filter(|t| !own(t)).collect::<Vec<_>>());
+        let f = g.fold(tr("lk7.bar_parts"), tr("lk7.bar_parts_d"));
+        self.settings(&f, &p.tweaks.iter().copied().filter(own).collect::<Vec<_>>());
+        self.put(&g);
+        if here {
+            self.links(&[self.link("undo", tr("lk7.bar_back"), tr("lk7.bar_back_d"), To::Page("history", None))]);
+        }
+    }
+
+    /// The first question where Andalus' taskbar is not set up: which one?
+    fn which_bar(&self) {
+        let ui = self.ui;
+        let g = group(tr("lk7.bar_which"), "");
+        let s = Shelf::new(LARGE.0, LARGE.1);
+        s.set_gaps(0.7, 0.7);
+        let lc = ui.lc();
+        let Some(glass) = self.ctx().tweak("look-bar-glass-pill") else { return };
+        let mut both = vec![];
+        for (id, name, pic) in [("bar-plasma", tr("lk7.bar_plasma"), crate::desktop::plasma_bar(&lc)), ("bar-andalus", tr("lk7.bar_andalus"), crate::desktop::option_card(&lc, glass, &self.ctx().tweaks))] {
+            let face = gtk::Button::new();
+            let card = Card::new(&face, &pic, name, None);
+            card.in_words(false, "kit.waiting");
+            card.set_widget_name(&kit::at_name(id));
+            let (u, andalus) = (Rc::downgrade(ui), id == "bar-andalus");
+            face.connect_clicked(move |_| {
+                let Some(u) = u.upgrade() else { return };
+                if andalus {
+                    u.press(&vec![("taskbar-style".into(), "look-bar-glass-pill".into())]);
+                } else {
+                    u.end_look();
+                }
+            });
+            s.put(&card);
+            both.push(card);
+        }
+        let u = Rc::downgrade(ui);
+        ui.rows.borrow_mut().push(Rc::new(move || {
+            if let Some(u) = u.upgrade() {
+                both[0].stands(true, false, false);
+                both[1].stands(false, u.brings(), !u.tried.borrow().is_empty());
+            }
+        }));
+        g.add_free(&s);
         self.put(&g);
     }
 
@@ -363,8 +416,7 @@ impl Make<'_> {
         if self.there("klassy-style") {
             let g = group(tr("lk7.w_how"), "");
             self.by_hand(&g, "decoration");
-            let s = Shelf::new(LARGE.0, LARGE.1);
-            s.set_even();
+            let s = even_shelf(LARGE);
             s.set_gaps(0.7, 0.7);
             // (three are drawn by Klassy, one by Plasma itself: two groups, one question)
             for t in self.options("klassy-style") {
@@ -524,7 +576,9 @@ impl Make<'_> {
         let has = |id: &str| p.tweaks.contains(&id);
         let g = group(tr("lk7.a_see"), "");
         g.add(&self.link("page", tr("lk7.size"), &size_word(self.ui), To::Page("center-look", Some("ui-font-size"))));
-        self.list(&g, "colour-help", tr("lk7.a_colour"));
+        if let Some(r) = self.list(&g, "colour-help", tr("lk7.a_colour")) {
+            r.with_sign(Sign::Glyph("look"));
+        }
         if let Some((near, back)) = zoom_keys() {
             let r = kit::Row::new(Sign::Glyph("find"), tr("lk7.a_zoom"), "");
             let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -660,6 +714,13 @@ pub(super) fn light_or_dark(ui: &Rc<Ui>) -> (gtk::Widget, Rc<dyn Fn()>) {
         let why = u.turned(&st, !light).is_none().then(|| trf("lk7.one_side", &[&u.shown(&st, "colors").map_or_else(|| tr("lk7.by_hand").into(), name_of)]));
         for (id, l) in [("light", true), ("dark", false)] {
             c.enable(id, l == light || why.is_none(), why.as_deref().unwrap_or(""));
+        }
+        // what a press does, before it is pressed
+        if let Some(r) = c.row() {
+            let new = u.turned(&st, !light).unwrap_or_default();
+            let at_once = new.iter().all(|(_, id)| now::can_be_now(&st, id));
+            let waits = st.waiting.borrow().look.contains_key("colors");
+            r.set_what(why.as_deref().unwrap_or(tr(if waits { "lk7.waits" } else if at_once { "lk7.turn_now" } else { "lk7.turn_later" })));
         }
     };
     (w, Rc::new(show))
