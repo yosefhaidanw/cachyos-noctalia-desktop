@@ -128,7 +128,7 @@ fleeting = true
 thing = "display"
 name = { en = "The screen goes black or flickers", ar = "الشاشة تسودّ أو ترمش" }
 what = { en = "Black for a moment, or for good", ar = "سوداء للحظة أو دائمًا" }
-say = ["screen black", "black", "black !wake", "screen restart", "screen dead", "black game"]
+say = ["screen black", "black", "black !wake", "screen restart", "screen dead", "black game", "screen lines", "lines screen black"]
 look = ["display", "gpu", "freeze"]
 steps = ["screen-cable", "vrr-off", "reapply", "screen-hz", "update-all"]
 near = ["no-wake", "no-start", "second-screen"]
@@ -139,7 +139,7 @@ id = "crackle"
 fleeting = true
 thing = "sound"
 name = { en = "Sound crackles or cuts out", ar = "الصوت يخشخش أو يتقطّع" }
-say = ["crackle", "crackle sound", "sound cut !dead", "crackle headset", "sound choppy", "music choppy", "headset choppy", "headset sound choppy", "music cut"]
+say = ["crackle", "crackle sound", "sound cut !dead", "crackle headset", "sound choppy", "music choppy", "headset choppy", "headset sound choppy", "music cut", "sound>choppy game", "sound crackle game"]
 look = ["audio-crackle"]
 steps = ["bigger-buffer", "other-socket", "restart-sound"]
 near = ["no-sound", "bt-sound"]
@@ -160,7 +160,7 @@ thing = "network"
 needs = "wifi"
 name = { en = "Wi-Fi is missing or drops", ar = "الواي فاي لا يظهر أو ينقطع" }
 what = { en = "No networks are shown, or it drops again and again", ar = "لا تظهر الشبكات أو ينقطع مرارًا" }
-say = ["wifi", "wifi dead", "wifi cut", "wifi pairs dead", "wifi slow", "wifi bad"]
+say = ["wifi", "wifi dead", "wifi cut", "wifi pairs dead", "wifi slow", "wifi bad", "internet menu dead !boot"]
 look = ["wifi", "net:network"]
 steps = ["wifi-on", "wifi-near", "restart-network", "reload-wifi", "update-all", "other-kernel"]
 near = ["no-internet"]
@@ -311,7 +311,7 @@ near = ["freeze", "black-flicker"]
 id = "letters"
 thing = "system"
 name = { en = "Letters show as boxes", ar = "الحروف تظهر مربعات" }
-say = ["squares", "squares letters", "letters wrong !keyboard"]
+say = ["squares", "squares letters", "letters wrong !keyboard", "letters choppy", "letters cut"]
 look = ["fonts"]
 steps = ["go-fonts", "rebuild-fonts"]
 near = ["screen-wrong"]
