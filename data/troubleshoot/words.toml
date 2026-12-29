@@ -17,8 +17,8 @@ schema = 1
 [meaning.dead]          # does not work, is not there, is broken
 fault = true
 weight = 1.5
-en = ["no", "not", "cant", "cannot", "wont", "dont", "doesnt", "doesn", "didnt", "isnt", "arent", "never", "nothing", "nobody", "unable", "fail*", "refus*", "stop*", "without", "broke*", "break*", "dead", "died", "problem*", "issue*", "trouble*", "error*", "invalid", "corrupt*", "bug*", "suddenly", "wrong", "stuck", "impossible", "time out", "times out", "timed out", "timing out"]
-ar = ["لا", "ما", "لم", "لن", "ليس", "ليست", "بدون", "دون", "غير", "~توقف", "وقف", "وقفت", "واقف", "واقفه", "~تعطل", "معطل", "عطل", "عطلان", "خلل", "خطا", "مشكله", "مشاكل", "~فشل", "تعذر", "~وقف"]
+en = ["no", "not", "cant", "cannot", "wont", "dont", "doesnt", "doesn", "didnt", "isnt", "arent", "never", "nothing", "nobody", "unable", "fail*", "refus*", "stop*", "without", "broke*", "break*", "dead", "died", "problem*", "issue*", "trouble*", "error*", "invalid", "corrupt*", "bug*", "suddenly", "wrong", "stuck", "impossible", "time out", "times out", "timed out", "timing out", "offline"]
+ar = ["لا", "ما", "لم", "لن", "ليس", "ليست", "بدون", "دون", "غير", "~توقف", "وقف", "وقفت", "واقف", "واقفه", "~تعطل", "معطل", "عطل", "عطلان", "خلل", "خطا", "مشكله", "مشاكل", "~فشل", "تعذر", "~وقف", "اوفلاين", "اوف لاين", "no ~كبس", "no ~نكبس"]
 gulf = ["مافي", "مافيه", "ماكو", "مو", "مب", "محد", "خربان", "خرب", "خربانه", "مقطوع", "عيا", "معيي"]
 egy = ["مفيش", "مش", "مافيش", "بايظ", "بايظه", "خربان", "واقف"]
 lev = ["مافي", "مو", "مش", "خربان", "بطل", "واقف"]
@@ -36,8 +36,8 @@ ar = ["~بطيي", "بطي", "بطء", "بطييه", "ثقيل", "ثقيله", "
 
 [meaning.long]          # how long one waits; "takes 5 minutes" is found by itself, and is slow as well
 fault = true
-en = ["ages", "takes long", "so long", "too long", "long time", "takes forever", "eternity"]
-ar = ["وقت طويل", "وقت كبير", "يطول", "تطول", "بيطول", "بتطول", "مطول", "مطوله", "طولت", "يطولون", "طول كثير", "طول كتير", "طول وقت", "طويل", "طويله", "دهر", "سنه"]
+en = ["ages", "takes long", "so long", "too long", "long time", "takes forever", "eternity", "half an hour"]
+ar = ["وقت طويل", "وقت كبير", "يطول", "تطول", "بيطول", "بتطول", "مطول", "مطوله", "طولت", "يطولون", "طول كثير", "طول كتير", "طول وقت", "طويل", "طويله", "دهر", "سنه", "ربع ساعه", "نص ساعه", "نصف ساعه"]
 
 [meaning.cut]           # it comes and goes
 fault = true
@@ -53,14 +53,14 @@ fault = true
 broken = true
 weight = 2.4
 en = ["slideshow", "slide show", "lag*", "stutter*", "choppy", "jerky", "fps", "frames", "framerate", "unplayable", "performance", "hiccup*"]
-ar = ["~قطع", "تقطيع", "متقطعه", "لاق", "لاغ", "~لق", "~هنج", "~لاكي", "فريم", "فريمات", "اطارات", "~علق", "تاخير"]
+ar = ["~قطع", "تقطيع", "متقطعه", "لاق", "لاغ", "~لق", "~هنج", "~لاكي", "فريم", "فريمات", "اطارات", "~علق", "تاخير", "يلاق", "تلاق", "بيلاق", "بتلاق", "كيلاق", "لاقات"]
 
 [meaning.freeze]
 fault = true
 broken = true
 weight = 2.5
 en = ["freez*", "froze*", "hang", "hangs", "hanging", "hung", "lockup*", "locks up", "lock up", "locked up", "locking", "unresponsive", "panic*", "reset*", "crash*", "ring", "unusable", "everything stops", "everything stopped", "nothing moves", "nothing reacts", "stands still", "no move", "no moves", "not responding"]
-ar = ["~جمد", "~علق", "تعليق", "~هنق", "~هنج", "~بلوك", "متجمد", "معلق", "~كرش", "~يستجيب", "no ~تحرك", "كل شي وقف", "كل شيء توقف", "كلشي وقف", "محجر", "no ~رد", "no يرد"]
+ar = ["~جمد", "~علق", "تعليق", "~هنق", "~هنج", "~بلوك", "متجمد", "معلق", "~كرش", "~يستجيب", "no ~تحرك", "كل شي وقف", "كل شيء توقف", "كلشي وقف", "محجر", "no ~رد", "no يرد", "~فرزن", "~فريز", "فريز", "فريزن", "مفرز", "مفرزه", "تفريز", "تهنيق", "تهنيج", "~هنك"]
 
 [meaning.restart]
 fault = true
@@ -123,16 +123,34 @@ weight = 2.5
 en = ["mic", "mics", "microphone*", "hear me", "hears me"]
 ar = ["مايك", "مايكروفون", "ميكروفون", "ميكرفون", "مايكي", "لاقط", "~سمعني", "~سمعوني", "~سمعنيش", "ميكرو"]
 
+[meaning.choppy]        # in pieces, but not gone
+fault = true
+broken = true
+weight = 2.5
+en = ["choppy", "stutter*", "in and out", "skips", "skipping", "glitchy"]
+ar = ["مقطع", "مقطعه", "متقطع", "متقطعه", "تقطيع", "تقطيعات", "يقطع", "تقطع", "بيقطع", "بتقطع", "كيقطع", "يتقطع", "بيتقطع"]
+
+[meaning.music]         # what one listens to
+en = ["music", "song*", "podcast*"]
+ar = ["اغاني", "اغنيه", "الاغنيه", "موسيقي", "بودكاست", "قران"]
+
+[meaning.blank]         # black for good; "black" is also what flickers
+fault = true
+broken = true
+weight = 2.6
+en = ["black", "blank"]
+ar = ["سوداء", "سودا", "سوده", "اسود"]
+
 [meaning.crackle]
 thing = true
 fault = true
 weight = 3
 en = ["crackl*", "popping", "pops", "static", "distort*", "buzz*", "scratchy", "robotic", "old radio", "cracks"]
-ar = ["~خشخش", "خشخشه", "طقطقه", "~طقطق", "~شوش", "مشوش", "تشويش", "~وشوش", "مكسر", "مبحوح", "مخربش", "راديو"]
+ar = ["~خشخش", "خشخشه", "طقطقه", "~طقطق", "~شوش", "مشوش", "تشويش", "~وشوش", "مكسر", "مبحوح", "مخربش", "راديو", "~قطقط", "~خرخش", "خرخشه", "~خروش", "خروشه", "~خربش", "~وش"]
 
 [meaning.internet]
 thing = true
-en = ["page", "pages", "internet", "net", "network*", "online", "connection", "website*", "webpage*", "ethernet", "lan", "sites", "browse", "browsing", "site", "netflix", "youtube", "google", "facebook", "twitch"]
+en = ["page", "pages", "internet", "net", "network*", "online", "connection", "website*", "webpage*", "ethernet", "lan", "sites", "browse", "browsing", "site", "netflix", "youtube", "google", "facebook", "twitch", "offline"]
 ar = ["صفحه", "صفحات", "انترنت", "انتر نت", "نت", "نتي", "شبكه", "اتصال", "مواقع", "موقع", "~كونيكسيون", "~كونكسيون", "كونيكسون", "~كونكشن", "~تصفح", "نتفلكس", "يوتيوب", "جوجل", "قوقل"]
 
 [meaning.wifi]
@@ -148,8 +166,8 @@ ar = ["تحميل", "تنزيل", "~حمل", "سرعه"]
 [meaning.bluetooth]
 thing = true
 weight = 2.5
-en = ["bluetooth", "blutooth", "airpod*"]
-ar = ["بلوتوث", "بلوثوث", "بلوتوت", "بلوثوت", "بلتوث"]
+en = ["bluetooth", "blutooth", "airpod*", "earbud*"]
+ar = ["بلوتوث", "بلوثوث", "بلوتوت", "بلوثوت", "بلتوث", "ايربودز", "ايربود", "ايربودس"]
 
 [meaning.pairs]
 weight = 1
@@ -231,7 +249,8 @@ ar = ["ستيم", "الستيم", "هيرويك"]
 thing = true
 weight = 3.5
 en = ["controller*", "gamepad*", "joystick*", "dualsense", "dualshock", "pad", "xbox", "playstation", "ps4", "ps5", "drift"]
-ar = ["يد", "يدي", "يده", "ذراع", "دراع", "كنترولر", "كونترولر", "جويستيك", "جيستيك", "مانيت", "قبضه", "بلايستيشن", "يد بلايستيشن"]
+ar = ["يد", "يدي", "يده", "ذراع", "دراع", "كنترولر", "كونترولر", "جويستيك", "جيستيك", "مانيت", "قبضه", "بلايستيشن", "يد بلايستيشن", "اكس بوكس", "اكسبوكس", "جويستك", "كنترول"]
+gulf = ["قير", "جير"]
 
 [meaning.pc]
 weight = 1
@@ -343,7 +362,7 @@ ar = ["مربعات", "مربع", "طلاسم", "~تقطعه", "علامات ا�
 thing = true
 weight = 3
 en = ["keyboard*", "keys", "typing", "types", "shortcut*", "letters", "keypad", "key", "letter"]
-ar = ["كيبورد", "كيبوردي", "لوحه مفاتيح", "لوحه المفاتيح", "مفاتيح", "اختصار", "اختصارات", "ازرار", "~كلافي", "كلافيي"]
+ar = ["كيبورد", "كيبوردي", "لوحه مفاتيح", "لوحه المفاتيح", "مفاتيح", "اختصار", "اختصارات", "ازرار", "~كلافي", "كلافيي", "حرف", "حروف", "احرف"]
 
 [meaning.mouse]
 thing = true

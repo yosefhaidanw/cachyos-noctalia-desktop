@@ -45,7 +45,7 @@ open = ["page:updates"]
 [[place]]
 id = "uninstall"
 name = { en = "Uninstall a program", ar = "إزالة برنامج" }
-find = "remove programs add حذف ازالة برامج uninstall program app برنامج تطبيق إزالة مسح"
+find = "remove programs game لعبة add حذف ازالة برامج uninstall program app برنامج تطبيق إزالة مسح"
 say = { en = "Apps → On this PC. Your own files are kept.", ar = "التطبيقات ← المثبّت. وتبقى ملفاتك كما هي." }
 open = ["page:center-apps@here"]
 
@@ -157,7 +157,7 @@ open = ["page:devices@rest-sleep"]
 [[place]]
 id = "mouse"
 name = { en = "Mouse and touchpad", ar = "الماوس ولوحة اللمس" }
-find = "pointer speed precision scroll tap سرعة المؤشر تمرير نقر تاتش باد فأرة touchpad cursor slow fast ماوس مؤشر سريع بطيء لوحة اللمس"
+find = "pointer speed precision scroll wheel reverse direction natural عكس اتجاه tap سرعة المؤشر تمرير نقر تاتش باد فأرة touchpad cursor slow fast ماوس مؤشر سريع بطيء لوحة اللمس"
 say = { en = "Speed, acceleration (Windows calls it \"enhance pointer precision\"), the wheel and what a tap does.", ar = "السرعة والتسارع (يسميه ويندوز «تحسين دقة المؤشر») والعجلة وما تفعله النقرة." }
 open = ["page:devices@mouse"]
 
@@ -192,7 +192,7 @@ open = ["page:part-disk"]
 [[place]]
 id = "firewall"
 name = { en = "Windows Security, firewall", ar = "أمن ويندوز وجدار الحماية" }
-find = "defender virus حماية فيروسات جدار ديفندر antivirus security protection برنامج أمان انتي فايروس فيروس"
+find = "defender virus حماية فيروسات جدار ناري اسمح allow port بورت منفذ ديفندر antivirus security protection برنامج أمان انتي فايروس فيروس"
 say = { en = "Network & phone has the firewall. Most people need no virus scanner here.", ar = "الجدار الناري في «الشبكة والهاتف». ومعظم الناس لا يحتاجون هنا إلى فاحص فيروسات." }
 open = ["page:thing@firewall"]
 

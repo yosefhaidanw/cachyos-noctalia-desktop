@@ -773,6 +773,9 @@ mod tests {
                 .filter_map(|(right, q)| {
                     assert!(right.split('|').all(|r| ids.contains(&r)), "{right}");
                     let v: Vec<&str> = crate::find::fitting(q, &all).into_iter().take(3).map(|i| ids[i]).collect();
+                    if std::env::var_os("ANDALUS_RANKS").is_some() {
+                        println!("rank\t{q}\t{}", v.iter().position(|x| right.split('|').any(|r| r == *x)).map_or(9, |n| n + 1));
+                    }
                     (!right.split('|').any(|r| v.contains(&r))).then(|| format!("{q}: {v:?}, not {right}"))
                 })
                 .collect();
