@@ -57,9 +57,9 @@ pub fn step(w: &gtk::Widget, d: gtk::DirectionType) -> bool {
     inside(w, d) || empty && w.grab_focus()
 }
 
-/// (a new page may be asked before it is on the screen)
+/// (a new page may be asked before it is on the screen; one that was taken away has no window)
 fn there(w: &gtk::Widget) -> bool {
-    w.is_visible() && w.is_child_visible()
+    w.root().is_some() && w.is_visible() && w.is_child_visible()
 }
 
 /// Has it a way of its own?
