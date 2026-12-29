@@ -269,7 +269,6 @@ impl Row {
         }
         o.set_name(name);
         o.set_what(what);
-        i.words.set_visible(!name.is_empty() || !what.is_empty());
         let g = gtk::GestureClick::new();
         let w = o.downgrade();
         g.connect_released(move |g, _, x, y| {
@@ -314,6 +313,7 @@ impl Row {
         if !shown.is_empty() {
             what = if what.is_empty() { shown.clone() } else { format!("{shown}. {what}") };
         }
+        i.words.set_visible(!name.is_empty() || !what.is_empty());
         for w in [i.named.borrow().clone(), i.face.borrow().clone().map(|b| b.upcast())].into_iter().flatten() {
             w.update_property(&[gtk::accessible::Property::Label(&name), gtk::accessible::Property::Description(&what)]);
             if w.is::<gtk::DropDown>() {

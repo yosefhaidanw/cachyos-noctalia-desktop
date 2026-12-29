@@ -413,7 +413,8 @@ LocalSend, for files without pairing, and, folded, what to look at when the phon
   `strings_more/phone.rs`). What could not be confirmed there is not on the page.
 - `pages/net.rs` (Internet) reads NetworkManager through `nm.rs` and follows its signals. It never
   searches for networks by itself, only at "Look again", and not while a game runs. A saved network is
-  joined from here; for a new one KDE's own page asks for the password. We never read one or show one.
+  joined from here, and so is a new one: the desktop's own window asks for the password (a company network:
+  KDE's page). We never read one or show one. A new profile is written only once it is connected.
 - `pages/firewall.rs` has a row for each program that is here, standing as the firewall itself has it
   (`andalus_core::reach`), not as the setting's own check says. A tick waits for the review.
 - Pictures and tests: `ANDALUS_PHONE_ROOT`, `ANDALUS_CENTER_OPEN`, `ANDALUS_CENTER_PHONE_PRESS` (`main.rs`).
