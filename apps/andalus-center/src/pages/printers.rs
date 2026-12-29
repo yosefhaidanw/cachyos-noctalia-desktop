@@ -3,7 +3,7 @@
 //! printer and letting a stopped one go on need CUPS's own right: KDE's page does both.
 //!
 //! What a job is called is shown and never written down.
-use super::blue::{narrow, two};
+use super::bare::{bare, beside, narrow, two};
 use crate::engine::bg;
 use crate::glance;
 use crate::i18n::{tr, trf, trn};
@@ -146,16 +146,33 @@ impl Desk {
             }
         });
         let v = match what {
-            "missing" => void(Void::Empty, tr("pt.missing_t"), tr("pt.missing_d"), Some((tr("pt.set_up"), go))),
-            "off" => void(Void::Empty, tr("pt.off_t"), tr("pt.off_d"), Some((tr("pt.off_go"), go))),
+            "missing" | "off" => {
+                let b = if what == "off" { bare("print", tr("pt.off_t"), tr("pt.off_d"), tr("pt.off_go")) } else { bare("print", tr("pt.missing_t"), tr("pt.missing_d"), tr("pt.set_up")) };
+                b.on_press(go);
+                let rows = [("net", "pt.w_net"), ("plus", "pt.w_usb"), ("page", "pt.w_pdf")].map(|(g, k)| Row::new(Sign::Glyph(g), tr(k), tr(match k {
+                    "pt.w_net" => "pt.w_net_d",
+                    "pt.w_usb" => "pt.w_usb_d",
+                    _ => "pt.w_pdf_d",
+                })));
+                return self.hold.append(&two(&b.root, &beside(tr("pt.w"), &rows)));
+            }
             "none" => {
                 let w = Rc::downgrade(self);
-                void(Void::Empty, tr("pt.none_t"), tr("pt.none_d"), Some((tr("pt.again"), Box::new(move || {
+                let b = bare("print", tr("pt.none_t"), tr("pt.none_d"), tr("pt.again"));
+                b.on_press(move || {
                     if let Some(d) = w.upgrade() {
                         d.waits();
                         d.again();
                     }
-                }))))
+                });
+                let old = Row::new(Sign::Glyph("print"), tr("pt.h_old"), tr("pt.h_old_d"));
+                let open = small_button(tr("pt.add"));
+                open.update_property(&[gtk::accessible::Property::Label(&format!("{}: {}", tr("pt.add"), tr("pt.h_old")))]);
+                old.end_named(&open, None);
+                let w = self.st.clone();
+                open.connect_clicked(move |_| in_kde(&w));
+                let rows = [Row::new(Sign::Glyph("net"), tr("pt.h_net"), tr("pt.h_net_d")), Row::new(Sign::Glyph("plus"), tr("pt.h_usb"), tr("pt.h_usb_d")), old];
+                return self.hold.append(&two(&b.root, &beside(tr("pt.h"), &rows)));
             }
             _ => {
                 let b = gtk::Box::new(gtk::Orientation::Vertical, 0);

@@ -20,3 +20,11 @@ levelbar.so-level block.filled { background: var(--act); }
 .gr-tank basin { min-width: 5rem; min-height: 3.2rem; border-radius: .4rem; }
 .gr-about { border-spacing: .35rem; padding: .1rem 0 .5rem 0; }
 .gr-about krow { padding-left: 0; padding-right: 0; }
+/* a page with nothing to set (pages/bare.rs) */
+.ba-room { padding: 1.6rem 1.6rem 1.7rem 1.6rem; }
+.ba-room .k-tile { min-width: 4.6rem; min-height: 4.6rem; border-radius: .8rem; margin-bottom: 1.1rem; }
+.ba-title { font-size: 1.35rem; font-weight: 600; }
+.ba-what { color: var(--ink-2); margin: .35rem 0 1.2rem 0; }
+.ba-line { border-spacing: 1rem; }
+.ba-said { border-spacing: .6rem; }
+button.ba-busy { opacity: .6; }

@@ -495,6 +495,23 @@ pub fn read() -> Result<Audio, Fault> {
     put_together(&all, &info, pins.as_deref(), &Names::read(Path::new("/")))
 }
 
+/// Start the sound service again. Whether that worked; the person's own service, no password.
+/// (Standing in: noted, and `woken.json` is the service's answer from then on.)
+pub fn restart() -> bool {
+    if let Some(d) = fake() {
+        note(&d, "restart");
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        return std::fs::copy(d.join("woken.json"), d.join("info.json")).is_ok();
+    }
+    matches!(crate::trouble::run_user("audio", "restart"), Ok((0, _)))
+}
+
+/// What would have been done.
+fn note(d: &Path, what: &str) -> bool {
+    let f = std::fs::OpenOptions::new().create(true).append(true).open(d.join("asked.txt"));
+    f.and_then(|mut f| writeln!(f, "{what}")).is_ok()
+}
+
 // ------------------------------------------------------------------------------------- setting
 
 /// Something a person set. [`set`] says it.
@@ -552,8 +569,7 @@ impl Set {
         // (one stream may have ended meanwhile: the others are still said)
         self.commands().iter().fold(true, |ok, a| {
             if let Some(d) = fake() {
-                let f = std::fs::OpenOptions::new().create(true).append(true).open(d.join("asked.txt"));
-                return f.and_then(|mut f| writeln!(f, "{}", a.join(" "))).is_ok() && ok;
+                return note(&d, &a.join(" ")) && ok;
             }
             let a: Vec<&str> = a.iter().map(String::as_str).collect();
             crate::system::output_c("pactl", &a, 5).is_some() && ok
