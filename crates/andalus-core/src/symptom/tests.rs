@@ -73,6 +73,22 @@ fn plain_talk_is_understood() {
     assert!(n >= 160 && three * 100 >= n * 95, "{three} of {n}");
 }
 
+/// What is named counts more than the verb beside it: "opens", "when I switch it on", "at once".
+#[test]
+fn the_thing_named_leads() {
+    let m = all().1;
+    for (said, right) in [
+        ("البرنامج يفتح ويقفل على طول", "app-crash"),
+        ("المتصفح يشتغل ثانية ويقفل على طول", "app-crash"),
+        ("ويندوز ما يطلع لي بالقائمة لما اشغل الجهاز", "boot-menu"),
+        ("windows is not in the menu when i turn on the computer", "boot-menu"),
+        ("الجهاز يطول لما اشغله", "slow-start"),
+        ("اشغل الجهاز وما يصير شي", "no-start"),
+    ] {
+        assert_eq!(m.rank(said, false).first(), Some(&right), "{said}");
+    }
+}
+
 /// ANDALUS_SENTENCES=<file.tsv …>: how it does on sentences that are not in here.
 #[test]
 fn other_sentences() {
