@@ -693,12 +693,7 @@ fn user_step(run: &str, s: &UserStep) -> Result<()> {
         }
         Action::RemoveFile { path } => {
             let target = crate::settings::user_path(path).ok_or_else(|| format!("refusing path {path}"))?;
-            if !target.exists() {
-                return Ok(());
-            }
-            back_up(&target, &backup_path(run, path))?;
-            journal::add(&Entry::new(run, "user_file", path.clone(), Some(run.to_string())))?;
-            std::fs::remove_file(&target).map_err(|e| format!("{}: {e}", target.display()))
+            remove_as(run, &target, path)
         }
         Action::Shell { set, value } => {
             // whole copies of the files Studio rewrites: Undo puts back the very same bytes as long
@@ -814,6 +809,21 @@ fn back_up(from: &Path, to: &Path) -> Result<()> {
         std::fs::rename(&part, to)
     };
     copy().map_err(|e| format!("not changed, because {} could not be saved first: {e}", from.display()))
+}
+
+/// Take out a file of the person's, kept first and journalled under `key`.
+fn remove_as(run: &str, target: &Path, key: &str) -> Result<()> {
+    if !target.exists() {
+        return Ok(());
+    }
+    back_up(target, &backup_path(run, key))?;
+    journal::add(&Entry::new(run, "user_file", key, Some(run.to_string())))?;
+    std::fs::remove_file(target).map_err(|e| format!("{}: {e}", target.display()))
+}
+
+/// [`Action::RemoveFile`] for one file by its whole path.
+pub(crate) fn remove_user_file(run: &str, target: &Path) -> Result<()> {
+    remove_as(run, target, &target.display().to_string())
 }
 
 /// A whole user file (`~/…`), backed up first (once per run) and journalled as `user_file`.

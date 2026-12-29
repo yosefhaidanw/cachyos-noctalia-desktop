@@ -67,6 +67,9 @@ pub enum Remove {
     OwnFlatpak(String),
     /// Andalus's own entry for a web page, with the catalogue's id
     WebApp(String),
+    /// only together with the sets that ask for it (CachyOS's gaming packages): the question names
+    /// all that would go
+    WithSet { packages: Vec<String>, sets: Vec<String> },
     No(Why),
 }
 
@@ -114,6 +117,8 @@ struct Pacman {
     size: BTreeMap<String, u64>,
     /// menu entry (its file name) -> package
     owner: BTreeMap<String, String>,
+    /// packages that bring next to nothing of their own: they only ask for others
+    sets: BTreeSet<String>,
     since: BTreeMap<String, i64>,
 }
 
@@ -133,7 +138,13 @@ fn read_pacman(root: &Path) -> Pacman {
             p.size.insert(name.clone(), s);
         }
         let files = std::fs::read(e.path().join("files")).unwrap_or_default();
-        for f in String::from_utf8_lossy(&files).lines().filter_map(|l| l.strip_prefix(MENU)).filter(|f| f.ends_with(".desktop")) {
+        let files = String::from_utf8_lossy(&files);
+        let own = files.lines().filter(|l| l.starts_with("usr/") || l.starts_with("etc/") || l.starts_with("opt/")).filter(|l| !l.ends_with('/')).count();
+        let asks = desc.lines().skip_while(|l| *l != "%DEPENDS%").skip(1).take_while(|l| !l.is_empty()).count();
+        if own <= 1 && asks >= 3 {
+            p.sets.insert(name.clone());
+        }
+        for f in files.lines().filter_map(|l| l.strip_prefix(MENU)).filter(|f| f.ends_with(".desktop")) {
             p.owner.insert(f.to_string(), name.clone());
         }
     }
@@ -264,7 +275,7 @@ pub fn list(places: &Places, sys: &System, cat: &Catalog, lang: Lang) -> Vec<Pro
             group: if desktop_package(&real) { Group::Desktop } else { Group::Tool },
             size: pac.size.get(&real).copied(),
             since: pac.since.get(&real).copied(),
-            remove: package(sys, &real, Some(a)),
+            remove: package(sys, &pac, &real, Some(a)),
             with: vec![],
             catalog: Some(a.id.clone()),
             package: Some(real),
@@ -284,7 +295,7 @@ pub fn list(places: &Places, sys: &System, cat: &Catalog, lang: Lang) -> Vec<Pro
 
 /// Can this package go? `pacman` has the last word ([`question`]). `app`: the catalogue's app whose
 /// main package it is; its extras go with it when it could not go alone.
-fn package(sys: &System, name: &str, app: Option<&crate::catalog::App>) -> Remove {
+fn package(sys: &System, pac: &Pacman, name: &str, app: Option<&crate::catalog::App>) -> Remove {
     if desktop_package(name) {
         return Remove::No(Why::System);
     }
@@ -298,6 +309,21 @@ fn package(sys: &System, name: &str, app: Option<&crate::catalog::App>) -> Remov
         if !all.iter().any(|p| desktop_package(p)) && sys.held_back(&mut all).is_empty() {
             return Remove::Packages(whole);
         }
+    }
+    // sets that ask for it, and sets that ask for those
+    let mut sets: Vec<String> = vec![];
+    let mut asks = held.as_ref().map(|(_, by)| by.clone()).unwrap_or_default();
+    while !asks.is_empty() && asks.iter().all(|p| pac.sets.contains(p) && !desktop_package(p)) {
+        sets.append(&mut asks);
+        let mut all: Vec<String> = std::iter::once(name.to_string()).chain(sets.iter().cloned()).collect();
+        let more = sys.held_back(&mut all);
+        if more.is_empty() {
+            sets.sort();
+            return Remove::WithSet { packages: vec![name.to_string()], sets };
+        }
+        asks = more.into_iter().flat_map(|(_, by)| by).filter(|p| p != name && !sets.contains(p)).collect();
+        asks.sort();
+        asks.dedup();
     }
     match held {
         Some((_, by)) => Remove::No(if by.iter().any(|p| job::protected(p)) { Why::System } else { Why::Needed(by) }),
@@ -348,7 +374,7 @@ fn program(places: &Places, sys: &System, cat: &Catalog, pac: &Pacman, flat: &BT
         p.since = pac.since.get(name).copied();
         let has = |l: &[String], first: bool| l.iter().take(if first { 1 } else { usize::MAX }).any(|x| x == name);
         let by = |first: bool| cat.apps.iter().find(|a| has(&a.packages.pacman, first) || has(&a.packages.aur, first) || has(&a.packages.aur_fallback, first));
-        p.remove = package(sys, name, by(true));
+        p.remove = package(sys, pac, name, by(true));
         p.catalog = by(true).or_else(|| by(false)).map(|a| a.id.clone());
         if desktop_package(name) || p.remove == Remove::No(Why::System) || matches!(&p.remove, Remove::No(Why::Needed(by)) if by.iter().all(|b| desktop_package(b))) {
             p.group = Group::Desktop;
@@ -382,7 +408,25 @@ pub struct Question {
     pub frees: u64,
 }
 
+/// What a set is called: the catalogue's name for it or for one of its family
+/// ("cachyos-gaming-applications" asks for "cachyos-gaming-meta"), else the package's.
+pub fn set_name(cat: &Catalog, set: &str, lang: Lang) -> String {
+    let family = |p: &str| p.rsplit_once('-').map(|x| x.0.to_string());
+    let by = |fits: &dyn Fn(&str) -> bool| cat.apps.iter().find(|a| a.packages.pacman.iter().chain(&a.packages.aur).any(|p| fits(p)));
+    let of = by(&|p| p == set).or_else(|| by(&|p| p.ends_with("-meta") && family(p) == family(set)));
+    of.map_or_else(|| set.to_string(), |a| crate::l10n::field(lang, "app", &a.id, "name", &a.name).to_string())
+}
+
 impl Question {
+    /// The programs a person knows by name that would go too, of [`list`]; without `asked`, the one
+    /// the question is about.
+    pub fn programs(&self, list: &[Program], asked: &str) -> Vec<String> {
+        let goes = |p: &Program| p.package.as_ref().is_some_and(|k| self.packages.contains(k) || self.along.contains(k));
+        let mut v: Vec<String> = list.iter().filter(|p| p.id != asked && p.from != From::Flathub && p.group == Group::App && goes(p)).map(|p| p.name.clone()).collect();
+        v.dedup();
+        v
+    }
+
     /// What the helper is told: exactly what the question named.
     pub fn op(&self) -> RootOp {
         RootOp::RemoveNamed { packages: self.packages.clone(), along: self.along.clone() }
@@ -419,6 +463,35 @@ pub fn remove_own_flatpak(places: &Places, id: &str) -> Result<()> {
     }
     let why = String::from_utf8_lossy(&o.stderr).trim().to_string();
     Err(if why.is_empty() { format!("flatpak: {}", o.status) } else { why })
+}
+
+/// Take out a web page that Andalus set up as a program: its launcher, and its start with the PC when
+/// that starts the same page. Nothing of the browser's profile: whoever sets it up again is still
+/// signed in. (There is no icon to take: the launcher only names one of the icon theme.) Undone like
+/// any run.
+pub fn remove_webapp(run: &str, id: &str) -> Result<()> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') {
+        return Err(format!("refusing web app id {id:?}"));
+    }
+    let file = format!("{WEB}{id}.desktop");
+    let menu = crate::data::home().join(".local/share/applications").join(&file);
+    let read = |p: &Path| std::fs::symlink_metadata(p).ok().filter(|m| m.is_file()).and_then(|_| std::fs::read(p).ok()).map(|b| keys(&String::from_utf8_lossy(&b)));
+    let k = read(&menu).ok_or_else(|| format!("{} is not there", menu.display()))?;
+    let url = k.get("Exec").and_then(|e| e.strip_prefix("brave --app=https://")).filter(|u| !u.contains(' '));
+    let Some(url) = url.filter(|u| k.get("Comment").is_some_and(|c| *c == format!("Web app (https://{u})"))) else {
+        return Err(format!("{} was not written by Andalus, or was changed since: it stays", menu.display()));
+    };
+    let start = startup::Places::now().config.join("autostart").join(&file);
+    let mut gone = vec![];
+    if read(&start).is_some_and(|k| k.get("Exec").is_some_and(|e| e.split(' ').any(|w| w.strip_prefix("--app=https://") == Some(url)))) {
+        gone.push(start);
+    }
+    gone.push(menu);
+    for p in &gone {
+        crate::apply::remove_user_file(run, p)?;
+    }
+    crate::journal::note_written(run, &crate::journal::touched());
+    Ok(())
 }
 
 #[cfg(test)]
@@ -492,6 +565,17 @@ mod tests {
         pc.package("thunar", 9, &[], &["thunar"]);
         pc.entry(SYS, "thunar", "Files", "thunar", "");
         pc.package("thunar-volman", 9, &["thunar"], &[]);
+        pc.package("shooter", 9, &[], &["shooter"]);
+        pc.entry(SYS, "shooter", "Shooter", "shooter", "");
+        pc.package("racer", 9, &[], &["racer"]);
+        pc.entry(SYS, "racer", "Racer", "racer", "");
+        pc.package("mod-tool", 9, &["racer"], &[]);
+        pc.package("games-meta", 0, &["shooter", "x1", "x2"], &[]);
+        pc.package("games-more", 0, &["games-meta", "racer", "x3"], &[]);
+        for (p, deps) in [("games-meta", "shooter\nx1\nx2"), ("games-more", "games-meta\nracer\nx3")] {
+            pc.file(&format!("var/lib/pacman/local/{p}-1-1/desc"), &format!("%NAME%\n{p}\n\n%DEPENDS%\n{deps}\n\n"));
+            pc.file(&format!("var/lib/pacman/local/{p}-1-1/files"), "%FILES%\nusr/\n");
+        }
         // in no menu
         pc.entry(SYS, "part", "Part", "viewer", "NoDisplay=true\n");
         pc.entry(SYS, "gnome-only", "Gnome only", "viewer", "OnlyShowIn=GNOME;\n");
@@ -519,7 +603,7 @@ mod tests {
         let pc = full("installed");
         let l = pc.list(Lang::En);
         let names: Vec<&str> = l.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["A Game", "Aurora", "Calc", "Files", "Flat", "Mine", "Own flat", "Panel", "Photopea", "Search", "Shell", "Starship Prompt", "Viewer", "WhatsApp", "Writer"]);
+        assert_eq!(names, ["A Game", "Aurora", "Calc", "Files", "Flat", "Mine", "Own flat", "Panel", "Photopea", "Racer", "Search", "Shell", "Shooter", "Starship Prompt", "Viewer", "WhatsApp", "Writer"]);
         let get = |n: &str| l.iter().find(|p| p.name == n || p.id == n).unwrap();
         let v = get("Viewer");
         assert_eq!((v.from, v.group, v.size, v.what.as_str()), (From::Repo, Group::App, Some(5_000_000), "Look at pictures"));
@@ -540,6 +624,10 @@ mod tests {
         assert_eq!(get("WhatsApp").remove, Remove::No(Why::Brave));
         assert_eq!((get("Search").group, &get("Search").remove), (Group::Desktop, &Remove::No(Why::System)));
         assert_eq!((get("Mine").from, &get("Mine").remove), (From::Hand, &Remove::No(Why::ByHand)));
+        // a set asks for it, and another set for that one: all or nothing
+        let set = Remove::WithSet { packages: vec!["shooter".into()], sets: vec!["games-meta".into(), "games-more".into()] };
+        assert_eq!(get("Shooter").remove, set);
+        assert_eq!(get("Racer").remove, Remove::No(Why::Needed(vec!["games-more".into(), "mod-tool".into()])), "a real program needs it, too");
         assert!(pc.list(Lang::Ar).iter().any(|p| p.name == "ع Viewer"));
         // all of this only looked
         assert!(!pc.d.join("did").exists());
@@ -551,6 +639,13 @@ mod tests {
         let q = question(&pc.places, &["viewer".into()]).unwrap();
         assert_eq!(q, Question { packages: vec!["viewer".into()], along: vec!["codec".into()], frees: 5_000_300 });
         assert_eq!(q.op(), RootOp::RemoveNamed { packages: vec!["viewer".into()], along: vec!["codec".into()] });
+        let l = pc.list(Lang::En);
+        let all = Question { packages: vec!["shooter".into(), "games-meta".into()], along: vec!["office".into(), "starship".into()], frees: 0 };
+        assert_eq!(all.programs(&l, "shooter.desktop"), ["Calc", "Writer"], "programs by the names in the menu");
+        assert_eq!(set_name(&Catalog::load().unwrap(), "no-such-set", Lang::En), "no-such-set");
+        for s in ["cachyos-gaming-meta", "cachyos-gaming-applications"] {
+            assert_eq!(set_name(&Catalog::load().unwrap(), s, Lang::En), "CachyOS gaming set");
+        }
         assert_eq!(question(&pc.places, &["codec".into()]).unwrap_err(), "still needed by viewer: refused");
         for bad in ["--cascade", "-c", "A", ""] {
             assert!(question(&pc.places, &[bad.into()]).is_err(), "{bad:?}");
