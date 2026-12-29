@@ -5,6 +5,17 @@
 .try-n { font-size: .84rem; font-weight: 600; color: #4a3428; }
 .try-ink { min-height: .36rem; border-radius: .18rem; background: #cdb89c; }
 .try-said { padding: 0 .9rem; font-weight: 600; }
-.try-field { border-radius: .5rem; min-height: 7.4rem; box-shadow: inset 0 0 0 1.5px currentColor; }
+.try-field { border-radius: .5rem; min-height: 7.4rem; box-shadow: inset 0 0 0 1.5px var(--ink-2); }
 .try-word { font-size: 1.05rem; font-weight: 600; }
 .try-more { margin-top: .4rem; }
+
+/* which way the page goes: a small picture beside the words */
+.ways { border-spacing: .6rem; padding: .35rem 0 .15rem 0; }
+button.way { padding: .5rem .7rem; min-height: 0; min-width: 0; border-radius: .55rem; font-weight: 400; color: var(--ink); background: var(--tile-bg); box-shadow: inset 0 0 0 1px var(--in2), 0 1.5px 0 var(--rim); }
+button.way > box { border-spacing: .8rem; }
+button.way:hover { background: linear-gradient(var(--subtle), var(--subtle)), var(--tile-bg); }
+button.way:checked { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 0 0 2.5px var(--act), 0 6px 14px -5px var(--ledge-sh); }
+button.way:checked .k-what { color: color-mix(in srgb, var(--ledge-ink) 76%, transparent); }
+button.way:focus-visible { outline: 2.5px solid var(--acc); outline-offset: 4px; }
+.small button.way { padding: .35rem .5rem; }
+.small button.way > box { border-spacing: .5rem; }

@@ -157,6 +157,9 @@ fn field(slower: impl Fn() + 'static) -> gtk::Box {
     said.set_xalign(0.5);
     said.set_justify(gtk::Justification::Center);
     said.set_accessible_role(gtk::AccessibleRole::Status);
+    // (what may come under it has its place; over it the same, so that the words are in the middle)
+    let over = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    mid.append(&over);
     mid.append(&said);
     // (its place is kept: nothing moves when it comes)
     let more = widgets::row_button(tr("in.more_time"));
@@ -166,6 +169,9 @@ fn field(slower: impl Fn() + 'static) -> gtk::Box {
     more.set_sensitive(false);
     more.connect_clicked(move |_| slower());
     mid.append(&more);
+    let same = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
+    same.add_widget(&over);
+    same.add_widget(&more);
     b.append(&mid);
 
     let clicks = Clicks::default();
