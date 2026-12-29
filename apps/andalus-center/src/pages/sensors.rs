@@ -1,8 +1,8 @@
 //! Heat and fans: whether something is too hot, each part that matters as a mark on the same scale,
 //! the last two minutes and the fans beside them, and every sensor in a fold at the end.
 //! Read only (andalus_core::sensors has the rules); the reading stops when the page is left.
-use super::pcrows::{self, act, fold, Fold};
 use crate::court::{Areas, Plan, Track, GAP};
+use crate::kit::{self, do_row, fact_row, fold, group, status, FactRow, Fold, Sign, Status};
 use crate::measure::{place, Gauge, Trace};
 use crate::theme::{self, Width};
 use crate::i18n::{tr, trf, trn, try_tr};
@@ -107,61 +107,28 @@ fn heat_word(h: Heat) -> &'static str {
     }
 }
 
-fn heat_class(h: Heat) -> &'static str {
-    match h {
-        Heat::Normal => "",
-        Heat::Warm => "level-warn",
-        Heat::Hot => "level-fail",
-    }
-}
-
-fn paint(l: &impl IsA<gtk::Widget>, h: Heat) {
-    for c in ["level-warn", "level-fail"] {
-        l.remove_css_class(c);
-    }
-    if h != Heat::Normal {
-        l.add_css_class(heat_class(h));
-    }
-}
-
 /// A reading: its name with a word about it, and its value at the end of the line.
 struct Row {
     device: usize,
     input: usize,
-    value: gtk::Label,
-    root: gtk::Box,
-    note: gtk::Label,
+    line: FactRow,
     /// the fans' own list explains a fan that stands still
     fan_list: bool,
 }
 
 impl Row {
     fn new(i: &Input, device: usize, input: usize, fan_list: bool) -> Row {
-        let (root, note) = line(&input_name(i), "");
-        let v = label(&value(i, None), &["numeric", "sn-value"]);
-        v.set_wrap(false);
-        root.append(&v);
-        Row { device, input, value: v, root, note, fan_list }
+        Row { device, input, line: fact_row(&input_name(i), &value(i, None)), fan_list }
     }
 
-    fn say(&self, text: &str) {
-        self.note.set_label(text);
-        self.note.set_visible(!text.is_empty());
+    /// A word about it, in the colour of how it is.
+    fn say(&self, text: &str, h: Heat) {
+        self.line.row.what_is(text, match h {
+            Heat::Normal => kit::Level::Info,
+            Heat::Warm => kit::Level::Warn,
+            Heat::Hot => kit::Level::Fail,
+        });
     }
-}
-
-/// A line of a list: its name, and what is said about it under it.
-fn line(name: &str, note: &str) -> (gtk::Box, gtk::Label) {
-    let root = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    root.add_css_class("sn-row");
-    let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    t.set_hexpand(true);
-    t.append(&label(name, &["know-t"]));
-    let n = label(note, &["know-d"]);
-    n.set_visible(!note.is_empty());
-    t.append(&n);
-    root.append(&t);
-    (root, n)
 }
 
 /// A part among the sensors: its state in a word (nothing while it is read), and what it is.
@@ -211,8 +178,8 @@ fn verdict(all: &[Now]) -> (String, String, bool) {
 fn plan(w: Width) -> &'static Plan {
     use Track::{Auto, Fr, Rem};
     const S: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Auto, Auto], map: &[&["g"], &["f"], &["a"]] };
-    const N: Plan = Plan { cols: &[Fr(1.0), Rem(24.0)], rows: &[Auto, Auto, Auto], map: &[&["g", "t"], &["g", "f"], &["a", "a"]] };
-    const X: Plan = Plan { cols: &[Fr(1.0), Rem(34.0)], rows: &[Auto, Auto, Auto], map: &[&["g", "t"], &["g", "f"], &["a", "a"]] };
+    const N: Plan = Plan { cols: &[Fr(1.0), Rem(24.0)], rows: &[Auto, Auto], map: &[&["g", "t"], &["a", "f"]] };
+    const X: Plan = Plan { cols: &[Fr(1.0), Rem(34.0)], rows: &[Auto, Auto], map: &[&["g", "t"], &["a", "f"]] };
     match w {
         Width::Small => &S,
         Width::Widest => &X,
@@ -224,7 +191,7 @@ fn plan(w: Width) -> &'static Plan {
 fn row_plan(w: Width) -> &'static Plan {
     use Track::{Auto, Fr, Rem};
     const S: Plan = Plan { cols: &[Fr(1.0), Rem(6.0)], rows: &[Auto, Auto], map: &[&["n", "v"], &["g", "g"]] };
-    const N: Plan = Plan { cols: &[Rem(15.0), Fr(1.0), Rem(5.5)], rows: &[Auto], map: &[&["n", "g", "v"]] };
+    const N: Plan = Plan { cols: &[Rem(15.0), Fr(1.0), Rem(5.5)], rows: &[Rem(2.6)], map: &[&["n", "g", "v"]] };
     if w == Width::Small { &S } else { &N }
 }
 
@@ -242,10 +209,13 @@ impl Scale {
         let name = part(all, d);
         let root = Areas::new(0.3, row_plan);
         root.add_css_class("ht-row");
-        root.set_vexpand(true);
         let own = title(&n.device);
-        let (w, l, what) = pcrows::words(&name, if own == name { "" } else { &own });
+        let w = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        w.set_valign(gtk::Align::Center);
+        let (l, what) = (label(&name, &["k-name"]), label(if own == name { "" } else { &own }, &["k-what"]));
+        what.set_visible(own != name);
         for l in [&l, &what] {
+            w.append(l);
             l.set_wrap(false);
             l.set_ellipsize(gtk::pango::EllipsizeMode::End);
             l.set_tooltip_text(Some(&own));
@@ -299,7 +269,7 @@ impl Scale {
 struct View {
     devices: Vec<Arc<Device>>,
     /// the line for a board's connectors that read zero
-    zeros: gtk::Box,
+    zeros: kit::Row,
     rows: Vec<Row>,
     parts: Vec<Part>,
     scales: Vec<(usize, Scale)>,
@@ -307,14 +277,13 @@ struct View {
 
 /// Where the page says whether all is well.
 struct Head {
-    title: gtk::Label,
-    sub: gtk::Label,
+    says: Rc<Status>,
     /// shown while something is at its limit
     quiet: gtk::Box,
     quiet_do: gtk::Button,
 }
 
-fn build_view(list: &gtk::Box, every: &Fold, room: &gtk::Box, all: &[Now]) -> View {
+fn build_view(list: &gtk::Box, every: &Fold, room: &kit::Group, all: &[Now]) -> View {
     widgets::clear(list);
     let mut scales: Vec<(usize, Scale)> = vec![];
     for want in [Group::Cpu, Group::Gpu, Group::Drive, Group::Memory, Group::Network, Group::Board, Group::Other] {
@@ -351,7 +320,7 @@ fn build_view(list: &gtk::Box, every: &Fold, room: &gtk::Box, all: &[Now]) -> Vi
         b.append(&sub);
         for (i, inp) in n.device.inputs.iter().enumerate().filter(|(_, i)| i.kind == Kind::Temp) {
             let r = Row::new(inp, d, i, false);
-            b.append(&r.root);
+            b.append(&r.line.row);
             rows.push(r);
         }
         // (a board that only has fans has them in the room)
@@ -360,33 +329,32 @@ fn build_view(list: &gtk::Box, every: &Fold, room: &gtk::Box, all: &[Now]) -> Vi
         }
         parts.push(Part { state, sub });
     }
-    widgets::clear(&every.inner);
-    every.inner.append(&cols);
+    every.clear();
+    every.add(&cols);
     let temps: Vec<&Input> = all.iter().filter(|n| !n.device.inputs.is_empty()).flat_map(|n| n.device.inputs.iter()).filter(|i| i.kind == Kind::Temp).collect();
     // (a label like "AUXTIN2" is a connector on the board's chip, not a name)
     let nameless = all.iter().flat_map(|n| n.device.inputs.iter().filter(move |i| i.kind == Kind::Temp && (i.name.key == "sensor" || i.name.key == "raw" && n.device.group == Group::Board))).count();
     let count = trn("ht.readings", temps.len(), &[]);
-    every.say(&if nameless > 0 { trf("ht.some", &[&count, &trn("ht.nameless", nameless, &[])]) } else { count });
+    every.says(&if nameless > 0 { trf("ht.some", &[&count, &trn("ht.nameless", nameless, &[])]) } else { count });
 
     // the fans
-    widgets::clear(room);
-    room.append(&heading(tr("sn.fans")));
+    room.clear();
     let mut board_fan = false;
     for (d, n) in all.iter().enumerate() {
         for (i, inp) in n.device.inputs.iter().enumerate().filter(|(_, i)| i.kind != Kind::Temp) {
             board_fan |= n.device.group != Group::Gpu;
             let r = Row::new(inp, d, i, true);
-            room.append(&r.root);
+            room.add(&r.line.row);
             rows.push(r);
         }
     }
-    let (zeros, _) = line("", tr("sn.zeros_d"));
-    room.append(&zeros);
+    let zeros = kit::Row::new(Sign::None, " ", tr("sn.zeros_d"));
+    room.add(&zeros);
     if !board_fan && all.iter().any(|n| n.device.group == Group::Cpu) {
         let (a, b) = if laptop() { ("sn.nofan_laptop", "sn.nofan_laptop_d") } else { ("sn.nofan", "sn.nofan_d") };
-        room.append(&line(tr(a), tr(b)).0);
+        room.add(&kit::Row::new(Sign::None, tr(a), tr(b)));
     }
-    room.append(&label(tr("sn.readonly"), &["know-d", "sn-only"]));
+    room.add_free(&label(tr("sn.readonly"), &["know-d"]));
     View { devices: all.iter().map(|n| n.device.clone()).collect(), zeros, rows, parts, scales }
 }
 
@@ -397,8 +365,8 @@ impl View {
 
     fn update(&self, all: &[Now], head: &Head) {
         let (title_, sub, quiet) = verdict(all);
-        head.title.set_label(&title_);
-        head.sub.set_label(&sub);
+        head.says.say(&title_, &sub);
+        head.says.level(quiet.then_some(kit::Level::Fail));
         head.quiet.set_visible(quiet && head.quiet_do.get_visible());
         for (d, s) in &self.scales {
             s.set(&all[*d]);
@@ -411,12 +379,11 @@ impl View {
             let i = &n.device.inputs[r.input];
             let v = n.values.get(r.input).copied().flatten();
             let h = n.heat.get(r.input).copied().unwrap_or(Heat::Normal);
-            r.value.set_label(&value(i, v));
-            paint(&r.value, h);
+            r.line.set(&value(i, v));
             if !r.fan_list {
                 // (most NVIDIA cards never tell the temperature of their memory)
-                r.root.set_visible(v.is_some() || i.main || !n.values.iter().any(Option::is_some));
-                r.say(heat_word(h));
+                r.line.row.set_visible(v.is_some() || i.main || !n.values.iter().any(Option::is_some));
+                r.say(heat_word(h), h);
                 continue;
             }
             let idle = v.is_some_and(|v| v < 1.0);
@@ -424,6 +391,7 @@ impl View {
             let g = if i.name.key == "gpu_fan" { Group::Gpu } else { Group::Cpu };
             let warm = all.iter().filter(|x| if n.device.group == Group::Gpu { x.device.dir == n.device.dir } else { x.device.group == g }).any(is_warm);
             let known = i.name.key != "fan";
+            let still = idle && warm && (known || on_laptop);
             r.say(match n.state {
                 State::Asleep | State::Avoided(_) => why(n.state),
                 _ if !idle => "",
@@ -431,19 +399,14 @@ impl View {
                 _ if n.device.group == Group::Gpu => tr("sn.gpu_stopped"),
                 _ if on_laptop => tr("sn.still_cool"),
                 _ => tr("sn.still"),
-            });
-            if idle && warm && (known || on_laptop) {
-                paint(&r.value, Heat::Warm);
-            }
+            }, if still { Heat::Warm } else { Heat::Normal });
             // a board's chip lists every connector: those without a name that read zero are one row
             let empty = n.device.connectors && !known && n.peak.get(r.input).copied().flatten() == Some(0.0);
-            r.root.set_visible(!empty);
+            r.line.row.set_visible(!empty);
             zeros += usize::from(empty);
         }
         self.zeros.set_visible(zeros > 0);
-        if let Some(l) = self.zeros.first_child().and_then(|t| t.first_child()).and_downcast::<gtk::Label>() {
-            l.set_label(&trn("sn.zeros", zeros, &[]));
-        }
+        self.zeros.set_name(&trn("sn.zeros", zeros, &[]));
         for (p, n) in self.parts.iter().zip(all) {
             p.state.set_label(match n.state {
                 State::Asleep => tr("sn.asleep"),
@@ -472,13 +435,13 @@ fn trace(h: &[Point], t: Option<&Temp>) -> Option<crate::court::Wave> {
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     // the heading is the answer
-    let top = super::title(tr("sn.reading"), " ");
-    let (Some(t), Some(sub)) = (top.first_child().and_downcast::<gtk::Label>(), top.last_child().and_downcast::<gtk::Label>()) else { return top.upcast() };
+    let says = status(st);
     // what one can do at once, while a part is at its limit
-    let q = act(tr("ht.quiet"), tr("ht.quiet_d"), tr("ht.quiet_do"));
-    let quiet = pcrows::room("");
+    let q = do_row(Sign::Glyph("fan"), tr("ht.quiet"), tr("ht.quiet_d"), tr("ht.quiet_do"));
+    let qg = group("", "");
+    qg.add(&q.row);
+    let quiet = qg.root.clone();
     quiet.add_css_class("ht-quiet");
-    quiet.append(&q.root);
     quiet.set_visible(false);
     let w = Rc::downgrade(st);
     q.button.connect_clicked(move |_| {
@@ -486,43 +449,43 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             crate::mode::set(&st, "power-saver");
         }
     });
-    let (b, l) = (q.button.downgrade(), q.what.downgrade());
+    let (b, l) = (q.button.downgrade(), q.row.downgrade());
     st.power.watch(move |p| {
         let (Some(b), Some(l)) = (b.upgrade(), l.upgrade()) else { return false };
         // (it stays where it is and says that it is done)
         let on = p.active() == "power-saver";
         b.set_visible(p.offers("power-saver"));
         b.set_sensitive(!on);
-        l.set_text(tr(if on { "ht.quiet_on" } else { "ht.quiet_d" }));
+        l.set_what(tr(if on { "ht.quiet_on" } else { "ht.quiet_d" }));
         true
     });
-    let head = Head { title: t, sub, quiet: quiet.clone(), quiet_do: q.button };
+    let head = Head { says: says.clone(), quiet: quiet.clone(), quiet_do: q.button };
 
-    let list = pcrows::room("");
-    let two = pcrows::room(tr("ht.two_min"));
+    let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    list.add_css_class("room");
+    list.set_valign(gtk::Align::Start);
+    let two_g = group(tr("ht.two_min"), "");
+    let two = two_g.root.clone();
     let plot = Trace::new(tr("ht.two_min"));
-    plot.set_vexpand(true);
-    two.append(&plot);
+    two_g.add_free(&plot);
     two.set_visible(false);
-    let room = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    room.add_css_class("room");
-    let every = fold(None, tr("sn.all"), "");
+    let room = group(tr("sn.fans"), "");
+    let every = fold(tr("sn.all"), " ");
     if st.take_at().as_deref() == Some("all") {
-        every.open();
+        every.open(true);
     }
-    let all_room = pcrows::room("");
-    all_room.append(&every.root);
+    let all_room = group("", "");
+    all_room.add(&every.row);
     let areas = Areas::new(GAP, plan);
     areas.put("g", &list);
     areas.put("t", &two);
-    areas.put("f", &room);
-    areas.put("a", &all_room);
+    areas.put("f", &room.root);
+    areas.put("a", &all_room.root);
     areas.set_visible(false);
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    body.append(&top);
-    body.append(&quiet);
-    body.append(&areas);
-    let sc = super::scrolls(&body);
+    let out = kit::page(st, &says);
+    out.wide(&quiet);
+    out.wide(&areas);
+    let sc = out.widget();
 
     let (p, t2) = (plot.downgrade(), two.downgrade());
     super::machine::follow(st, &sc, move |v| {
@@ -568,8 +531,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                 *v = None;
                 areas.set_visible(false);
                 head.quiet.set_visible(false);
-                head.title.set_label(tr("sn.none"));
-                head.sub.set_label(tr("sn.none_d"));
+                head.says.say(tr("sn.none"), tr("sn.none_d"));
+                head.says.level(None);
             }
             return glib::ControlFlow::Continue;
         }

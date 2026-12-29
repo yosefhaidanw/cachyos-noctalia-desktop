@@ -2,7 +2,6 @@
 pub const STRINGS: &[(&str, &str, &str)] = &[
     ("page.sensors", "Temperatures and fans", "الحرارة والمراوح"),
     ("sn.sub", "What the sensors of this PC say right now.", "ما تقوله حساسات هذا الحاسوب الآن."),
-    ("sn.reading", "Reading the sensors…", "جارٍ قراءة الحساسات…"),
     ("sn.none", "No sensors found", "لم يُعثر على حساسات"),
     ("sn.none_d", "This is normal in a virtual machine: it has no sensors of its own.", "هذا طبيعي في جهاز افتراضي: لا حساسات له."),
     ("sn.hot_d", "The part slows itself down to stay safe. Check that its fan turns and that dust does not block the air.", "تبطئ القطعة نفسها لتبقى آمنة. تأكد أن مروحتها تدور وأن الغبار لا يسد مجرى الهواء."),

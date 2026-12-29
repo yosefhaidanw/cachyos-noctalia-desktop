@@ -87,7 +87,7 @@ pub async fn close(a: &App) -> Result<(), String> {
     if a.paused {
         procs::signal(&a.procs, Do::Resume);
     }
-    let pids: Vec<u32> = a.procs.iter().map(|p| p.0 as u32).collect();
+    let pids: Vec<u32> = a.procs.iter().map(|p| p.0).collect();
     match andalus_kwin::close_windows(&pids, PATH, IFACE).await? {
         Some(n) if n > 0 => Ok(()),
         _ if procs::signal(&a.procs, Do::End) > 0 => Ok(()),
@@ -97,7 +97,7 @@ pub async fn close(a: &App) -> Result<(), String> {
 
 /// This program: it is not closed from inside itself.
 pub fn is_us(a: &App) -> bool {
-    a.procs.iter().any(|p| p.0 as u32 == std::process::id())
+    a.procs.iter().any(|p| p.0 == std::process::id())
 }
 
 #[cfg(test)]

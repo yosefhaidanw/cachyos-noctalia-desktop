@@ -393,7 +393,7 @@ fn sched_ext() -> Option<String> {
 }
 
 /// What the CPU scheduler is, where the tool that sets it is there to open.
-fn scheduler_state() -> Option<String> {
+pub(super) fn scheduler_state() -> Option<String> {
     if !std::path::Path::new("/sys/kernel/sched_ext").exists() || !have("cachyos-kernel-manager") {
         return None;
     }
@@ -404,7 +404,7 @@ fn scheduler_state() -> Option<String> {
 }
 
 /// The CPU scheduler, which has a tool of its own instead of a switch.
-pub(super) fn scheduler(st: &Rc<Studio>) -> Option<Card> {
+fn scheduler(st: &Rc<Studio>) -> Option<Card> {
     let sub = scheduler_state()?;
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     b.add_css_class("card-foot");
