@@ -52,6 +52,8 @@ struct Side {
     head: gtk::Label,
     rows: gtk::Box,
     ranks: RefCell<Vec<(usize, gtk::Widget)>>,
+    /// what the rows say
+    shown: RefCell<Vec<Item>>,
     offer: gtk::Box,
     /// read, so that what is empty is known to be
     known: Cell<bool>,
@@ -116,6 +118,7 @@ pub fn build(st: &Rc<Studio>) -> (gtk::Widget, Rc<dyn Fn(usize)>) {
         head: heading(tr("h7.lately")),
         rows: vertical(),
         ranks: RefCell::default(),
+        shown: RefCell::default(),
         offer: vertical(),
         known: Cell::new(false),
         needs: Cell::new(0),
@@ -151,7 +154,16 @@ pub fn build(st: &Rc<Studio>) -> (gtk::Widget, Rc<dyn Fn(usize)>) {
             s.arrange(w);
         }
     });
-    fill(st, &s);
+    fill(st, &s, true);
+    // (something was changed at once, here or by its Undo)
+    let (w, me) = (Rc::downgrade(st), Rc::downgrade(&s));
+    crate::now::listen(st, &s.root, move || {
+        if let (Some(st), Some(s)) = (w.upgrade(), me.upgrade()) {
+            if s.known.get() {
+                fill(&st, &s, false);
+            }
+        }
+    });
     let me = Rc::downgrade(&s);
     let needs = move |n| {
         if let Some(s) = me.upgrade() {
@@ -163,7 +175,8 @@ pub fn build(st: &Rc<Studio>) -> (gtk::Widget, Rc<dyn Fn(usize)>) {
     (s.root.clone().upcast(), Rc::new(needs))
 }
 
-fn fill(st: &Rc<Studio>, s: &Rc<Side>) {
+/// What is there, read anew; `first`: with it what stands under it.
+fn fill(st: &Rc<Studio>, s: &Rc<Side>, first: bool) {
     let (w, me) = (Rc::downgrade(st), Rc::downgrade(s));
     let mut days = st.settings.borrow().disk_days.clone();
     let today = crate::suggest::today();
@@ -180,6 +193,7 @@ fn fill(st: &Rc<Studio>, s: &Rc<Side>) {
         if st.settings.borrow().disk_days != days {
             remember(&st, |x| x.disk_days = days);
         }
+        widgets::clear(&s.begin_lines);
         let begin = to_begin(&st.settings.borrow(), l.changes, setup);
         for (id, icon, name, what, page) in BEGIN.iter().filter(|b| begin.contains(&b.0)) {
             let b = link_row(&st, Sign::Glyph(icon), tr(name), tr(what), To::Page(page, None));
@@ -197,13 +211,21 @@ fn fill(st: &Rc<Studio>, s: &Rc<Side>) {
         if ends {
             remember(&st, |x| x.begun = vec![ENDED.into()]);
         }
-        for i in l.items {
-            let row = line(&st, &i);
-            s.rows.append(&row);
-            s.ranks.borrow_mut().push((i.rank, row.upcast()));
+        if *s.shown.borrow() != l.items {
+            widgets::clear(&s.rows);
+            let new = l.items.iter().map(|i| {
+                let row = line(&st, i);
+                s.rows.append(&row);
+                (i.rank, row.upcast())
+            });
+            s.ranks.replace(new.collect());
+            s.shown.replace(l.items);
         }
         s.known.set(true);
         s.arrange(theme::width());
+        if !first {
+            return;
+        }
         if !st.settings.borrow().order_known {
             moved(&st, &s);
         } else if begin.is_empty() {

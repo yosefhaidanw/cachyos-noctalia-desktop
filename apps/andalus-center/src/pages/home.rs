@@ -139,7 +139,8 @@ fn icon_of(id: &str) -> &'static str {
     match id {
         "0-restart" => "clock",
         "3-snapshots" => "snap",
-        "4-disk" => "ssd",
+        "2-disk" | "4-disk" | "4-full" => "ssd",
+        "4-fan" => "fan",
         "4-temp" => "ram",
         "5-services" => "tool",
         "6-drivers" => "gpu",
