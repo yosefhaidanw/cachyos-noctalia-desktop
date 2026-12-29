@@ -406,7 +406,7 @@ impl Ui {
         }
         if own.is_empty() {
             let waits = !st.waiting.borrow().look.is_empty();
-            self.words("", tr(if self.past.get() { "lk7.was" } else if waits { "lk7.rest_w" } else if self.cards.borrow().is_empty() && !matches!(self.open.get().id, "colors" | "taskbar") { "lk7.rest_only" } else { "lk7.rest" }));
+            self.words("", tr(if self.past.get() { "lk7.was" } else if waits { "lk7.rest_w" } else if self.cards.borrow().is_empty() && self.open.get().id != "colors" && (self.open.get().id != "taskbar" || !self.lc().plasma) { "lk7.rest_only" } else { "lk7.rest" }));
             if let Some(runs) = &before {
                 let one = runs.len() == 1 || runs.iter().all(|r| r.1);
                 self.back.set_label(tr(if one { "lk7.back" } else { "lk7.history" }));
@@ -419,6 +419,8 @@ impl Ui {
         let near = self.near.borrow().clone();
         let asked = own.iter().find(|(g, _)| near.as_ref() == Some(g));
         let (name, about) = match (ready, asked.or(own.first()).and_then(|(_, id)| self.ctx.tweak(id))) {
+            // (its icons are for the night only: said, not hidden)
+            (Some(p), _) if p.id == "macos" && self.light(st) => (look_name(p), format!("{} {}", look_said(p), tr("lk7.mac_light"))),
             (Some(p), _) => (look_name(p), look_said(p)),
             (None, _) if tried.len() > 1 && tried.contains_key("colors") => (tr(if self.light(st) { "lk7.light" } else { "lk7.dark" }).to_string(), tr("lk7.turned").to_string()),
             (None, Some(t)) => (name_of(t), self.about(t)),
@@ -430,6 +432,8 @@ impl Ui {
         let (name, about) = if whole { (tr("lk7.bar_andalus").to_string(), tr("lk7.bar_andalus_d").to_string()) } else { (name, about) };
         let (how, button, row) = if self.added(st, &own) || (whole && st.waiting.borrow().tweaks.contains(WHOLE)) {
             (tr("lk7.waits").to_string(), "lk7.out", "out")
+        } else if whole {
+            (now::why_waits(st, WHOLE).unwrap_or_default(), "lk7.add", "use")
         } else if new.is_empty() {
             (tr(if waits { "lk7.other" } else { "lk7.in_use" }).to_string(), "lk7.keep", if waits { "use" } else { "none" })
         } else {
@@ -464,6 +468,9 @@ impl Ui {
         let coming = self.brings();
         let pick = |g: &str| pick(g).or_else(|| (coming && g == "taskbar-style").then(|| "look-bar-glass-pill".to_string()));
         let lc = self.lc();
+        // (a taskbar arranged by hand has no style of ours: the first stands for it, not Plasma's)
+        let own = parts::has_bar(self);
+        let pick = |g: &str| pick(g).or_else(|| (own && g == "taskbar-style").then(|| "look-bar-glass-pill".to_string()));
         Desk::new(&lc, |g| pick(g).and_then(|id| self.ctx.tweak(&id)), |g| lc.currents.get(g).and_then(|c| c.value.clone()).filter(|v| !v.is_empty() && pick(g).is_none()), near)
     }
 
@@ -794,11 +801,28 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
     page.add_controller(keys);
     // the person's own wallpaper, once it is found: every desktop in small is drawn over it
     let p = page.downgrade();
-    crate::desktop::wall::look(ctx.studio, move || {
-        if let Some(p) = p.upgrade() {
-            crate::pic::draw_again(p.upcast_ref());
+    let studio = ctx.studio;
+    let look = move || {
+        let p = p.clone();
+        crate::desktop::wall::look(studio, move || {
+            if let Some(p) = p.upgrade() {
+                crate::pic::draw_again(p.upcast_ref());
+            }
+        });
+    };
+    look();
+    // (another may have been chosen in Studio meanwhile)
+    let (p, id) = (page.downgrade(), Rc::new(Cell::new(None)));
+    let id2 = id.clone();
+    id.set(Some(st.win.connect_is_active_notify(move |win| {
+        if p.upgrade().is_none() {
+            if let Some(id) = id2.take() {
+                win.disconnect(id);
+            }
+        } else if win.is_active() {
+            look();
         }
-    });
+    })));
     if let Some(g) = at.as_deref().and_then(|a| ctx.tweak(a).and_then(|t| t.choice.clone()).or_else(|| ctx.look.choice(a).map(|c| c.id.clone()))) {
         ui.near.replace(Some(g));
     }

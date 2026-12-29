@@ -83,7 +83,8 @@ pub(super) fn heading(ui: &Ui, st: &Studio) -> (String, String) {
     let sub = match part {
         "colors" => "lk7.h_look_d",
         "taskbar" if !has_bar(ui) && !ui.lc().plasma => "lk7.h_bar_not_d",
-        "taskbar" if !has_bar(ui) => "lk7.h_bar_kde_d",
+        "taskbar" if !has_bar(ui) => if ui.brings() { "lk7.h_bar_wait_d" } else { "lk7.h_bar_kde_d" },
+        "taskbar" if ui.now("taskbar-style").is_none() => "lk7.h_bar_own_d",
         "taskbar" => "lk7.h_bar_d",
         "windows-look" => "lk7.h_wins_d",
         "icons" => "lk7.h_icons_d",
@@ -323,6 +324,9 @@ impl Make<'_> {
             g.add(&slot);
             ui.slot.replace(Some(slot));
         }
+        if colors && kde_turns() {
+            g.add(&self.link("moon", tr("lk7.turn_kde_link"), "", To::Kde("kcm_lookandfeel")));
+        }
         let pic = crate::desktop::wall_card(&ui.lc(), ui.light(st)).sized(5.6, 3.5);
         pic.add_css_class("look-wall");
         let (u, wall, day) = (Rc::downgrade(ui), pic.clone(), std::cell::Cell::new(ui.light(st)));
@@ -369,8 +373,10 @@ impl Make<'_> {
         let own = |id: &&str| matches!(*id, "noctalia-shell" | "desktop-menu");
         let g = group(tr("lk7.menus"), "");
         self.settings(&g, &p.tweaks.iter().copied().filter(|t| !own(t)).collect::<Vec<_>>());
-        let f = g.fold(tr("lk7.bar_parts"), tr("lk7.bar_parts_d"));
-        self.settings(&f, &p.tweaks.iter().copied().filter(own).collect::<Vec<_>>());
+        if self.ui.lc().plasma {
+            let f = g.fold(tr("lk7.bar_parts"), tr("lk7.bar_parts_d"));
+            self.settings(&f, &p.tweaks.iter().copied().filter(own).collect::<Vec<_>>());
+        }
         self.put(&g);
         if here {
             self.links(&[self.link("undo", tr("lk7.bar_back"), tr("lk7.bar_back_d"), To::Page("history", None))]);
@@ -444,7 +450,15 @@ impl Make<'_> {
         }
         let g = group(tr("lk7.w_move"), "");
         self.segments(&g, "translucency", tr("lk7.w_blur"));
-        self.segments(&g, "minimize-animation", tr("lk7.w_min"));
+        if let Some(c) = self.segments(&g, "minimize-animation", tr("lk7.w_min")) {
+            let u = Rc::downgrade(self.ui);
+            self.ui.rows.borrow_mut().push(Rc::new(move || {
+                if let (Some(u), Some(r)) = (u.upgrade(), c.row()) {
+                    // (still to be chosen: it is there when the motion is)
+                    r.set_what(if matches!(u.ctx.state("less-motion"), TState::Applied) { tr("lk7.w_still") } else { "" });
+                }
+            }));
+        }
         if self.there("titlebar-height") {
             let f = g.fold(tr("lk7.w_rare"), tr("lk7.w_rare_d"));
             if let Some(c) = self.segments(&f, "titlebar-height", tr("lk7.w_height")) {
@@ -714,12 +728,14 @@ pub(super) fn light_or_dark(ui: &Rc<Ui>) -> (gtk::Widget, Rc<dyn Fn()>) {
             u.turn_to(id == "light");
         }
     });
-    let (u, w) = (Rc::downgrade(ui), c.widget().clone());
+    let (u, w, kde) = (Rc::downgrade(ui), c.widget().clone(), kde_turns());
     let show = move || {
         let Some((u, st)) = u.upgrade().and_then(|u| u.st.upgrade().map(|st| (u, st))) else { return };
         let light = u.light(&st);
         c.set(if light { "light" } else { "dark" });
         let why = u.turned(&st, !light).is_none().then(|| trf("lk7.one_side", &[&u.shown(&st, "colors").map_or_else(|| tr("lk7.by_hand").into(), name_of)]));
+        // (KDE would turn it back at its next hour: two programs, one switch)
+        let why = if kde { Some(tr("lk7.turn_kde").to_string()) } else { why };
         for (id, l) in [("light", true), ("dark", false)] {
             c.enable(id, l == light || why.is_none(), why.as_deref().unwrap_or(""));
         }
@@ -728,7 +744,7 @@ pub(super) fn light_or_dark(ui: &Rc<Ui>) -> (gtk::Widget, Rc<dyn Fn()>) {
             let new = u.turned(&st, !light).unwrap_or_default();
             let at_once = new.iter().all(|(_, id)| now::can_be_now(&st, id));
             let waits = st.waiting.borrow().look.contains_key("colors");
-            r.set_what(tr(if why.is_some() { "lk7.turn_not" } else if waits { "lk7.waits" } else if at_once { "lk7.turn_now" } else { "lk7.turn_later" }));
+            r.set_what(tr(if kde { "lk7.turn_kde" } else if why.is_some() { "lk7.turn_not" } else if waits { "lk7.waits" } else if at_once { "lk7.turn_now" } else { "lk7.turn_later" }));
         }
     };
     (w, Rc::new(show))
@@ -758,6 +774,23 @@ fn free(w: &impl IsA<gtk::Widget>) -> gtk::Box {
     b
 }
 
+/// Does KDE change between its light and dark look by itself?
+fn kde_turns() -> bool {
+    let f = gtk::glib::user_config_dir().join("kdeglobals");
+    entry(&std::fs::read_to_string(f).unwrap_or_default(), "KDE", "AutomaticLookAndFeel").as_deref() == Some("true")
+}
+
+/// The value of a key in a file of KDE's.
+fn entry(text: &str, group: &str, key: &str) -> Option<String> {
+    let mut here = false;
+    text.lines().find_map(|l| {
+        if l.starts_with('[') {
+            here = l == format!("[{group}]");
+        }
+        l.strip_prefix(key).and_then(|r| r.strip_prefix('=')).filter(|_| here).map(str::to_string)
+    })
+}
+
 /// The keys that bring the screen closer and back, as KDE has them. None: that is turned off.
 fn zoom_keys() -> Option<(String, String)> {
     let dir = gtk::glib::user_config_dir();
@@ -766,15 +799,6 @@ fn zoom_keys() -> Option<(String, String)> {
 }
 
 fn zoom_of(keys: &str, kwin: &str) -> Option<(String, String)> {
-    let entry = |text: &str, group: &str, key: &str| -> Option<String> {
-        let mut here = false;
-        text.lines().find_map(|l| {
-            if l.starts_with('[') {
-                here = l == format!("[{group}]");
-            }
-            l.strip_prefix(key).and_then(|r| r.strip_prefix('=')).filter(|_| here).map(str::to_string)
-        })
-    };
     if entry(kwin, "Plugins", "zoomEnabled").as_deref() == Some("false") {
         return None;
     }
