@@ -240,7 +240,7 @@ value = "IAX"
 [[tweak]]
 id = "andalus-desktop"
 name = "Andalus desktop experience"
-description = "KDE Plasma + Noctalia set up like the reference PC: the Andalus look (fonts, Klassy buttons, Darkly, colours, icons, pointer), shell, Windows-style shortcuts, menus, default apps and Andalus Studio."
+description = "Everything the Andalus desktop is made of, in one go: its look, the floating taskbar, menus, shortcuts as in Windows, default apps and Andalus Studio."
 category = "desktop"
 risk = ["root", "package", "desktop", "file", "service"]
 notes = "Includes the Andalus look preset (data/appearance: one option per look group, journalled and undoable; the apps it needs come with it: Klassy, Darkly, KDE Material You Colors, Win11 Icon Theme from the AUR through paru, Bibata) and the KDE desktop basics (Ghostty as terminal, us+ara layouts, the Plasma OSD off). Then runs dotfiles, noctalia, launcher-entries, default-apps, andalus-desktop, shortcuts, desktop-menu (removes Plasma's panels, restarts plasmashell). Replaced files are backed up in ~/Backups/andalus-<task>-<time>/. Includes keyd-win-search (a bare Win tap opens search). Log out and in once afterwards."

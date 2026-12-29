@@ -441,7 +441,7 @@ mod tests {
         ("effects", "off plasma andalus"),
         ("minimize", "magiclamp squash"),
         ("files", "dolphin nautilus"),
-        ("font", "inter noto ibm-plex fira adwaita size-9 size-10 size-11"),
+        ("font", "inter noto ibm-plex fira adwaita size-9 size-10 size-11 size-12 size-14"),
         ("mono", "jetbrains cascadia fira-code geist hack"),
         ("arabic", "naskh noto-sans kufi ibm-plex vazirmatn amiri cairo tajawal"),
         ("gtk", "breeze adwaita"),

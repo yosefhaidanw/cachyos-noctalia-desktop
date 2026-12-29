@@ -739,6 +739,8 @@ tweak look-font-inter
 tweak look-font-noto
 tweak look-font-size-10
 tweak look-font-size-11
+tweak look-font-size-12
+tweak look-font-size-14
 tweak look-font-size-9
 tweak look-ghostty-adwaita
 tweak look-ghostty-auto
