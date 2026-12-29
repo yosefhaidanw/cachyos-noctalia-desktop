@@ -11,7 +11,7 @@
 //! not reach, what has no name for a screen reader and what gets the focus out of sight or is
 //! small for a finger ("keys: …").
 //! `ANDALUS_CENTER_SHOT_CHECK=still` chooses things on the page (in every tab, at the top and scrolled
-//! down), takes them back, discards them, and says what moved or changed its size ("moved: …"): nothing may.
+//! down; a button that turns the page to choosing several is pressed first), takes them back, discards them, and says what moved or changed its size ("moved: …"): nothing may.
 //! `=sun` films what `ANDALUS_CENTER_FILM` says (see `suncheck`); `=suntime` and `=sunpages` say what
 //! the change of day and night takes, here and on every page.
 use crate::studio::Studio;
@@ -719,6 +719,26 @@ async fn still(st: &Rc<Studio>) {
                 looks += 1;
                 wait(700).await;
                 wrong += moved(&format!("tab {t} at {down}: one of several"), &first, &stand(&win));
+            }
+            // a button that turns the page to choosing several (.k-mode): in, out again with Esc, and in
+            for b in all(&|w| w.is_sensitive() && w.has_css_class("k-mode")) {
+                // (a list that has only just come is laid out first)
+                wait(900).await;
+                let was = stand(&win);
+                for (when, by_key) in [("several", false), ("several, left with Esc", true), ("several again", false)] {
+                    if by_key { let _ = st.go_up(); } else { press(&b) }
+                    picks += 1;
+                    looks += 1;
+                    wait(450).await;
+                    let now = stand(&win);
+                    // (rows that were made anew would be no longer the same: nobody could say where they went)
+                    let lost = was.keys().filter(|w| w.css_name() == "krow" && !now.contains_key(*w)).count();
+                    eprintln!("still: {when}: {} rows, {} ticks", now.keys().filter(|w| w.css_name() == "krow").count(), all(&|w| w.has_css_class("k-tick")).len());
+                    if lost > 0 {
+                        eprintln!("moved: {when}: {lost} rows were made anew");
+                    }
+                    wrong += lost + moved(&format!("tab {t} at {down}: {when}"), &was, &now);
+                }
             }
             let list = can();
             if list.is_empty() {
