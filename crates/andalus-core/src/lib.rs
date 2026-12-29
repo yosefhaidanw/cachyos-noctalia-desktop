@@ -45,6 +45,7 @@ pub mod pack;
 pub mod phone;
 pub mod plan;
 pub mod pointer;
+pub mod procs;
 pub mod profile;
 pub mod report;
 pub mod news;
