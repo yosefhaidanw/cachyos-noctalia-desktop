@@ -5,9 +5,9 @@ use adw::prelude::*;
 use std::rc::Rc;
 
 pub mod ask;
-pub mod backups;
 #[allow(dead_code)] // (for the pages of Devices that are being built anew)
 pub mod canvas;
+pub mod backups;
 pub mod center;
 pub mod dashboard;
 pub(crate) mod dashinfo;
