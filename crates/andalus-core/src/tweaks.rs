@@ -226,6 +226,9 @@ pub struct Tweak {
     /// only applies when these packages are installed (or about to be)
     #[serde(default)]
     pub when_installed: Vec<String>,
+    /// and one of these, for an app that comes as several packages (LocalSend: AUR or Flatpak)
+    #[serde(default)]
+    pub when_one_installed: Vec<String>,
     /// catalog apps this tweak needs (AUR theme apps, ...): the plan adds them whenever the tweak
     /// still has something to do
     #[serde(default)]
@@ -1554,27 +1557,18 @@ impl Action {
                     Ok(t) => t,
                     Err(e) => return Check::Unknown(t!("path_err", "{}: {}", "/etc/ufw/user.rules", e.to_string())),
                 };
-                // "### tuple ### allow <proto> <ports> <dst> <dport-app> <src> [app] in"
-                let found = rules.lines().filter_map(|l| l.strip_prefix("### tuple ### ")).any(|t| {
-                    let f: Vec<&str> = t.split_whitespace().collect();
-                    f.len() >= 6
-                        && f[0] == "allow"
-                        && (f[1] == proto || proto == "any" && f[1] == "any")
-                        && f[2] == ports
-                        && src_ok(f[5])
-                });
-                // "any" may also be stored as separate tcp + udp rules
-                let both = proto == "any"
-                    && ["tcp", "udp"].iter().all(|p| {
-                        rules.lines().filter_map(|l| l.strip_prefix("### tuple ### ")).any(|t| {
-                            let f: Vec<&str> = t.split_whitespace().collect();
-                            f.len() >= 6 && f[0] == "allow" && f[1] == *p && f[2] == ports && src_ok(f[5])
-                        })
-                    });
-                if found || both { Check::Ok } else { Check::Needed(self.text()) }
+                let found = ufw_open(&rules, ports, proto, src_ok);
+                if found { Check::Ok } else { Check::Needed(self.text()) }
             }
         }
     }
+}
+
+/// Do ufw's rules hold this opening? (one rule, or for "any" one for TCP and one for UDP; whoever
+/// made it: the rule counts, not the setting it came from)
+fn ufw_open(rules: &str, ports: &str, proto: &str, from: impl Fn(&str) -> bool) -> bool {
+    let has = |p: &str| crate::guard::ufw_rules(rules).any(|r| r.action == "allow" && r.proto == p && r.ports == ports && from(r.from));
+    has(proto) || proto == "any" && has("tcp") && has("udp")
 }
 
 /// Who chose "less motion" (the tweak of that name, or KDE's slider at its end) keeps it: the look's
@@ -1625,9 +1619,19 @@ impl Tweak {
         self.actions.iter().map(Action::takes_effect).max().unwrap_or(TakesEffect::Now)
     }
 
-    /// Applies here? (`when_installed` packages present now or in `incoming`)
+    /// Applies here? (`when_installed` and `when_one_installed`: present now or in `incoming`)
     pub fn applicable(&self, sys: &System, incoming: &std::collections::BTreeSet<String>) -> bool {
-        self.when_installed.iter().all(|p| sys.installed(p) || incoming.contains(p))
+        self.when_installed.iter().all(|p| sys.installed(p) || incoming.contains(p)) && any_installed(sys, &self.when_one_installed, incoming)
+    }
+
+    /// The packages it needs that are neither here nor in `incoming`; of those that will do for each
+    /// other, the first.
+    pub fn needs(&self, sys: &System, incoming: &std::collections::BTreeSet<String>) -> Vec<String> {
+        let mut v: Vec<String> = self.when_installed.iter().filter(|p| !sys.installed(p) && !incoming.contains(*p)).cloned().collect();
+        if !any_installed(sys, &self.when_one_installed, incoming) {
+            v.extend(self.when_one_installed.first().cloned());
+        }
+        v
     }
 
     pub fn needs_root(&self) -> bool {
@@ -1653,7 +1657,7 @@ impl Tweak {
     /// action's check.
     pub fn state(&self, sys: &System) -> TweakState {
         if !self.applicable(sys, &std::collections::BTreeSet::new()) {
-            return TweakState::NotApplicable(self.when_installed.iter().filter(|p| !sys.installed(p)).cloned().collect());
+            return TweakState::NotApplicable(self.needs(sys, &std::collections::BTreeSet::new()));
         }
         match self.precheck(sys) {
             Some(Check::Unavailable(why)) => return TweakState::Unavailable(vec![why]),
@@ -1984,6 +1988,44 @@ mod tests {
         let a = Action::UfwAllow { ports: "53317".into(), proto: "any".into(), from: "lan".into(), comment: "LocalSend".into(), if_installed: vec!["localsend".into()] };
         let b = Action::UfwAllow { ports: "53317".into(), proto: "any".into(), from: "lan".into(), comment: String::new(), if_installed: vec![] };
         assert_eq!(a.dedup_key(), b.dedup_key());
+    }
+
+    /// Both new switches read On where the old setting, which did the two at once, was applied.
+    #[test]
+    fn the_openings_know_the_old_settings_rules() {
+        let all = load().unwrap();
+        let line = |proto: &str, ports: &str, net: &str| format!("### tuple ### allow {proto} {ports} 0.0.0.0/0 any {net} in comment=6b\n");
+        let home = "192.168.1.0/24";
+        let old = [line("any", "53317", home), line("tcp", "1714:1764", home), line("udp", "1714:1764", home)].concat();
+        let on = |id: &str, rules: &str, net: &str| {
+            let t = all.iter().find(|t| t.id == id).unwrap();
+            let mut v = t.actions.iter().filter_map(|a| match a {
+                Action::UfwAllow { ports, proto, .. } => Some(ufw_open(rules, ports, proto, |s| s == net)),
+                _ => None,
+            });
+            let first = v.next().expect(id);
+            first && v.all(|x| x)
+        };
+        for id in ["firewall-kdeconnect", "firewall-localsend"] {
+            assert!(on(id, &old, home), "{id}");
+            assert!(!on(id, &old, "10.0.0.0/24"), "{id}: that was another network");
+            assert!(!on(id, "", home), "{id}");
+        }
+        assert!(!on("firewall-kdeconnect", &line("tcp", "1714:1764", home), home), "half of it is not it");
+        assert!(!on("firewall-steam", &old, home) && !on("firewall-minecraft", &old, home) && !on("firewall-sunshine", &old, home));
+    }
+
+    #[test]
+    fn an_opening_needs_its_app() {
+        let all = load().unwrap();
+        let t = |id: &str| all.iter().find(|t| t.id == id).unwrap();
+        let none = std::collections::BTreeSet::new();
+        let mut sys = System::default();
+        sys.packages.insert("ufw".into(), Default::default());
+        assert!(matches!(t("firewall-localsend").state(&sys), TweakState::NotApplicable(p) if p == ["localsend"]), "without LocalSend it is not On");
+        sys.flatpaks.insert("org.localsend.localsend_app".into());
+        assert!(t("firewall-localsend").applicable(&sys, &none) && !t("firewall-kdeconnect").applicable(&sys, &none));
+        assert!(t("firewall-kdeconnect").applicable(&sys, &["kdeconnect".to_string()].into()));
     }
 
     #[test]

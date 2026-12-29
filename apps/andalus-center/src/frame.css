@@ -53,6 +53,17 @@ basin {
   box-shadow: inset 0 .6rem .9rem -.5rem var(--in), inset 0 0 0 1px var(--in2), 0 1px 0 var(--rim);
 }
 
+/* a phone or a tablet: framed like the water on Home, the charge stands in it */
+handset {
+  border-radius: 1.2rem; background: color-mix(in srgb, var(--wall) 86%, var(--ink));
+  box-shadow: 0 .14rem 0 0 var(--rim), 0 0 0 1px var(--in2), 0 .7rem 1.1rem -.7rem var(--in), inset 0 1px 0 var(--rim);
+}
+handset basin { min-width: 0; min-height: 0; margin: 0; border-radius: .8rem; }
+handset label { font-size: 1.55rem; font-weight: 600; color: var(--ink); }
+handset glyph { margin: 0 0 0 .15rem; }
+handset glyph:dir(rtl) { margin: 0 .15rem 0 0; }
+handset.deep label, handset.deep glyph { color: var(--on-water); }
+
 /* ---------- home ---------- */
 .pg { padding: .6rem 1.75rem 1.75rem 1.75rem; }
 .court { padding: 0 1.75rem; }

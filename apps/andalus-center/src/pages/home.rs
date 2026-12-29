@@ -882,7 +882,7 @@ mod tests {
         use andalus_core::live::{Battery, Power};
         let mut v = Values::default();
         v.cpu.load = Some(12.4);
-        v.cpu.temp = Some(Temp { celsius: 64.0, limit: Some(95.0), heat: Heat::Normal });
+        v.cpu.temp = Some(Temp { celsius: 64.0, warm: Some(85.0), limit: Some(95.0), by_design: false, heat: Heat::Normal });
         v.memory.used = Some(7 << 30);
         v.memory.total = Some(48 << 30);
         let cpu = says(Part::Cpu, &v).unwrap();
@@ -896,7 +896,7 @@ mod tests {
         v.battery = Some(Battery { percent: Some(76.0), power: Some(Power::OnBattery), left: Some(std::time::Duration::from_secs(3 * 3600 + 300)), count: 1, health: None, limits: false, limit: None, history: vec![] });
         let b = says(Part::Battery, &v).unwrap();
         assert!(b.value == machine::percent(76.0) && b.word.contains("3:05"), "{b:?}");
-        v.cpu.temp = Some(Temp { celsius: 97.0, limit: Some(95.0), heat: Heat::Hot });
+        v.cpu.temp = Some(Temp { celsius: 97.0, warm: Some(85.0), limit: Some(95.0), by_design: false, heat: Heat::Hot });
         assert!(says(Part::Cpu, &v).unwrap().alarm);
     }
 }

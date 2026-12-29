@@ -19,6 +19,7 @@ pub mod lab;
 pub mod look;
 pub mod look6;
 pub mod look_qa;
+pub mod network7;
 pub mod order;
 pub mod packs;
 pub mod plural;
@@ -89,4 +90,5 @@ pub fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'sta
         .chain(computer7::STRINGS)
         .chain(home7::STRINGS)
         .chain(apps7::STRINGS)
+        .chain(network7::STRINGS)
 }

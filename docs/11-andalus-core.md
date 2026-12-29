@@ -76,7 +76,8 @@ helper only executes these types, with their arguments validated.
 Other tweak fields:
 
 - `risk` holds the badges shown in the UI: root, package, removal, service, file, firewall, desktop, kernel, boot.
-- `when_installed` means the tweak only applies when those packages are installed or about to be.
+- `when_installed` means the tweak only applies when those packages are installed or about to be;
+  `when_one_installed` names packages of which one is enough (LocalSend: AUR or Flatpak).
 - `requires_apps` lists catalog apps the tweak needs, such as the AUR theme apps of the desktop
   tweaks. While the tweak still has something to do, the plan adds them, with "needed by <tweak>",
   plus paru when they come from the AUR. A tweak whose checks all pass adds nothing: whatever it

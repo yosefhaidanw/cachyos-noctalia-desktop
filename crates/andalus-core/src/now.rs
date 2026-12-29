@@ -460,10 +460,10 @@ mod tests {
 
     /// The others, by the first reason.
     const WAIT: &[(Wait, &str)] = &[
-        (Wait::Root, "brave-debloat keyd-win-search numlock-on ntsync gamemode-group gpu-control-lact performance-power cachyos-services scx-loader firewall-lan-sharing bluetooth drivers look-login-stock look-login-match look-login-breeze look-boot-bgrt look-boot-cachyos look-boot-cachyos-anim look-boot-spinner"),
+        (Wait::Root, "brave-debloat keyd-win-search numlock-on ntsync gamemode-group gpu-control-lact performance-power cachyos-services scx-loader firewall-lan-sharing firewall-on firewall-kdeconnect firewall-localsend firewall-steam firewall-minecraft firewall-sunshine bluetooth drivers dual-gpu-games look-login-stock look-login-match look-login-breeze look-boot-bgrt look-boot-cachyos look-boot-cachyos-anim look-boot-spinner"),
         (Wait::Removes, "remove-orphans look-fastfetch-stock"),
         (Wait::Bundle, "andalus-desktop kde-settings"),
-        (Wait::Service, "shortcut-guard desktop-refresh"),
+        (Wait::Service, "shortcut-guard desktop-refresh game-power"),
         (Wait::Unsure, "kde-desktop-basics"),
         (Wait::Script, "brave-user andalus-wallpapers noctalia-shell desktop-dotfiles gtk-apps-match unified-window-buttons win11-icons icon-overrides brand-app-icons thunar-explorer windows-shortcuts alt-f4-power desktop-menu launcher-cleanup default-apps andalus-desktop-app look-colors-materialyou look-colors-materialyou-light look-files-thunar look-gtk-adw-dark look-gtk-adw-light look-icons-andalus look-icons-andalus-light"),
     ];

@@ -88,7 +88,11 @@ mod frame;
 #[allow(dead_code)]
 mod glance;
 mod glyph;
+#[allow(dead_code)]
+mod handset;
 mod i18n;
+// (its new parts are for the page "Phone" that is built next)
+#[allow(dead_code)]
 mod kdeconnect;
 mod kdepages;
 mod kit;
@@ -104,6 +108,9 @@ mod mock;
 mod gone;
 mod now;
 mod mode;
+// (the page "Internet" that uses it is built next)
+#[allow(dead_code)]
+mod nm;
 mod pic;
 mod power;
 mod preview;
@@ -111,6 +118,8 @@ mod rail;
 mod relight;
 mod render;
 mod restart;
+#[allow(dead_code)]
+mod remote;
 mod runner;
 mod shelf;
 mod shot;
