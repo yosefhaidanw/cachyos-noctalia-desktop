@@ -19,12 +19,12 @@ pub struct Part {
     pub tweaks: &'static [&'static str],
     /// the pages of KDE's settings that belong here
     pub kde: &'static [&'static str],
-    /// where its repairs are listed (a group of the troubleshooter; "": none)
-    pub fix: &'static str,
+    /// what can go wrong with it: symptoms (data/troubleshoot/symptoms.toml), the likeliest first
+    pub fix: &'static [&'static str],
 }
 
 const fn part(id: &'static str, name: &'static str, page: &'static str, at: &'static str) -> Part {
-    Part { id, name, page, at, sections: &[], tweaks: &[], kde: &[], fix: "" }
+    Part { id, name, page, at, sections: &[], tweaks: &[], kde: &[], fix: &[] }
 }
 
 impl Part {
@@ -42,7 +42,7 @@ impl Part {
     const fn kde(self, kde: &'static [&'static str]) -> Part {
         Part { kde, ..self }
     }
-    const fn fix(self, fix: &'static str) -> Part {
+    const fn fix(self, fix: &'static [&'static str]) -> Part {
         Part { fix, ..self }
     }
 }
@@ -65,9 +65,9 @@ pub static PLACES: [Place; 10] = [
         name: "page.apps",
         icon: "apps",
         parts: &[
-            part("get", "or.get", "center-apps", "").kde(&["kcm_app-permissions"]).fix("updates"),
+            part("get", "or.get", "center-apps", "").kde(&["kcm_app-permissions"]).fix(&["get-app", "app-crash"]),
             part("defaults", "or.defaults", THING, "defaults").kde(&["kcm_componentchooser", "kcm_filetypes"]),
-            part("startup", "or.startup", "startup", "").tweaks(&["hello-autostart-off"]).fix("boot"),
+            part("startup", "or.startup", "startup", "").tweaks(&["hello-autostart-off"]).fix(&["slow-start", "app-crash"]),
             part("browser", "or.browser", "tweaks", "browser").tweaks(&["brave-debloat", "brave-user"]),
             part("windows", "or.windows", "windows", ""),
         ],
@@ -77,16 +77,16 @@ pub static PLACES: [Place; 10] = [
         name: "or.look",
         icon: "look",
         parts: &[
-            part("colors", "or.colors", "center-look", "colors").sections(&["colors"]).fix("desktop"),
-            part("taskbar", "or.taskbar", "center-look", "taskbar").sections(&["taskbar"]).tweaks(&["noctalia-shell", "desktop-menu", "desktop-refresh", "launcher-cleanup"]).fix("desktop"),
-            part("windows-look", "or.wins", "center-look", "windows-look").sections(&["buttons", "switcher"]).tweaks(&["unified-window-buttons"]).fix("desktop"),
-            part("icons", "or.icons", "center-look", "icons").sections(&["icons", "cursor"]).tweaks(&["icon-overrides", "brand-app-icons"]).fix("desktop"),
-            part("fonts", "or.fonts", "center-look", "fonts").sections(&["fonts"]).fix("system"),
-            part("effects", "or.effects", "center-look", "effects").sections(&["effects"]).fix("desktop"),
-            part("inside", "or.inside", "center-look", "inside").sections(&["style", "gtk", "files", "terminal"]).tweaks(&["thunar-explorer", "desktop-dotfiles"]).fix("desktop"),
-            part("login", "or.login", "center-look", "login").sections(&["login"]).fix("boot"),
-            part("access", "or.access", "tweaks", "access").tweaks(&["less-motion", "sticky-keys", "slow-double-click", "find-pointer"]).fix("input"),
-            part("whole", "or.whole", "tweaks", "whole").tweaks(&["andalus-desktop", "kde-desktop-basics", "andalus-wallpapers", "andalus-desktop-app"]).fix("desktop"),
+            part("colors", "or.colors", "center-look", "colors").sections(&["colors"]).fix(&["desktop-gone"]),
+            part("taskbar", "or.taskbar", "center-look", "taskbar").sections(&["taskbar"]).tweaks(&["noctalia-shell", "desktop-menu", "desktop-refresh", "launcher-cleanup"]).fix(&["desktop-gone"]),
+            part("windows-look", "or.wins", "center-look", "windows-look").sections(&["buttons", "switcher"]).tweaks(&["unified-window-buttons"]).fix(&["desktop-gone"]),
+            part("icons", "or.icons", "center-look", "icons").sections(&["icons", "cursor"]).tweaks(&["icon-overrides", "brand-app-icons"]).fix(&["desktop-gone", "thumbnails"]),
+            part("fonts", "or.fonts", "center-look", "fonts").sections(&["fonts"]).fix(&["letters", "screen-wrong"]),
+            part("effects", "or.effects", "center-look", "effects").sections(&["effects"]).fix(&["desktop-gone"]),
+            part("inside", "or.inside", "center-look", "inside").sections(&["style", "gtk", "files", "terminal"]).tweaks(&["thunar-explorer", "desktop-dotfiles"]).fix(&["desktop-gone"]),
+            part("login", "or.login", "center-look", "login").sections(&["login"]).fix(&["no-start"]),
+            part("access", "or.access", "tweaks", "access").tweaks(&["less-motion", "sticky-keys", "slow-double-click", "find-pointer"]).fix(&["keyboard", "mouse"]),
+            part("whole", "or.whole", "tweaks", "whole").tweaks(&["andalus-desktop", "kde-desktop-basics", "andalus-wallpapers", "andalus-desktop-app"]).fix(&["desktop-gone"]),
         ],
     },
     Place {
@@ -94,14 +94,14 @@ pub static PLACES: [Place; 10] = [
         name: "page.devices",
         icon: "dev",
         parts: &[
-            part("screens", "dev.screens", "devices", "screens").fix("display"),
-            part("night", "ev.night", "devices", "rest-night").fix("display"),
-            part("sound", "or.sound", THING, "sound").kde(&["kcm_pulseaudio"]).fix("sound"),
-            part("keyboard", "dev.keyboard", "devices", "keyboard").fix("input"),
-            part("mouse", "ev.mouse_tab", "devices", "mouse").fix("input"),
-            part("bluetooth", "or.bluetooth", THING, "bluetooth").tweaks(&["bluetooth"]).kde(&["kcm_bluetooth"]).fix("bluetooth"),
-            part("printers", "or.printers", THING, "printers").kde(&["kcm_printer_manager"]).fix("printers"),
-            part("mine", "dev.mine", "devices", "mine").fix("input"),
+            part("screens", "dev.screens", "devices", "screens").fix(&["black-flicker", "screen-wrong", "second-screen"]),
+            part("night", "ev.night", "devices", "rest-night").fix(&["screen-wrong"]),
+            part("sound", "or.sound", THING, "sound").kde(&["kcm_pulseaudio"]).fix(&["no-sound", "crackle", "mic", "bt-sound"]),
+            part("keyboard", "dev.keyboard", "devices", "keyboard").fix(&["keyboard"]),
+            part("mouse", "ev.mouse_tab", "devices", "mouse").fix(&["mouse", "keyboard"]),
+            part("bluetooth", "or.bluetooth", THING, "bluetooth").tweaks(&["bluetooth"]).kde(&["kcm_bluetooth"]).fix(&["bt-pair", "bt-sound", "controller"]),
+            part("printers", "or.printers", THING, "printers").kde(&["kcm_printer_manager"]).fix(&["printer"]),
+            part("mine", "dev.mine", "devices", "mine").fix(&["mouse", "keyboard"]),
         ],
     },
     Place {
@@ -109,8 +109,8 @@ pub static PLACES: [Place; 10] = [
         name: "or.network",
         icon: "net",
         parts: &[
-            part("net", "or.net", THING, "net").kde(&["kcm_networkmanagement", "kcm_mobile_hotspot", "kcm_proxy"]).fix("network"),
-            part("phone", "or.phone", "phone", "").fix("network"),
+            part("net", "or.net", THING, "net").kde(&["kcm_networkmanagement", "kcm_mobile_hotspot", "kcm_proxy"]).fix(&["no-internet", "wifi"]),
+            part("phone", "or.phone", "phone", "").fix(&["no-internet", "wifi"]),
             part("firewall", "or.firewall", THING, "firewall").tweaks(&["firewall-lan-sharing"]).kde(&["kcm_firewall"]),
         ],
     },
@@ -119,9 +119,9 @@ pub static PLACES: [Place; 10] = [
         name: "page.games",
         icon: "game",
         parts: &[
-            part("play", "or.play", "games", "").fix("games"),
-            part("gaming", "or.gaming", "tweaks", "gaming").tweaks(&["ntsync", "mangohud-config", "gamemode-group"]).fix("games"),
-            part("eac", "or.eac", "eac", "").fix("games"),
+            part("play", "or.play", "games", "").fix(&["game-slow", "game-start", "controller"]),
+            part("gaming", "or.gaming", "tweaks", "gaming").tweaks(&["ntsync", "mangohud-config", "gamemode-group"]).fix(&["game-slow", "game-start", "controller"]),
+            part("eac", "or.eac", "eac", "").fix(&["game-slow", "game-start", "controller"]),
         ],
     },
     Place {
@@ -129,12 +129,12 @@ pub static PLACES: [Place; 10] = [
         name: "or.pc",
         icon: "cpu",
         parts: &[
-            part("parts", "or.parts", "perf", "").fix("system"),
-            part("heat", "or.heat", "sensors", "").fix("system"),
-            part("space", "or.space", "space", "").tweaks(&["remove-orphans"]).fix("system"),
-            part("speed", "or.speed", "tweaks", "performance").tweaks(&["performance-power", "cachyos-services", "scx-loader"]).fix("system"),
-            part("power", "or.power", "devices", "rest-sleep").fix("boot"),
-            part("drivers", "or.drivers", THING, "drivers").tweaks(&["drivers", "gpu-control-lact"]).fix("games"),
+            part("parts", "or.parts", "perf", "").fix(&["slow-pc", "freeze"]),
+            part("heat", "or.heat", "sensors", "").fix(&["hot-loud", "freeze"]),
+            part("space", "or.space", "space", "").tweaks(&["remove-orphans"]).fix(&["disk-full"]),
+            part("speed", "or.speed", "tweaks", "performance").tweaks(&["performance-power", "cachyos-services", "scx-loader"]).fix(&["slow-pc", "freeze"]),
+            part("power", "or.power", "devices", "rest-sleep").fix(&["no-wake", "battery", "shutdown"]),
+            part("drivers", "or.drivers", THING, "drivers").tweaks(&["drivers", "gpu-control-lact"]).fix(&["black-flicker", "game-slow", "since-update"]),
         ],
     },
     Place {
@@ -142,7 +142,7 @@ pub static PLACES: [Place; 10] = [
         name: "or.undo",
         icon: "log",
         parts: &[
-            part("new", "or.updates", "updates", "").fix("updates"),
+            part("new", "or.updates", "updates", "").fix(&["update-fails", "since-update", "no-start"]),
             part("changed", "or.changed", "history", ""),
             part("copies", "or.copies", "safety", ""),
             part("setups", "or.setups", "profiles", ""),
@@ -270,9 +270,9 @@ mod tests {
         for s in look.sections.iter().filter(|s| look.choices.iter().any(|c| c.section == s.id)) {
             assert_eq!(all().filter(|(_, p)| p.sections.contains(&s.id.as_str())).count(), 1, "{}", s.id);
         }
-        let text = std::fs::read_to_string(data().join("troubleshoot/manifest.toml")).unwrap();
-        for (_, p) in all().filter(|(_, p)| !p.fix.is_empty()) {
-            assert!(text.contains(&format!("[[group]]\nid = \"{}\"", p.fix)), "{}", p.fix);
+        let text = std::fs::read_to_string(data().join("troubleshoot/symptoms.toml")).unwrap();
+        for f in all().flat_map(|(_, p)| p.fix) {
+            assert!(text.contains(&format!("[[symptom]]\nid = \"{f}\"\n")), "{f}");
         }
         for k in all().flat_map(|(_, p)| p.kde) {
             assert!(crate::kdepages::PAGES.iter().any(|p| p.id == *k), "{k}");

@@ -65,35 +65,15 @@ struct Ui {
 
 // ---------------------------------------------------------------------------------- finding it
 
-/// Lower case, the Arabic letters people type either way made one, only letters and digits apart.
-fn plain(s: &str) -> String {
-    s.to_lowercase()
-        .chars()
-        .filter(|c| !matches!(c, '\u{064B}'..='\u{0652}' | '\u{0640}' | '\u{200E}' | '\u{200F}'))
-        .map(|c| match c {
-            'أ' | 'إ' | 'آ' => 'ا',
-            'ى' => 'ي',
-            'ة' => 'ه',
-            c if c.is_alphanumeric() || c == '+' => c,
-            _ => ' ',
-        })
-        .collect()
-}
-
-/// Is every typed word the beginning of one of these words (the Arabic article may be missing)?
-fn fits(q: &str, hay: &str) -> bool {
-    let hay = plain(hay);
-    let words: Vec<&str> = hay.split_whitespace().collect();
-    let bare = |w: &str| w.strip_prefix("ال").filter(|r| r.chars().count() > 2).unwrap_or(w).to_string();
-    plain(q).split_whitespace().all(|x| words.iter().any(|w| w.starts_with(x) || bare(w).starts_with(&bare(x))))
-}
-
-fn program_words(p: &Program) -> String {
-    format!("{} {} {}", p.name, p.ar, p.find)
-}
-
-fn place_words(p: &Place) -> String {
-    format!("{} {} {}", p.name.get(Lang::En), p.name.get(Lang::Ar), p.find)
+/// What fits, the best first: the programs, the places by their numbers, and whether a place fits
+/// best. By the same rules as the search over everything.
+fn found<'a>(g: &'a Guide, q: &str) -> (Vec<&'a Program>, Vec<usize>, bool) {
+    let words: Vec<(String, String)> = g.programs.iter().map(|p| (format!("{}\n{}", p.name, p.ar), p.find.clone())).chain(g.places.iter().map(|p| (format!("{}\n{}", p.name.get(Lang::En), p.name.get(Lang::Ar)), p.find.clone()))).collect();
+    let n = g.programs.len();
+    let all = crate::find::fitting(q, &words);
+    let place_first = all.first().is_some_and(|i| *i >= n);
+    let (apps, places): (Vec<usize>, Vec<usize>) = all.into_iter().partition(|i| *i < n);
+    (apps.into_iter().map(|i| &g.programs[i]).collect(), places.into_iter().map(|i| i - n).collect(), place_first)
 }
 
 /// What the search over everything knows of this page: its id, its name in the window's language,
@@ -443,18 +423,19 @@ impl Ui {
             }
             return self.sync();
         }
-        let apps: Vec<&Program> = self.guide.programs.iter().filter(|p| fits(&q, &program_words(p))).collect();
-        let places: Vec<usize> = (0..self.guide.places.len()).filter(|i| fits(&q, &place_words(&self.guide.places[*i]))).collect();
-        if !apps.is_empty() {
-            head(tr("wn.found_apps"));
-            for p in &apps {
-                self.shelf.put(&self.program(p));
-            }
-        }
-        if !places.is_empty() {
-            head(tr("wn.found_places"));
-            for i in &places {
-                self.shelf.put(&self.place(*i));
+        let (apps, places, place_first) = found(&self.guide, &q);
+        // (what fits best stands on top, whichever of the two it is)
+        for show_places in [place_first, !place_first] {
+            if show_places && !places.is_empty() {
+                head(tr("wn.found_places"));
+                for i in &places {
+                    self.shelf.put(&self.place(*i));
+                }
+            } else if !show_places && !apps.is_empty() {
+                head(tr("wn.found_apps"));
+                for p in &apps {
+                    self.shelf.put(&self.program(p));
+                }
             }
         }
         if apps.is_empty() && places.is_empty() {
@@ -993,8 +974,8 @@ mod tests {
     #[test]
     fn found_in_both_languages_however_it_is_typed() {
         let g = Guide::load().unwrap();
-        let apps = |q: &str| g.programs.iter().filter(|p| fits(q, &program_words(p))).map(|p| p.id.as_str()).collect::<Vec<_>>();
-        let places = |q: &str| g.places.iter().filter(|p| fits(q, &place_words(p))).map(|p| p.id.as_str()).collect::<Vec<_>>();
+        let apps = |q: &str| found(&g, q).0.iter().map(|p| p.id.as_str()).collect::<Vec<_>>();
+        let places = |q: &str| found(&g, q).1.iter().map(|i| g.places[*i].id.as_str()).collect::<Vec<_>>();
         for q in ["photosh", "فوتوشوب", "PHOTOSHOP", "adobe photo"] {
             assert!(apps(q).contains(&"photoshop"), "{q}");
         }
@@ -1004,6 +985,36 @@ mod tests {
         assert!(places(".exe").contains(&"exe") && places("c:").contains(&"drives"));
         assert!(places("سلة").contains(&"recycle-bin"));
         assert!(apps("xyzzy").is_empty() && places("xyzzy").is_empty());
+    }
+
+    /// Questions as people ask them; the right answer stands among the first three.
+    #[test]
+    fn questions_find_their_answer() {
+        let g = Guide::load().unwrap();
+        let all: Vec<(String, String)> = g.programs.iter().map(|p| (format!("{}\n{}", p.name, p.ar), p.find.clone())).chain(g.places.iter().map(|p| (format!("{}\n{}", p.name.get(Lang::En), p.name.get(Lang::Ar)), p.find.clone()))).collect();
+        let ids: Vec<&str> = g.programs.iter().map(|p| p.id.as_str()).chain(g.places.iter().map(|p| p.id.as_str())).collect();
+        let count = |text: &str| {
+            let lines: Vec<(&str, &str)> = text.lines().filter_map(|l| l.split_once('\t')).collect();
+            let wrong: Vec<String> = lines
+                .iter()
+                .filter_map(|(right, q)| {
+                    assert!(right.split('|').all(|r| ids.contains(&r)), "{right}");
+                    let v: Vec<&str> = crate::find::fitting(q, &all).into_iter().take(3).map(|i| ids[i]).collect();
+                    (!right.split('|').any(|r| v.contains(&r))).then(|| format!("{q}: {v:?}, not {right}"))
+                })
+                .collect();
+            (lines.len(), wrong)
+        };
+        let (n, wrong) = count(include_str!("windows-questions.tsv"));
+        assert!(n >= 20 && wrong.len() * 100 <= n * 10, "{wrong:#?}");
+        // ANDALUS_QUESTIONS=<file.tsv>: others
+        if let Ok(f) = std::env::var("ANDALUS_QUESTIONS") {
+            let (n, wrong) = count(&std::fs::read_to_string(f).unwrap());
+            println!("{} of {n} right", n - wrong.len());
+            if std::env::var_os("ANDALUS_SHOW").is_some() {
+                println!("{wrong:#?}");
+            }
+        }
     }
 
     #[test]
