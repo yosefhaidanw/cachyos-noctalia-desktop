@@ -1,6 +1,6 @@
 //! "My page": the layouts that belong to the person. The first is empty at first and holds what is
 //! put on it in the arranging screen (arrange.rs); more can be made, each with a name. The presets
-//! of layouts.toml are never written to.
+//! of layouts.toml are never written to (what is changed on them: edits.rs).
 //!
 //! In a page one arrangement serves every screen, and a screen can have one of its own.
 //!
@@ -317,24 +317,31 @@ fn load_from(p: &Path) -> Result<Page, String> {
 }
 
 fn save_to(p: &Path, page: &Page) -> Result<(), String> {
+    let old = load_from(p);
+    if p.exists() && old.as_ref() == Ok(page) {
+        return Ok(());
+    }
+    replace_file(p, Some(page.text()), old.is_ok())
+}
+
+/// `text` (None: nothing) in the place of a file; the one before is kept beside it.
+pub fn replace_file(p: &Path, text: Option<String>, readable: bool) -> Result<(), String> {
     let err = |e: std::io::Error| format!("{}: {e}", p.display());
     if let Some(d) = p.parent() {
         fs::create_dir_all(d).map_err(err)?;
     }
-    match load_from(p) {
-        Ok(old) if old == *page && p.exists() => return Ok(()),
-        Ok(_) if p.exists() => {
-            fs::copy(p, p.with_extension("toml.bak")).map_err(err)?;
-        }
-        Ok(_) => {}
+    if !readable {
         // not ours to lose: put aside under a name of its own
-        Err(_) => {
-            let aside = (1..).map(|n| p.with_extension(format!("broken-{n}.toml"))).find(|a| !a.exists()).unwrap();
-            fs::rename(p, aside).map_err(err)?;
-        }
+        let aside = (1..).map(|n| p.with_extension(format!("broken-{n}.toml"))).find(|a| !a.exists()).unwrap();
+        fs::rename(p, aside).map_err(err)?;
+    } else if p.exists() {
+        fs::copy(p, p.with_extension("toml.bak")).map_err(err)?;
     }
+    let Some(text) = text else {
+        return if p.exists() { fs::remove_file(p).map_err(err) } else { Ok(()) };
+    };
     let tmp = p.with_extension(format!("tmp-{}", std::process::id()));
-    fs::write(&tmp, page.text()).map_err(err)?;
+    fs::write(&tmp, text).map_err(err)?;
     fs::File::open(&tmp).and_then(|f| f.sync_all()).map_err(err)?;
     fs::rename(&tmp, p).map_err(err)
 }
@@ -342,6 +349,16 @@ fn save_to(p: &Path, page: &Page) -> Result<(), String> {
 /// The plugin a widget of Noctalia's comes from ("author/plugin:entry").
 fn plugin(kind: &str) -> Option<&str> {
     kind.split_once(':').map(|x| x.0).filter(|p| p.contains('/'))
+}
+
+/// The plugins that draw widgets of these kinds, and their own settings as a preset has them.
+pub fn plugins_of<'a>(kinds: impl Iterator<Item = &'a str>, presets: &[Layout]) -> (Vec<String>, Table) {
+    let mut plugins: Vec<String> = kinds.filter_map(plugin).map(String::from).collect();
+    plugins.sort();
+    plugins.dedup();
+    let known = |p: &String| presets.iter().find_map(|l| l.raw.get("plugin_settings")?.get(p)).cloned();
+    let settings = plugins.iter().filter_map(|p| Some((p.clone(), known(p)?))).collect();
+    (plugins, settings)
 }
 
 /// A page as a layout like the presets, so that it is applied, shown and kept on several
@@ -352,15 +369,7 @@ pub fn layout(id: &str, page: &Page, presets: &[Layout], scr: &[Screen]) -> Layo
     raw.insert("widget".into(), list(&page.all));
     let own: Table = scr.iter().filter_map(|s| Some((s.connector.clone(), list(page.own.get(&s.id)?)))).collect();
     let shown = page.all.iter().chain(page.own.values().flatten());
-    let mut plugins: Vec<String> = shown.filter_map(|i| plugin(&i.kind)).map(String::from).collect();
-    plugins.sort();
-    plugins.dedup();
-    let mut settings = Table::new();
-    for p in &plugins {
-        if let Some(v) = presets.iter().find_map(|l| l.raw.get("plugin_settings")?.get(p)) {
-            settings.insert(p.clone(), v.clone());
-        }
-    }
+    let (plugins, settings) = plugins_of(shown.map(|i| i.kind.as_str()), presets);
     if !settings.is_empty() {
         raw.insert("plugin_settings".into(), Value::Table(settings));
     }

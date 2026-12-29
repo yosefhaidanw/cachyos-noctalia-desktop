@@ -40,7 +40,7 @@ pub const SPECS: [Spec; 4] = [
     Spec { launcher: "andalus-desktop-wallpapers.desktop", page: "wallpapers", keys: "Meta+Alt+W", code: QT_META | QT_ALT | 0x57, en: "Wallpapers", ar: "الخلفيات" },
     Spec { launcher: "andalus-desktop-layouts.desktop", page: "layouts", keys: "Meta+Alt+L", code: QT_META | QT_ALT | 0x4c, en: "Desktop layouts", ar: "تخطيطات سطح المكتب" },
     Spec { launcher: "andalus-desktop-bars.desktop", page: "bars", keys: "Meta+Alt+B", code: QT_META | QT_ALT | 0x42, en: "Taskbars", ar: "أشرطة المهام" },
-    Spec { launcher: "andalus-desktop-widgets.desktop", page: "widgets", keys: "Meta+Alt+E", code: QT_META | QT_ALT | 0x45, en: "Your own widgets", ar: "ودجتاتك الخاصة" },
+    Spec { launcher: "andalus-desktop-widgets.desktop", page: "widgets", keys: "Meta+Alt+E", code: QT_META | QT_ALT | 0x45, en: "Change the widgets", ar: "تعديل الودجتس" },
 ];
 
 /// "Meta+Alt+W" as people read it on a PC keyboard: "Win + Alt + W".

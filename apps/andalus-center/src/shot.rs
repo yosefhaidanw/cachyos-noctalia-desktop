@@ -400,7 +400,7 @@ fn keys(win: &gtk::ApplicationWindow) {
         if let Some(i) = way.iter().position(|w| *w == f) {
             // (round to the start is right; anywhere else the focus is caught on the page)
             if i > 0 {
-                eprintln!("keys: caught: from {} back to {}", way.last().map(&name).unwrap_or_default(), name(&f));
+                eprintln!("keys: caught: from {} back to {}", way.last().map(name).unwrap_or_default(), name(&f));
             }
             break;
         }

@@ -301,168 +301,53 @@ settings = { refresh_interval = 30, show_translation = true, translation_edition
 [[layout]]
 id = "dashboard"
 name = "Dashboard"
-description = "Glass cards: clock, calendar, gauges, graphs, top processes"
-description_ar = "بطاقات زجاجية: ساعة وتقويم ومؤشرات ورسوم وأعلى العمليات"
+description = "What is going on: player, network and drives; clock and calendar; top apps"
+description_ar = "كل ما يجري أمامك: المشغّل والشبكة والأقراص، والساعة والتقويم، وأكثر التطبيقات استخدامًا"
 icon = "utilities-system-monitor"
+# Three columns, all drawn by Andalus Studio (src/widgets.rs): two cards of one size with the time
+# between them. Nothing is shown twice: load, temperatures, memory and uptime are on "Top apps"
+# (right), what it does not tell is on "At a glance" (left).
+
+[[layout.widget]]
+id = "glance"
+type = "andalus:glance"
+cx = 480
+cy = 700
+w = 760
+h = 800
+settings = { lang = "en" }
 
 [[layout.widget]]
 id = "time"
-type = "clock"
-cx = 470
-cy = 260
-w = 620
-h = 190
-settings = { background = false, clock_style = "digital", format = "{:%H:%M}", font_family = "Inter Display", shadow = true }
+type = "andalus:clock"
+cx = 1280
+cy = 390
+w = 700
+h = 180
 
 [[layout.widget]]
 id = "date"
-type = "clock"
-cx = 470
-cy = 385
-w = 620
+type = "andalus:date"
+cx = 1280
+cy = 536
+w = 640
 h = 52
-settings = { background = false, clock_style = "digital", format = "{:%A, %d %B %Y}", color = "primary", font_family = "Inter Display", shadow = true }
+settings = { lang = "en" }
 
 [[layout.widget]]
 id = "calendar"
-type = "calendar"
-cx = 470
-cy = 720
-w = 460
-h = 400
-settings = { background = true, background_opacity = 0.5, background_radius = 24, show_events = false, show_week_numbers = false, font_family = "Inter Display" }
-
-[[layout.widget]]
-id = "g-cpu"
-type = "sysmon"
-cx = 1090
-cy = 240
-w = 150
-h = 170
-settings = { stat = "cpu_usage", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
-
-[[layout.widget]]
-id = "gl-cpu"
-type = "label"
-cx = 1090
-cy = 352
-w = 150
-h = 28
-settings = { title = "CPU", description = "", color = "on_surface", background = false, opacity = 0.65, font_family = "Inter Display", shadow = true }
-
-[[layout.widget]]
-id = "g-gpu"
-type = "sysmon"
-cx = 1260
-cy = 240
-w = 150
-h = 170
-settings = { stat = "gpu_usage", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
-
-[[layout.widget]]
-id = "gl-gpu"
-type = "label"
-cx = 1260
-cy = 352
-w = 150
-h = 28
-settings = { title = "GPU", description = "", color = "on_surface", background = false, opacity = 0.65, font_family = "Inter Display", shadow = true }
-
-[[layout.widget]]
-id = "g-ram"
-type = "sysmon"
-cx = 1430
-cy = 240
-w = 150
-h = 170
-settings = { stat = "ram_pct", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
-
-[[layout.widget]]
-id = "gl-ram"
-type = "label"
-cx = 1430
-cy = 352
-w = 150
-h = 28
-settings = { title = "RAM", description = "", color = "on_surface", background = false, opacity = 0.65, font_family = "Inter Display", shadow = true }
-
-[[layout.widget]]
-id = "g-cputemp"
-type = "sysmon"
-cx = 1090
-cy = 500
-w = 150
-h = 170
-settings = { stat = "cpu_temp", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
-
-[[layout.widget]]
-id = "gl-cputemp"
-type = "label"
-cx = 1090
-cy = 612
-w = 150
-h = 28
-settings = { title = "CPU °C", description = "", color = "on_surface", background = false, opacity = 0.65, font_family = "Inter Display", shadow = true }
-
-[[layout.widget]]
-id = "g-gputemp"
-type = "sysmon"
-cx = 1260
-cy = 500
-w = 150
-h = 170
-settings = { stat = "gpu_temp", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
-
-[[layout.widget]]
-id = "gl-gputemp"
-type = "label"
-cx = 1260
-cy = 612
-w = 150
-h = 28
-settings = { title = "GPU °C", description = "", color = "on_surface", background = false, opacity = 0.65, font_family = "Inter Display", shadow = true }
-
-[[layout.widget]]
-id = "g-vram"
-type = "sysmon"
-cx = 1430
-cy = 500
-w = 150
-h = 170
-settings = { stat = "gpu_vram", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
-
-[[layout.widget]]
-id = "gl-vram"
-type = "label"
-cx = 1430
-cy = 612
-w = 150
-h = 28
-settings = { title = "VRAM", description = "", color = "on_surface", background = false, opacity = 0.65, font_family = "Inter Display", shadow = true }
-
-[[layout.widget]]
-id = "graph-cpugpu"
-type = "sysmon"
-cx = 1260
-cy = 760
-w = 510
-h = 150
-settings = { stat = "cpu_usage", stat2 = "gpu_usage", display = "graph", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
-
-[[layout.widget]]
-id = "graph-net"
-type = "sysmon"
-cx = 1260
-cy = 930
-w = 510
-h = 150
-settings = { stat = "net_rx", stat2 = "net_tx", display = "graph", network_speed_compact = true, background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
+type = "andalus:calendar"
+cx = 1280
+cy = 850
+w = 526
+h = 500
+settings = { lang = "en" }
 
 [[layout.widget]]
 id = "processes"
-type = "andalus:top"   # drawn by Andalus Studio (src/widgets.rs)
-cx = 2000
-cy = 590
+type = "andalus:top"
+cx = 2080
+cy = 700
 w = 760
 h = 800
 settings = { lang = "en" }

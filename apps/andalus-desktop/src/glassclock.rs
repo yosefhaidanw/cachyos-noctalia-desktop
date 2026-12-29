@@ -27,18 +27,25 @@ pub struct GlassClock {
     plate: Option<(String, gdk::Texture, graphene::Rect)>,
 }
 
-pub struct Frame {
+pub struct Frame<'a> {
     pub w: f64,
     pub h: f64,
     pub s: f64,
     /// its middle
     pub cx: f64,
     pub cy: f64,
+    /// the person's own font ("" = the clock's)
+    pub font: &'a str,
     pub color: [f64; 3],
     pub bass: f64,
     pub treble: f64,
     pub now: i64,
     pub moving: bool,
+}
+
+/// The digits' font: the person's own before the clock's.
+fn face(own: &str, px: f64) -> String {
+    if own.is_empty() { format!("Inter Display Bold {px}px") } else { format!("{own},Inter Display Bold {px}px") }
 }
 
 fn ease_out_back(t: f64) -> f64 {
@@ -182,11 +189,11 @@ impl GlassClock {
         let native = widget.native()?;
         let renderer = native.renderer()?;
         let sc = native.surface().map_or(1.0, |s| s.scale()).max(1.0);
-        let still = Frame { w: f.w, h: f.h, s: f.s, cx: f.cx, cy: f.cy, color: f.color, bass: 0.0, treble: 0.0, now: f.now, moving: false };
+        let still = Frame { w: f.w, h: f.h, s: f.s, cx: f.cx, cy: f.cy, font: f.font, color: f.color, bass: 0.0, treble: 0.0, now: f.now, moving: false };
         let s = f.s;
         let px = (330.0 * s).round();
-        let font = format!("Inter Display Bold {px}px");
-        let (_, lr) = self.layout(widget, &format!("g|0|{px}"), "0", &font, -0.03 * px, true).pixel_extents();
+        let font = face(f.font, px);
+        let (_, lr) = self.layout(widget, &format!("g|0|{font}"), "0", &font, -0.03 * px, true).pixel_extents();
         let (adv, lh) = (lr.width() as f64, lr.height() as f64);
         let total = 4.0 * adv + 0.42 * px;
         let top = f.cy - lh / 2.0;
@@ -211,9 +218,9 @@ impl GlassClock {
     fn draw_live(&mut self, widget: &gtk::Widget, snap: &gtk::Snapshot, f: &Frame, breathe: f64, sway: f64, colon: f64) {
         let s = f.s;
         let px = (330.0 * s).round();
-        let font = format!("Inter Display Bold {px}px");
+        let font = face(f.font, px);
         // ── glyph placement: H H : M M, tabular digits, our own colon
-        let zero = self.layout(widget, &format!("g|0|{px}"), "0", &font, -0.03 * px, true);
+        let zero = self.layout(widget, &format!("g|0|{font}"), "0", &font, -0.03 * px, true);
         let (_, lr) = zero.pixel_extents();
         let adv = lr.width() as f64;
         let lh = lr.height() as f64;
@@ -252,7 +259,7 @@ impl GlassClock {
             if a <= 0.003 {
                 continue;
             }
-            let l = self.layout(widget, &format!("g|{c}|{px}"), &c.to_string(), &font, -0.03 * px, true);
+            let l = self.layout(widget, &format!("g|{c}|{font}"), &c.to_string(), &font, -0.03 * px, true);
             lays.push((l, x, top + dy, a));
         }
         // colon: two discs, a soft beat each second while moving, steady otherwise

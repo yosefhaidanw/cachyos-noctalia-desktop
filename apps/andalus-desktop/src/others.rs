@@ -3,7 +3,7 @@
 //!
 //! On the arranging screen they show as a picture made here: only Noctalia can draw the real one.
 use crate::layouts::Layout;
-use crate::widgets::{self, Group, Item, PREFIX};
+use crate::widgets::{self, Def, Group, Input, Item, Opt, PREFIX};
 use crate::{i18n::t, page, visual};
 use toml::{Table, Value};
 
@@ -34,6 +34,146 @@ pub fn name(kind: &str) -> &'static str {
             _ => t("Noctalia widget", "ودجت من Noctalia"),
         },
     }
+}
+
+const fn pick(key: &'static str, en: &'static str, ar: &'static str, of: &'static [(&'static str, &'static str, &'static str)]) -> Opt {
+    Opt { key, en, ar, input: Input::Pick(of) }
+}
+
+const HOURS: Opt = pick("hours", "Hours", "الساعات", &[("24", "24 hours", "24 ساعة"), ("12", "12 hours", "12 ساعة")]);
+
+/// What can be chosen for a plugin's widget: in our words on the page (`native` puts them into the
+/// plugin's own). Only what the plugin itself offers.
+static PLUGINS: &[Def] = &[
+    Def {
+        id: "styrish/modernclock:clock", en: "Spaced weekday", ar: "يوم متباعد الحروف", group: Group::Time, size: (1100.0, 300.0), min: (80.0, 40.0), needs: &[],
+        opts: &[
+            Opt { key: "font", en: "The day's font", ar: "خط اليوم", input: Input::Font(false) },
+            pick("color", "The day's colour", "لون اليوم", widgets::COLORS_WHITE),
+            pick("small_color", "Colour of the date and time", "لون التاريخ والوقت", widgets::COLORS_WHITE),
+            HOURS,
+        ],
+    },
+    Def {
+        id: "nirusaki/clearclock:desktop", en: "Large clear clock", ar: "ساعة كبيرة واضحة", group: Group::Time, size: (1200.0, 460.0), min: (80.0, 40.0), needs: &[],
+        opts: &[
+            Opt { key: "font", en: "The clock's font", ar: "خط الساعة", input: Input::Font(false) },
+            pick("color", "The clock's colour", "لون الساعة", widgets::COLORS_WHITE),
+            Opt { key: "date_font", en: "The date's font", ar: "خط التاريخ", input: Input::Font(false) },
+            pick("small_color", "The date's colour", "لون التاريخ", widgets::COLORS_WHITE),
+            HOURS,
+        ],
+    },
+    Def {
+        id: "mezoahmedii/quranwidget:quranwidget", en: "Verse of the Quran", ar: "آية من القرآن", group: Group::Personal, size: (1100.0, 500.0), min: (80.0, 40.0), needs: &[],
+        opts: &[pick("under", "Under the verse", "تحت الآية", &[("ar.muyassar", "At-Tafsir Al-Muyassar", "التفسير الميسر"), ("ar.jalalayn", "Tafsir al-Jalalayn", "تفسير الجلالين"), ("en.sahih", "In English", "بالإنجليزية"), ("none", "Nothing", "لا شيء")])],
+    },
+];
+
+/// The choices for a widget that a plugin draws.
+pub fn def(kind: &str) -> Option<&'static Def> {
+    PLUGINS.iter().find(|d| d.id == kind)
+}
+
+/// A colour's name in our lists as a plugin wants it.
+fn hex(name: &str) -> String {
+    match name {
+        "accent" => {
+            let c = crate::app::accent_from_theme();
+            let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+            format!("#{:02X}{:02X}{:02X}", b(c.red()), b(c.green()), b(c.blue()))
+        }
+        "white" | "" => "#FFFFFF".into(),
+        h => h.into(),
+    }
+}
+
+/// Our words in a plugin's widget become the plugin's own. Returns what it keeps for all of its
+/// widgets together.
+pub fn native(w: &mut Value) -> Table {
+    let mut all = Table::new();
+    let kind = w.get("type").and_then(|t| t.as_str()).unwrap_or("").to_string();
+    let (Some(d), Some(st)) = (def(&kind), w.get_mut("settings").and_then(|s| s.as_table_mut())) else { return all };
+    let mut got: Vec<(&str, String)> = vec![];
+    for o in d.opts {
+        if let Some(Value::String(v)) = st.remove(o.key) {
+            let good = match &o.input {
+                Input::Font(_) => crate::fonts::is_name(&v),
+                Input::Pick(of) => of.iter().any(|x| x.0 == v),
+                _ => false,
+            };
+            if good {
+                got.push((o.key, v));
+            }
+        }
+    }
+    let twelve = |v: &str| Value::Boolean(v != "12");
+    for (k, v) in got {
+        match (d.id.split('/').next(), k) {
+            (Some("styrish"), "font") => {
+                if let Some(f) = font_file(&v) {
+                    all.insert("day_font_path".into(), f.into());
+                }
+            }
+            (Some("styrish"), "color") => {
+                all.insert("day_font_color".into(), hex(&v).into());
+            }
+            (Some("styrish"), "small_color") => {
+                all.insert("date_font_color".into(), hex(&v).into());
+                all.insert("time_font_color".into(), hex(&v).into());
+            }
+            (Some("styrish"), _) => {
+                all.insert("use_24_hour_format".into(), twelve(&v));
+            }
+            (Some("nirusaki"), "font") => {
+                st.insert("clockFontFamily".into(), v.into());
+            }
+            (Some("nirusaki"), "date_font") => {
+                st.insert("dateFontFamily".into(), v.into());
+            }
+            (Some("nirusaki"), "color") => {
+                st.insert("clockFontColor".into(), hex(&v).into());
+            }
+            (Some("nirusaki"), "small_color") => {
+                st.insert("dateFontColor".into(), hex(&v).into());
+            }
+            (Some("nirusaki"), _) => {
+                st.insert("clockUse24hFormat".into(), twelve(&v));
+            }
+            _ => {
+                st.insert("show_translation".into(), Value::Boolean(v != "none"));
+                if v != "none" {
+                    st.insert("translation_edition".into(), v.into());
+                }
+            }
+        }
+    }
+    all
+}
+
+/// A plugin's own settings in a layout, with what was chosen on its widget there.
+pub fn plugin_settings(plugin: &str, made: &Value, l: &Layout) -> Value {
+    let mut t = made.as_table().cloned().unwrap_or_default();
+    let own = l.raw.get("screen").and_then(|s| s.as_table()).into_iter().flat_map(|s| s.values()).filter_map(|v| v.as_array());
+    for w in l.raw.get("widget").and_then(|w| w.as_array()).into_iter().chain(own).flatten() {
+        if w.get("type").and_then(|t| t.as_str()).is_some_and(|k| k.split_once(':').is_some_and(|k| k.0 == plugin)) {
+            t.extend(native(&mut w.clone()));
+        }
+    }
+    Value::Table(t)
+}
+
+/// The file of an installed font (this plugin reads files only). Asked once for each.
+fn font_file(family: &str) -> Option<String> {
+    static KNOWN: std::sync::Mutex<Vec<(String, Option<String>)>> = std::sync::Mutex::new(vec![]);
+    let mut k = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(x) = k.iter().find(|x| x.0 == family) {
+        return x.1.clone();
+    }
+    let safe: String = family.chars().flat_map(|c| if ['-', ':', ',', '\\'].contains(&c) { vec!['\\', c] } else { vec![c] }).collect();
+    let f = andalus_core::system::output("fc-match", &["-f", "%{file}", &safe], 5).map(|f| f.trim().to_string()).filter(|f| f.starts_with('/'));
+    k.push((family.into(), f.clone()));
+    f
 }
 
 /// The preset that has a widget of this kind, and its settings there.
@@ -73,20 +213,52 @@ pub fn gallery(group: Group, presets: &[Layout]) -> Vec<Item> {
         .collect()
 }
 
-/// A preset's widgets for one's own page: those of Noctalia's that we have ourselves become ours,
-/// so that they can be changed on the page; the rest stay as they are.
-pub fn copy_of(l: &Layout) -> Vec<Item> {
-    let mut out: Vec<Item> = vec![];
+/// A widget of a preset as it can be changed.
+#[derive(Clone, Debug)]
+pub struct Part {
+    pub item: Item,
+    /// the widgets of layouts.toml it stands for: itself, its label, its copy for depth
+    pub of: Vec<String>,
+    /// or what of the layout's `visual`: "clock", "wave", "card", "card2"
+    pub visual: &'static str,
+}
+
+/// A preset taken apart: those of Noctalia's that we have ourselves become ours, so that they can be
+/// changed; the rest stay as they are.
+pub fn parts(l: &Layout) -> Vec<Part> {
     let there = page::items(l.raw.get("widget"));
+    let mut out: Vec<Part> = vec![];
+    let mut loose: Vec<&Item> = vec![];
     for i in &there {
-        if let Some(mut n) = converted(i, &there) {
-            n.id = page::new_id(&out, &n.kind);
-            out.push(n);
+        match converted(i, &there) {
+            Some(mut n) => {
+                n.id = i.id.clone();
+                out.push(Part { item: n, of: vec![i.id.clone()], visual: "" });
+            }
+            None => loose.push(i),
         }
     }
-    for mut n in visuals(l) {
-        n.id = page::new_id(&out, &n.kind);
-        out.push(n);
+    // a label or a copy belongs to the nearest one of what it is for
+    for i in loose {
+        let far = |p: &Part| there.iter().filter(|t| p.of[0] == t.id).map(|t| (t.cx - i.cx).hypot(t.cy - i.cy)).fold(f64::MAX, f64::min);
+        let like = |p: &&mut Part| p.item.kind == if i.kind == "label" { "andalus:gauge" } else { "andalus:clock" };
+        if let Some(p) = out.iter_mut().filter(like).min_by(|a, b| far(a).total_cmp(&far(b))) {
+            p.of.push(i.id.clone());
+        }
+    }
+    for (which, mut item) in visuals(l) {
+        item.id = format!("visual-{which}");
+        out.push(Part { item, of: vec![], visual: which });
+    }
+    out
+}
+
+/// A preset's widgets for one's own page.
+pub fn copy_of(l: &Layout) -> Vec<Item> {
+    let mut out: Vec<Item> = vec![];
+    for p in parts(l) {
+        let id = page::new_id(&out, &p.item.kind);
+        out.push(Item { id, ..p.item });
     }
     out
 }
@@ -145,9 +317,9 @@ fn converted(i: &Item, all: &[Item]) -> Option<Item> {
                 // its name, a label of its own below, is part of ours
                 let mut n = ours("gauge", i, &[("stat", stat)])?;
                 if n.w > n.h * 1.5 {
-                    n.w = 150.0;
-                    n.h = 150.0 / 0.9;
-                    n.cy += 40.0;
+                    n.settings.insert("style".into(), "pill".into());
+                    n.cy += (n.w * 0.46 - n.h) / 2.0;
+                    n.h = n.w * 0.46;
                 }
                 Some(n)
             }
@@ -158,26 +330,26 @@ fn converted(i: &Item, all: &[Item]) -> Option<Item> {
 }
 
 /// What the Studio itself draws on a preset.
-fn visuals(l: &Layout) -> Vec<Item> {
+fn visuals(l: &Layout) -> Vec<(&'static str, Item)> {
     let Some(c) = l.raw.get("visual").and_then(visual::Cfg::from_toml) else { return vec![] };
     let at = |id: &str, [cx, cy, w, h]: [f64; 4], settings: &[(&str, &str)]| ours(id, &Item { id: String::new(), kind: String::new(), cx, cy, w, h, settings: Table::new() }, settings);
     let mut out = vec![];
     if c.clock {
-        out.extend(at("glass", [c.clock_cx, c.clock_y, GLASS.0 * c.clock_size, GLASS.1 * c.clock_size], &[]));
+        out.extend(at("glass", [c.clock_cx, c.clock_y, GLASS.0 * c.clock_size, GLASS.1 * c.clock_size], &[("font", &c.clock_font)]).map(|i| ("clock", i)));
     }
     if c.bars {
         let h = c.amplitude * BARS_ROOM;
-        out.extend(at("wave", [c.cx, c.y - c.amplitude - 8.0 + h / 2.0, c.width, h], &[]));
+        out.extend(at("wave", [c.cx, c.y - c.amplitude - 8.0 + h / 2.0, c.width, h], &[]).map(|i| ("wave", i)));
     } else if c.lines > 0 {
         let h = c.amplitude + SILK_ROOM;
-        out.extend(at("wave", [c.cx, c.y + 6.0 - h / 2.0, c.width, h], &[("style", "silk"), ("glow", if c.aura { "yes" } else { "" })]));
+        out.extend(at("wave", [c.cx, c.y + 6.0 - h / 2.0, c.width, h], &[("style", "silk"), ("glow", if c.aura { "yes" } else { "" })]).map(|i| ("wave", i)));
     }
     if !c.card.is_empty() {
-        out.extend(at(if c.card_style == "eq" { "music" } else { "system" }, c.card_box, &[]));
+        out.extend(at(if c.card_style == "eq" { "music" } else { "system" }, c.card_box, &[]).map(|i| ("card", i)));
     }
     if ["sound", "storage", "day"].contains(&c.card2.as_str()) {
         let color = l.raw.get("visual").and_then(|v| v.get("card2_color")).and_then(|v| v.as_str()).unwrap_or("");
-        out.extend(at(&c.card2, c.card2_box, &[("color", if c.card2 == "day" { color } else { "" })]));
+        out.extend(at(&c.card2, c.card2_box, &[("color", if c.card2 == "day" { color } else { "" })]).map(|i| ("card2", i)));
     }
     out
 }
@@ -221,22 +393,25 @@ pub fn visual_of(items: &[Item]) -> Option<Value> {
         v.insert("lines".into(), Value::Integer(if silk { 7 } else { 1 }));
         v.insert("aura".into(), Value::Boolean(i.get("glow") == "yes"));
     }
+    if let Some(f) = glass.map(|g| g.get("font")).filter(|f| !f.is_empty()) {
+        v.insert("clock_font".into(), f.into());
+    }
     v.insert("clock".into(), Value::Boolean(glass.is_some()));
     Some(Value::Table(v))
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
-    fn presets() -> Vec<Layout> {
+    pub fn presets() -> Vec<Layout> {
         let t: Table = include_str!("../../../dotfiles/.config/desktop-layouts/layouts.toml").parse().unwrap();
         let s = |v: &Value, k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
         t["layout"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|l| Layout { id: s(l, "id"), name: s(l, "name"), description: String::new(), description_ar: String::new(), icon: String::new(), plugins: vec![], raw: l.clone() })
+            .map(|l| Layout { id: s(l, "id"), name: s(l, "name"), description: String::new(), description_ar: String::new(), icon: String::new(), plugins: l.get("plugins").and_then(|p| p.as_array()).into_iter().flatten().filter_map(|p| p.as_str().map(String::from)).collect(), raw: l.clone() })
             .collect()
     }
 
@@ -277,6 +452,29 @@ mod tests {
             }
         }
         assert!(visual_of(&copy_of(&presets()[2])).is_none());
+    }
+
+    #[test]
+    fn a_plugin_gets_its_own_words() {
+        let l = presets().into_iter().find(|l| l.id == "clearclock").unwrap();
+        let mut w = l.raw["widget"][0].clone();
+        let as_made = w.clone();
+        assert!(native(&mut w).is_empty() && w == as_made);
+        let st = w["settings"].as_table_mut().unwrap();
+        st.extend([("font", "Rubik"), ("small_color", "#F2C46D"), ("hours", "12"), ("color", "red; rm")].map(|(k, v)| (k.to_string(), Value::from(v))));
+        native(&mut w);
+        let st = w["settings"].as_table().unwrap();
+        assert_eq!((st["clockFontFamily"].as_str(), st["dateFontColor"].as_str(), st["clockUse24hFormat"].as_bool(), st["clockFontColor"].as_str()), (Some("Rubik"), Some("#F2C46D"), Some(false), Some("#F4F6F8")));
+        assert!(!st.contains_key("font") && !st.contains_key("hours"));
+        // one that keeps its settings for all of its widgets
+        let mut l = presets().into_iter().find(|l| l.id == "mond").unwrap();
+        let of = |l: &Layout| plugin_settings("styrish/modernclock", &l.raw["plugin_settings"]["styrish/modernclock"].clone(), l);
+        assert_eq!(of(&l), l.raw["plugin_settings"]["styrish/modernclock"]);
+        l.raw["widget"][0]["settings"].as_table_mut().unwrap().insert("color".into(), "#F2C46D".into());
+        assert_eq!((of(&l)["day_font_color"].as_str(), of(&l)["day_font_size"].as_integer()), (Some("#F2C46D"), Some(96)));
+        for d in PLUGINS {
+            assert!(OTHERS.iter().any(|o| o.kind == d.id && o.size == d.size), "{}", d.id);
+        }
     }
 
     #[test]

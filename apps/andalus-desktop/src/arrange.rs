@@ -12,7 +12,7 @@ use crate::i18n::{self, t};
 use crate::page::{self, Page};
 use crate::screens::{self, Scope, Screen};
 use crate::widgets::{self, Def, Frame, Group, Input, Item, Scene, DEFS};
-use crate::{app, battery, cities, desk, feed, layouts, noctalia, paths, share, todo};
+use crate::{app, battery, cities, desk, edits, feed, layouts, noctalia, paths, share, todo};
 use gtk::subclass::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -130,10 +130,7 @@ fn keep_in(i: &mut Item) {
 
 /// The smallest size, and whether the shape is kept.
 fn limits(i: &Item) -> ((f64, f64), bool) {
-    match widgets::def(&i.kind) {
-        Some(d) => (d.min, !d.free()),
-        None => ((80.0, 40.0), false),
-    }
+    (i.min(), widgets::def(&i.kind).is_some_and(|d| !d.free()))
 }
 
 /// `from` with the corner (sx, sy ∈ {-1, 1}) moved by (dx, dy); the opposite corner stays.
@@ -209,6 +206,8 @@ pub struct BoardImp {
     redo: RefCell<Vec<Vec<Item>>>,
     /// the option being changed: its steps (letters typed) are undone together
     step: RefCell<String>,
+    /// a ready-made layout's widgets as they were made
+    base: RefCell<Vec<Item>>,
     told: Told,
 }
 
@@ -508,7 +507,9 @@ impl Board {
             self.choose(Some(o.id.clone()));
             return;
         }
-        i.id = page::new_id(&there, &i.kind);
+        // (nor the name of one that was taken off a layout: that can come back)
+        let taken: Vec<Item> = there.iter().chain(self.imp().base.borrow().iter()).cloned().collect();
+        i.id = page::new_id(&taken, &i.kind);
         (i.cx, i.cy) = at.unwrap_or_else(|| free_place(&there, i.w, i.h, avoid));
         let id = i.id.clone();
         self.change(|l| l.push(i));
@@ -521,6 +522,22 @@ impl Board {
         let Some(i) = self.chosen() else { return };
         self.change(|l| l.retain(|o| o.id != i.id));
         self.choose(None);
+    }
+
+    /// The chosen one as it was made, when it is not.
+    fn as_made(&self) -> Option<Item> {
+        let i = self.chosen()?;
+        let base = self.imp().base.borrow();
+        let n = i.fresh(base.iter().find(|b| b.id == i.id), &if i.ours() { vec![] } else { layouts::presets() })?;
+        (n != i).then_some(n)
+    }
+
+    fn reset(&self) {
+        let Some(n) = self.as_made() else { return };
+        self.keep();
+        self.put(n);
+        self.say(Said::Chosen);
+        self.say(Said::Changed);
     }
 
     fn duplicate(&self) {
@@ -570,6 +587,10 @@ impl Board {
         }
         if i.settings == old {
             return;
+        }
+        // (a gauge in a line has another shape)
+        if let Some((sw, sh)) = i.shape().filter(|_| i.kind == "andalus:gauge" && key == "style") {
+            i.h = i.w * sh / sw;
         }
         let step = format!("{} {key}", i.id);
         if *self.imp().step.borrow() != step {
@@ -672,6 +693,15 @@ struct Arrange {
     /// the way there, with this page's name
     page_btn: gtk::Label,
     broken: gtk::Label,
+    /// only for one's own pages: a copy of a layout, and "Clear"
+    for_own: gtk::Box,
+    clear: gtk::Button,
+    /// only for a ready-made layout: all of it as it was made, and what was taken off it
+    for_made: gtk::Box,
+    all_back: gtk::Button,
+    gone: gtk::Box,
+    /// "As it was made", in the options of the chosen widget
+    reset: gtk::Button,
     /// the question in the panel's foot, and what can be answered
     asked: gtk::Label,
     answers: gtk::Box,
@@ -705,14 +735,31 @@ type State = (String, Page, Page);
 type Answer = Box<dyn FnOnce(&Rc<Arrange>)>;
 type Click = Box<dyn Fn(&Rc<Arrange>)>;
 
-/// Open it on the screen `on` (its connector), or the one in use, with the page `id`, or the one
-/// that is on that screen, or the one worked on last; asked again, it asks to close.
+/// One's own page, or a ready-made layout with what was changed on it.
+fn load_page(id: &str) -> Result<Page, String> {
+    match layouts::preset(id).filter(|_| edits::can(id)) {
+        Some(l) => edits::page_of(&l),
+        None => page::load(id),
+    }
+}
+
+/// A ready-made layout's widgets as they were made; none for one's own page.
+fn made(id: &str) -> Vec<Item> {
+    layouts::preset(id).filter(|_| edits::can(id)).map(|l| crate::others::parts(&l).into_iter().map(|p| p.item).collect()).unwrap_or_default()
+}
+
+fn title_of(id: &str, p: &Page) -> String {
+    if page::is_own(id) { page::title(id, p) } else { layouts::preset(id).map_or(id.into(), |l| l.name) }
+}
+
+/// Open it on the screen `on` (its connector), or the one in use, with the page or layout `id`, or
+/// the one that is on that screen, or the page worked on last; asked again, it asks to close.
 pub fn toggle(app: &gtk::Application, on: Option<String>, id: Option<String>) {
     match OPEN.with(|o| o.borrow().clone()) {
         Some(a) => a.leave(),
         None => {
             let state = id.map(|id| {
-                let p = page::load(&id).unwrap_or_default();
+                let p = load_page(&id).unwrap_or_else(|_| Page { all: made(&id), ..Page::default() });
                 (id, p.clone(), p)
             });
             let a = Arrange::new(app, on, true, state);
@@ -728,6 +775,15 @@ fn button(icon: &str, tip: &str) -> gtk::Button {
     b.set_tooltip_text(Some(tip));
     b.update_property(&[gtk::accessible::Property::Label(tip)]);
     b.set_valign(gtk::Align::Center);
+    b
+}
+
+fn wide(text: &str, tip: &str) -> gtk::Button {
+    let b = gtk::Button::with_label(text);
+    b.add_css_class("wide");
+    if !tip.is_empty() {
+        b.set_tooltip_text(Some(tip));
+    }
     b
 }
 
@@ -888,8 +944,8 @@ impl Arrange {
         let (id, page, saved) = state.unwrap_or_else(|| {
             let on = here.as_ref().map(|s| layouts::shown_on(&screens::load(), s, &layouts::current()));
             let ids = page::shelf().ids();
-            let id = on.filter(|i| ids.contains(i)).unwrap_or_else(|| page::shelf().latest());
-            let p = page::load(&id).unwrap_or_default();
+            let id = on.filter(|i| ids.contains(i) || edits::can(i) && layouts::preset(i).is_some()).unwrap_or_else(|| page::shelf().latest());
+            let p = load_page(&id).unwrap_or_else(|_| Page { all: made(&id), ..Page::default() });
             (id, p.clone(), p)
         });
         let page_btn = gtk::Label::new(None);
@@ -909,6 +965,12 @@ impl Arrange {
             share,
             page_btn,
             broken,
+            for_own: gtk::Box::new(gtk::Orientation::Vertical, 8),
+            clear: gtk::Button::with_label(t("Clear the page…", "أفرغ الصفحة…")),
+            for_made: gtk::Box::new(gtk::Orientation::Vertical, 8),
+            all_back: gtk::Button::with_label(t("Reset the whole layout…", "أعد التخطيط كله إلى الأصل…")),
+            gone: gtk::Box::new(gtk::Orientation::Vertical, 6),
+            reset: gtk::Button::with_label(t("Reset this widget", "أعد هذا الودجت إلى الأصل")),
             asked,
             answers,
             id: RefCell::new(id),
@@ -929,6 +991,7 @@ impl Arrange {
         let items = here.as_ref().map(|s| a.page.borrow().of(s).clone()).unwrap_or_else(|| a.page.borrow().all.clone());
         a.board.imp().items.replace(items);
         a.board.imp().scene.borrow_mut().page = a.id.borrow().clone();
+        a.board.imp().base.replace(made(&a.id.borrow()));
         a.fill_gallery(&gallery);
         a.named();
         a.told(Said::Chosen);
@@ -945,6 +1008,9 @@ impl Arrange {
                 }
             });
         };
+        on_click(&a.clear, |a| a.ask_clear());
+        on_click(&a.all_back, |a| a.ask_all_back());
+        on_click(&a.reset, |a| a.board.reset());
         on_click(&a.undo, |a| a.board.undo(true));
         on_click(&a.redo, |a| a.board.undo(false));
         on_click(&back, |a| a.go_back());
@@ -1068,6 +1134,74 @@ impl Arrange {
         self.undo.set_sensitive(!self.board.imp().undo.borrow().is_empty());
         self.redo.set_sensitive(!self.board.imp().redo.borrow().is_empty());
         self.empty.set_visible(self.board.imp().items.borrow().is_empty());
+        self.reset.set_sensitive(self.board.as_made().is_some());
+        self.clear.set_sensitive(!self.board.imp().items.borrow().is_empty());
+        self.see_gone();
+    }
+
+    /// What was taken off a ready-made layout, each with its way back.
+    fn see_gone(self: &Rc<Self>) {
+        let (now, base) = (self.board.items(), self.board.imp().base.borrow().clone());
+        self.all_back.set_sensitive(now != base);
+        while let Some(c) = self.gone.first_child() {
+            self.gone.remove(&c);
+        }
+        let off: Vec<Item> = base.into_iter().filter(|b| !now.iter().any(|i| i.id == b.id)).collect();
+        if off.is_empty() {
+            return;
+        }
+        self.gone.append(&label(t("Taken off this layout", "أُزيل من هذا التخطيط"), "group"));
+        for i in off {
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            let l = label(name_of(&i), "name");
+            l.set_hexpand(true);
+            row.append(&l);
+            let b = gtk::Button::with_label(t("Bring back", "أعده"));
+            b.add_css_class("choice");
+            b.update_property(&[gtk::accessible::Property::Label(&format!("{}: {}", t("Bring back", "أعده"), name_of(&i)))]);
+            let w = self.board.downgrade();
+            b.connect_clicked(move |_| {
+                if let Some(b) = w.upgrade() {
+                    let id = i.id.clone();
+                    b.change(|l| l.push(i.clone()));
+                    b.choose(Some(id));
+                }
+            });
+            row.append(&b);
+            self.gone.append(&row);
+        }
+        crate::panels::set_direction_deep(self.gone.upcast_ref());
+    }
+
+    /// An empty page again, once that is confirmed.
+    fn ask_clear(self: &Rc<Self>) {
+        let name = title_of(&self.id.borrow(), &self.page.borrow());
+        self.ask(
+            &t("Take everything off “{}”? Ctrl+Z brings it back while you are here.", "هل تزيل كل ما على «{}»؟ يعيده Ctrl+Z ما دمت هنا.").replace("{}", &name),
+            vec![
+                (t("Clear", "أفرغها"), "destructive-action", Box::new(|a| {
+                    a.board.choose(None);
+                    a.board.change(|i| i.clear());
+                })),
+                (t("Cancel", "إلغاء"), "", Box::new(|_| {})),
+            ],
+        );
+    }
+
+    /// The whole layout as it was made, once that is confirmed.
+    fn ask_all_back(self: &Rc<Self>) {
+        let name = title_of(&self.id.borrow(), &self.page.borrow());
+        self.ask(
+            &t("Put all of “{}” back as it was made? Your changes on it go; Ctrl+Z brings them back while you are here.", "هل تعيد «{}» كله كما صُنع؟ ستزول تغييراتك عليه، ويعيدها Ctrl+Z ما دمت هنا.").replace("{}", &name),
+            vec![
+                (t("Reset", "أعده"), "destructive-action", Box::new(|a| {
+                    a.board.choose(None);
+                    let base = a.board.imp().base.borrow().clone();
+                    a.board.change(|i| *i = base);
+                })),
+                (t("Cancel", "إلغاء"), "", Box::new(|_| {})),
+            ],
+        );
     }
 
     fn view(&self) -> String {
@@ -1128,8 +1262,12 @@ impl Arrange {
     /// This page's name on the way to "Your pages", and whether its file can be read.
     fn named(&self) {
         let id = self.id.borrow();
-        self.page_btn.set_text(&page::title(&id, &self.page.borrow()));
-        let bad = page::load(&id).err();
+        self.page_btn.set_text(&title_of(&id, &self.page.borrow()));
+        let own = page::is_own(&id);
+        self.for_own.set_visible(own);
+        self.for_made.set_visible(!own);
+        self.own.set_visible(own);
+        let bad = load_page(&id).err();
         if let Some(e) = &bad {
             eprintln!("andalus-desktop: my page: {e}");
         }
@@ -1139,7 +1277,7 @@ impl Arrange {
     fn show_pages(self: &Rc<Self>) {
         self.board.choose(None);
         self.fill_pages();
-        self.title.set_text(t("Your pages", "صفحاتك"));
+        self.title.set_text(t("Pages", "الصفحات"));
         self.stack.set_visible_child_name("pages");
         // (the keyboard goes on from this page's row)
         let mut c = self.pages.first_child();
@@ -1161,7 +1299,7 @@ impl Arrange {
         let f = Rc::new(RefCell::new(Some(f)));
         let g = f.clone();
         self.ask(
-            &t("Keep your changes on “{}”?", "هل تحفظ تغييراتك على «{}»؟").replace("{}", &page::title(&self.id.borrow(), &self.page.borrow())),
+            &t("Keep your changes on “{}”?", "هل تحفظ تغييراتك على «{}»؟").replace("{}", &title_of(&self.id.borrow(), &self.page.borrow())),
             vec![
                 (t("Keep", "احفظها"), "suggested-action", Box::new(move |a| {
                     if let Some(f) = f.take().filter(|_| a.keep()) {
@@ -1183,7 +1321,8 @@ impl Arrange {
 
     /// Another page into this window.
     fn open_page(self: &Rc<Self>, id: &str) {
-        let p = page::load(id).unwrap_or_default();
+        let p = load_page(id).unwrap_or_else(|_| Page { all: made(id), ..Page::default() });
+        self.board.imp().base.replace(made(id));
         self.id.replace(id.into());
         self.saved.replace(p.clone());
         self.board.imp().scene.borrow_mut().page = id.into();
@@ -1226,13 +1365,14 @@ impl Arrange {
                 }
             });
         };
-        let wide = |text: &str, tip: &str| {
-            let b = gtk::Button::with_label(text);
-            b.add_css_class("wide");
-            if !tip.is_empty() {
-                b.set_tooltip_text(Some(tip));
-            }
-            b
+        o.append(&label(t("Your pages", "صفحاتك"), "group"));
+        let go = |b: &gtk::Button, id: String| {
+            on_click(b, Box::new(move |a| {
+                if *a.id.borrow() != id {
+                    let id = id.clone();
+                    a.settled(move |a| a.open_page(&id));
+                }
+            }));
         };
         for id in &ids {
             let p = if *id == here { Ok(self.page.borrow().clone()) } else { shelf.load(id) };
@@ -1247,13 +1387,7 @@ impl Arrange {
                 b.add_css_class("here");
                 b.update_state(&[gtk::accessible::State::Selected(Some(true))]);
             }
-            let id = id.clone();
-            on_click(&b, Box::new(move |a| {
-                if *a.id.borrow() != id {
-                    let id = id.clone();
-                    a.settled(move |a| a.open_page(&id));
-                }
-            }));
+            go(&b, id.clone());
             b.set_margin_bottom(6);
             o.append(&b);
         }
@@ -1261,12 +1395,71 @@ impl Arrange {
         new.set_sensitive(ids.len() < page::PAGES);
         on_click(&new, Box::new(|a| a.settled(|a| a.add_page(Page::default()))));
         o.append(&new);
+        if page::is_own(&here) {
+            self.fill_this_page(&ids, &here);
+        }
 
-        // ── the page that is arranged now
+        // ── the ready-made layouts, each with what was changed on it
+        o.append(&label(t("Ready-made layouts", "التخطيطات الجاهزة"), "group"));
+        for l in layouts::presets().into_iter().filter(|l| edits::can(&l.id)) {
+            let changed = match l.id == here {
+                true => self.board.items() != *self.board.imp().base.borrow(),
+                false => edits::load(&l.id).is_ok_and(|e| !e.is_empty()),
+            };
+            let b = page_row(&l.name, if changed { t("Changed by you", "عدّلتَ عليه") } else { t("As it was made", "كما صُنع") }, paths::overlays_dirs().iter().map(|d| d.join(format!("{}.png", l.id))).find(|p| p.exists()).as_deref());
+            if l.id == here {
+                b.add_css_class("here");
+                b.update_state(&[gtk::accessible::State::Selected(Some(true))]);
+            }
+            go(&b, l.id);
+            b.set_margin_bottom(6);
+            o.append(&b);
+        }
+
+        // ── those that were removed
+        let removed = shelf.removed();
+        if !removed.is_empty() {
+            o.append(&label(t("Removed pages", "صفحات أُزيلت"), "group"));
+            for r in removed {
+                let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+                row.set_margin_bottom(6);
+                let when = glib::DateTime::from_unix_local(r.at as i64).ok().map(|d| widgets::date_text("short", i18n::is_arabic(), &d)).unwrap_or_default();
+                let l = two_lines(&r.name, &when);
+                l.set_hexpand(true);
+                row.append(&l);
+                let b = wide(t("Bring back", "أعدها"), "");
+                b.set_sensitive(ids.len() < page::PAGES);
+                let says = format!("{}: {}", t("Bring back", "أعدها"), r.name);
+                b.update_property(&[gtk::accessible::Property::Label(&says)]);
+                on_click(&b, Box::new(move |a| {
+                    let r = r.clone();
+                    a.settled(move |a| match page::shelf().bring_back(&r) {
+                        Ok(id) => a.open_page(&id),
+                        Err(e) => a.failed(t("The page could not be brought back", "تعذّرت إعادة الصفحة"), &e),
+                    });
+                }));
+                row.append(&b);
+                o.append(&row);
+            }
+        }
+        crate::panels::set_direction_deep(o.upcast_ref());
+    }
+
+    /// The part for the page of one's own that is arranged now: its name, a copy, away, as a file.
+    fn fill_this_page(self: &Rc<Self>, ids: &[String], here: &str) {
+        let (o, shelf) = (&self.pages, page::shelf());
+        let on_click = |b: &gtk::Button, f: Click| {
+            let w = Rc::downgrade(self);
+            b.connect_clicked(move |_| {
+                if let Some(a) = w.upgrade() {
+                    f(&a);
+                }
+            });
+        };
         o.append(&label(t("This page", "هذه الصفحة"), "group"));
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let name = gtk::Entry::new();
-        name.set_text(&page::title(&here, &self.page.borrow()));
+        name.set_text(&page::title(here, &self.page.borrow()));
         name.set_max_length(page::NAME as i32);
         name.set_hexpand(true);
         name.set_width_chars(8);
@@ -1288,7 +1481,7 @@ impl Arrange {
         row.append(&name);
         row.append(&ok);
         o.append(&row);
-        let readable = shelf.load(&here).is_ok();
+        let readable = shelf.load(here).is_ok();
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         row.set_homogeneous(true);
         row.set_margin_top(8);
@@ -1324,34 +1517,6 @@ impl Arrange {
         row.append(&out);
         row.append(&come);
         o.append(&row);
-
-        // ── those that were removed
-        let removed = shelf.removed();
-        if !removed.is_empty() {
-            o.append(&label(t("Removed pages", "صفحات أُزيلت"), "group"));
-            for r in removed {
-                let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-                row.set_margin_bottom(6);
-                let when = glib::DateTime::from_unix_local(r.at as i64).ok().map(|d| widgets::date_text("short", i18n::is_arabic(), &d)).unwrap_or_default();
-                let l = two_lines(&r.name, &when);
-                l.set_hexpand(true);
-                row.append(&l);
-                let b = wide(t("Bring back", "أعدها"), "");
-                b.set_sensitive(ids.len() < page::PAGES);
-                let says = format!("{}: {}", t("Bring back", "أعدها"), r.name);
-                b.update_property(&[gtk::accessible::Property::Label(&says)]);
-                on_click(&b, Box::new(move |a| {
-                    let r = r.clone();
-                    a.settled(move |a| match page::shelf().bring_back(&r) {
-                        Ok(id) => a.open_page(&id),
-                        Err(e) => a.failed(t("The page could not be brought back", "تعذّرت إعادة الصفحة"), &e),
-                    });
-                }));
-                row.append(&b);
-                o.append(&row);
-            }
-        }
-        crate::panels::set_direction_deep(o.upcast_ref());
     }
 
     /// A new page with this on it, and on to it; its name can be typed at once.
@@ -1589,12 +1754,12 @@ impl Arrange {
         // which page this is, and the way to the others
         let to = gtk::Button::new();
         to.add_css_class("wide");
-        to.set_tooltip_text(Some(t("Your pages: make, name, copy, remove", "صفحاتك: إنشاء وتسمية ونسخ وإزالة")));
+        to.set_tooltip_text(Some(t("Your pages, and the ready-made layouts to change", "صفحاتك، والتخطيطات الجاهزة لتعدّلها")));
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         self.page_btn.set_ellipsize(gtk::pango::EllipsizeMode::End);
         self.page_btn.set_xalign(0.0);
         self.page_btn.set_hexpand(true);
-        let more = gtk::Label::new(Some(t("Your pages", "صفحاتك")));
+        let more = gtk::Label::new(Some(t("Change", "تغيير")));
         more.add_css_class("count");
         row.append(&self.page_btn);
         row.append(&more);
@@ -1646,6 +1811,7 @@ impl Arrange {
         copy.set_label(t("Start from a copy of a layout", "ابدأ من نسخة من تخطيط جاهز"));
         copy.set_direction(gtk::ArrowType::Down);
         copy.add_css_class("copy");
+        copy.set_tooltip_text(Some(t("To change a layout itself, open it from the list above", "لتعديل التخطيط نفسه، افتحه من القائمة في الأعلى")));
         let pop = gtk::Popover::new();
         pop.add_css_class("arrange-pop");
         let names = gtk::Box::new(gtk::Orientation::Vertical, 2);
@@ -1670,7 +1836,15 @@ impl Arrange {
         names.append(&n);
         pop.set_child(Some(&names));
         copy.set_popover(Some(&pop));
-        g.append(&copy);
+        self.for_own.append(&copy);
+        self.clear.add_css_class("wide");
+        self.for_own.append(&self.clear);
+        g.append(&self.for_own);
+        self.for_made.append(&label(t("A ready-made layout: change what you like. Press a widget for its font, colour and the rest. The arrows above move this panel to the other side.", "تخطيط جاهز: غيّر فيه ما تحب. اضغط على أي ودجت لتغيّر خطه ولونه وغيرهما. السهمان في الأعلى ينقلان هذه اللوحة إلى الجهة الأخرى."), "note"));
+        self.all_back.add_css_class("wide");
+        self.for_made.append(&self.all_back);
+        self.for_made.append(&self.gone);
+        g.append(&self.for_made);
 
         let presets = layouts::load().map(|d| d.layouts).unwrap_or_default();
         let demo = Rc::new(feed::demo());
@@ -1775,17 +1949,18 @@ impl Arrange {
         }
         self.options_for.replace(i.id.clone());
         let o = &self.options;
-        if let Some(d) = widgets::def(&i.kind) {
+        if !i.ours() {
+            o.append(&label(t("Noctalia draws this one on the desktop; here you see its picture.", "يرسم Noctalia هذا الودجت على سطح المكتب، وتظهر هنا صورته."), "note"));
+            if i.kind == "weather" {
+                o.append(&label(t("The place is set in Noctalia's settings, under Weather.", "المكان يُضبط في إعدادات Noctalia، في قسم الطقس."), "note"));
+            }
+        }
+        if let Some(d) = widgets::opts_of(&i.kind) {
             // (the looks of "style" are in the list of fonts, where there is one with them)
             let listed = d.opts.iter().any(|o| matches!(o.input, Input::Font(true)));
             for opt in d.opts.iter().filter(|o| !(listed && o.key == "style")) {
                 o.append(&label(t(opt.en, opt.ar), "option"));
                 o.append(&self.control(i, d, opt));
-            }
-        } else {
-            o.append(&label(t("Noctalia draws this one on the desktop; here you see its picture.", "يرسم Noctalia هذا الودجت على سطح المكتب، وتظهر هنا صورته."), "note"));
-            if i.kind == "weather" {
-                o.append(&label(t("The place is set in Noctalia's settings, under Weather.", "المكان يُضبط في إعدادات Noctalia، في قسم الطقس."), "note"));
             }
         }
         if i.kind == "andalus:todo" {
@@ -1793,6 +1968,15 @@ impl Arrange {
             o.append(&self.ticks);
         }
         o.append(&label(t("This widget", "هذا الودجت"), "option"));
+        self.reset.add_css_class("choice");
+        self.reset.set_margin_bottom(6);
+        self.reset.set_tooltip_text(Some(if self.board.imp().base.borrow().iter().any(|b| b.id == i.id) {
+            t("Its font, colour, size and place as the layout was made  (Ctrl+R)", "خطه ولونه وحجمه ومكانه كما صُنع في التخطيط  (Ctrl+R)")
+        } else {
+            t("Its look and size as in the list; what you wrote in it stays  (Ctrl+R)", "شكله وحجمه كما في القائمة، ويبقى ما كتبته فيه  (Ctrl+R)")
+        }));
+        self.reset.set_sensitive(self.board.as_made().is_some());
+        o.append(&self.reset);
         let row = gtk::FlowBox::new();
         row.set_selection_mode(gtk::SelectionMode::None);
         row.set_max_children_per_line(2);
@@ -1883,11 +2067,11 @@ impl Arrange {
                 row.set_selection_mode(gtk::SelectionMode::None);
                 row.set_row_spacing(6);
                 row.set_column_spacing(6);
-                row.set_max_children_per_line(if key == "color" { 5 } else { 4 });
+                row.set_max_children_per_line(if key.ends_with("color") { 5 } else { 4 });
                 let now = i.get(key).to_string();
                 let mut first: Option<gtk::ToggleButton> = None;
                 for (n, (v, en, ar)) in of.iter().enumerate() {
-                    let b = if key == "color" {
+                    let b = if key.ends_with("color") {
                         let b = gtk::ToggleButton::new();
                         b.add_css_class("colour");
                         let hex = match *v {
@@ -2145,12 +2329,20 @@ impl Arrange {
         self.store();
         let p = self.page.borrow().clone();
         let id = self.id.borrow().clone();
-        if let Err(e) = page::shelf().save(&id, &p) {
-            self.failed(t("The page could not be kept", "تعذّر حفظ الصفحة"), &e);
-            return false;
-        }
+        let kept = match layouts::preset(&id).filter(|_| edits::can(&id)) {
+            Some(l) => edits::save(&l, &p).map(|e| e.is_empty()),
+            None => page::shelf().save(&id, &p).map(|_| self.board.items().is_empty()),
+        };
+        let plain = match kept {
+            Ok(p) => p,
+            Err(e) => {
+                self.failed(t("The page could not be kept", "تعذّر حفظ الصفحة"), &e);
+                return false;
+            }
+        };
+        // (an unchanged layout has its own picture)
         let card = card_of(&id);
-        if self.board.items().is_empty() {
+        if plain {
             let _ = std::fs::remove_file(card);
         } else {
             self.board.picture(&card);
@@ -2249,6 +2441,7 @@ impl Arrange {
             _ if typing => return glib::Propagation::Proceed,
             Key::z | Key::Z if ctrl => b.undo(!shift),
             Key::y if ctrl => b.undo(false),
+            Key::r | Key::R if ctrl => b.reset(),
             Key::d if ctrl => b.duplicate(),
             Key::Delete | Key::BackSpace | Key::KP_Delete => b.remove(),
             Key::Page_Up if b.chosen().is_some() && on_board => b.raise(true),
@@ -2321,7 +2514,12 @@ pub fn render(w: i32, h: i32, out: PathBuf, chosen: Option<String>) -> Result<()
     let result = Rc::new(RefCell::new(Err("not rendered".to_string())));
     let r2 = result.clone();
     app.connect_activate(move |app| {
-        let a = Arrange::new(app, None, false, None);
+        // (ANDALUS_ARRANGE_PAGE: another page or layout than the one in use)
+        let state = std::env::var("ANDALUS_ARRANGE_PAGE").ok().map(|id| {
+            let p = load_page(&id).unwrap_or_default();
+            (id, p.clone(), p)
+        });
+        let a = Arrange::new(app, None, false, state);
         a.win.set_decorated(false);
         a.win.set_default_size(w, h);
         a.win.present();
@@ -2329,6 +2527,8 @@ pub fn render(w: i32, h: i32, out: PathBuf, chosen: Option<String>) -> Result<()
             // (not a widget's id: the panel's "Your pages", a page to save, a file to open)
             Some("@pages") => a.show_pages(),
             Some("@save") => a.show_export(),
+            Some("@clear") => a.ask_clear(),
+            Some("@reset") => a.ask_all_back(),
             Some(f) if f.starts_with("@open:") => a.open_file(PathBuf::from(&f[6..])),
             _ => a.board.choose(chosen.clone()),
         }

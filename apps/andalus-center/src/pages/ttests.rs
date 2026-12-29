@@ -1402,7 +1402,7 @@ fn refresh_hz(w: &impl IsA<gtk::Widget>) -> Option<f64> {
     let surf = w.native()?.surface()?;
     let m = surf.display().monitor_at_surface(&surf)?;
     let r = m.refresh_rate();
-    (r > 0).then(|| r as f64 / 1000.0)
+    (r > 0).then_some(r as f64 / 1000.0)
 }
 
 const FPS_SECS: f64 = 6.0;

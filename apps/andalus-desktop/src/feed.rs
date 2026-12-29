@@ -114,7 +114,7 @@ impl Gpu {
 
     /// The mean since the last call (0..100).
     pub fn take(&mut self) -> Option<f64> {
-        let v = (self.n > 0).then(|| self.sum / self.n as f64).or(self.smi.as_ref().and_then(|s| s.1));
+        let v = (self.n > 0).then_some(self.sum / self.n as f64).or(self.smi.as_ref().and_then(|s| s.1));
         (self.sum, self.n) = (0.0, 0);
         v
     }
@@ -277,7 +277,7 @@ fn run() {
 /// A fixed picture of a busy evening, for the gallery and for screenshots.
 pub fn demo() -> Data {
     let wave = |a: f64, b: f64, k: f64| (0..HISTORY).map(|i| a + b * ((i as f64 * k).sin() * 0.6 + (i as f64 * k * 2.7).sin() * 0.4)).collect::<VecDeque<f64>>();
-    let app = |key: &str, name: &str, icon: &str, cpu: f64, gpu: f64, mem: u64| procs::App { key: key.into(), name: name.into(), icon: icon.into(), cpu, gpu: Some(gpu), mem: mem << 20, vram: 0, cpu_avg: cpu, gpu_avg: gpu };
+    let app = |key: &str, name: &str, icon: &str, cpu: f64, gpu: f64, mem: u64| procs::App { key: key.into(), name: name.into(), icon: icon.into(), cpu, gpu: Some(gpu), mem: mem << 20, vram: 0, cpu_avg: cpu, gpu_avg: gpu, procs: if key == procs::SYSTEM { vec![] } else { vec![(0, 0); 4] }, paused: key == "d" };
     let (disks, net) = sysstat::demo_disks();
     let mut stats = sysstat::demo();
     (stats.gpu, stats.gpu_temp) = (Some(0.64), Some(58.0));

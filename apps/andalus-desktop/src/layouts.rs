@@ -6,7 +6,7 @@
 //! one of its own (screens.rs keeps the choices). When screens come, go or change, `sync` puts
 //! only what is missing or misfit right; widgets the user moved (Win+Alt+E) stay as they are.
 use crate::screens::{self, Placed, Scope, Screen, Store};
-use crate::{noctalia, page, paths, widgets};
+use crate::{edits, noctalia, others, page, paths, widgets};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
@@ -76,7 +76,16 @@ fn num(v: Option<&Value>) -> f64 {
     }
 }
 
-pub fn load() -> Result<Doc, String> {
+/// The ready-made layouts as they were made, without the person's changes.
+pub fn presets() -> Vec<Layout> {
+    read().map(|r| r.1).unwrap_or_default()
+}
+
+pub fn preset(id: &str) -> Option<Layout> {
+    presets().into_iter().find(|l| l.id == id)
+}
+
+fn read() -> Result<(Value, Vec<Layout>), String> {
     let p = paths::layouts_file();
     let text = fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
     let root: Value = text.parse::<toml::Table>().map(Value::Table).map_err(|e| format!("{}: {e}", p.display()))?;
@@ -104,7 +113,23 @@ pub fn load() -> Result<Doc, String> {
         return Err(format!("no [[layout]] in {}", p.display()));
     }
     // the person's own pages come first; a preset cannot take their names
-    let presets: Vec<Layout> = layouts.into_iter().filter(|l| !page::is_own(&l.id)).collect();
+    Ok((root, layouts.into_iter().filter(|l| !page::is_own(&l.id)).collect()))
+}
+
+/// All there is to show: one's own pages, and the ready-made ones with what was changed on them.
+pub fn load() -> Result<Doc, String> {
+    let (root, made) = read()?;
+    let presets: Vec<Layout> = made
+        .iter()
+        .map(|l| match edits::load(&l.id) {
+            Ok(e) if edits::can(&l.id) => edits::apply(l, &e, &made),
+            Ok(_) => l.clone(),
+            Err(e) => {
+                eprintln!("andalus-desktop: changes on {}: {e}", l.id);
+                l.clone()
+            }
+        })
+        .collect();
     let layouts: Vec<Layout> = page::as_layouts(&presets).into_iter().chain(presets).collect();
     // `output = "auto"` (or missing) and `width`/`height` = 0 (or missing): the screens' own
     let output = root.get("output").and_then(|v| v.as_str()).unwrap_or("auto").to_string();
@@ -175,6 +200,9 @@ fn widgets_block(at: &[(Place, &Layout)], keep: &[(String, toml::Table)], head: 
     let widgets = |l: &Layout, p: &Place| {
         let mut w = page::on_screen(l, &p.output);
         w.retain(|w| !s(w, "type").starts_with(widgets::PREFIX));
+        w.iter_mut().for_each(|w| {
+            others::native(w);
+        });
         w
     };
     let mut ids: Vec<String> = at.iter().flat_map(|(p, l)| widgets(l, p).into_iter().map(move |w| format!("{}@{}", s(&w, "id"), p.output))).collect();
@@ -298,6 +326,7 @@ fn place_layouts(text: &str, at: &[(Place, &Layout)], keep: Option<&(Widgets, to
     for (_, l) in at {
         if let Some(ps) = l.raw.get("plugin_settings").and_then(|p| p.as_table()) {
             for (pid, tbl) in ps {
+                let tbl = &others::plugin_settings(pid, tbl, l);
                 let hdr = format!("[plugin_settings.\"{pid}\"]");
                 let mut body = format!("{hdr}\n");
                 if let Some(t) = tbl.as_table() {
@@ -350,25 +379,52 @@ fn one_at_a_time() -> Result<fs::File, String> {
 /// Plugins that our presets no longer use: what they showed is drawn by us now.
 const RETIRED: [&str; 1] = ["yahya637/process-monitor"];
 
-/// After an update: the widgets of a retired plugin leave the desktop, and the plugin stops, unless
-/// the shown layout still has them (an edited layouts.toml).
+/// Widgets of Noctalia's that a preset had once and that are drawn by us now, or are gone.
+const DROPPED: [(&str, &[&str]); 1] = [(
+    "dashboard",
+    &[
+        "time", "date", "calendar", "g-cpu", "gl-cpu", "g-gpu", "gl-gpu", "g-ram", "gl-ram", "g-cputemp", "gl-cputemp", "g-gputemp", "gl-gputemp",
+        "g-vram", "gl-vram", "graph-cpugpu", "graph-net",
+    ],
+)];
+
+/// Is this widget on the desktop one that an update left behind? `shown`: the layout on its screen.
+/// One that the person put there with Noctalia's editor has another name, and an edited layouts.toml
+/// that still has it keeps it.
+fn left_behind(id: &str, w: &toml::Table, shown: Option<&Layout>, still: bool) -> bool {
+    let kind = w.get("type").and_then(|t| t.as_str()).unwrap_or("");
+    if !still && RETIRED.iter().any(|r| kind.strip_prefix(r).is_some_and(|x| x.starts_with(':'))) {
+        return true;
+    }
+    let (Some(l), id) = (shown, id.split('@').next().unwrap_or(id)) else { return false };
+    let has = |x: &Value| s(x, "id") == id && !s(x, "type").starts_with(widgets::PREFIX);
+    DROPPED.iter().any(|(of, ids)| *of == l.id && ids.contains(&id)) && !l.raw.get("widget").and_then(|w| w.as_array()).is_some_and(|w| w.iter().any(has))
+}
+
+/// After an update: what the new presets no longer have leaves the desktop, and a retired plugin
+/// stops, unless a layout still has it (an edited layouts.toml).
 pub fn retire() -> Result<(), String> {
-    let old = |w: &toml::Table| w.get("type").and_then(|t| t.as_str()).is_some_and(|t| RETIRED.iter().any(|r| t.strip_prefix(r).is_some_and(|x| x.starts_with(':'))));
-    let there = |text: &str| read_widgets(text).is_some_and(|(w, _)| w.iter().any(|w| old(&w.1)));
-    if !there(&fs::read_to_string(paths::noctalia_settings()).unwrap_or_default()) || !noctalia::available() {
+    if !noctalia::available() {
         return Ok(());
     }
     let doc = load()?;
-    if doc.layouts.iter().any(|l| l.plugins.iter().any(|p| RETIRED.contains(&p.as_str()))) {
+    let still = doc.layouts.iter().any(|l| l.plugins.iter().any(|p| RETIRED.contains(&p.as_str())));
+    let _lock = one_at_a_time()?;
+    let (st, cur, scr) = (screens::load(), current(), screens::list());
+    // (a screen that is not there now: nobody knows which layout those are of)
+    let on = |out: &str| match scr.iter().find(|s| s.connector == out) {
+        Some(s) => doc.find(&shown_on(&st, s, &cur)),
+        None => doc.find(&cur).filter(|_| out.is_empty()),
+    };
+    let old = |w: &(String, toml::Table)| left_behind(&w.0, &w.1, on(output_of(&w.1)), still);
+    if !read_widgets(&fs::read_to_string(paths::noctalia_settings()).unwrap_or_default()).is_some_and(|(w, _)| w.iter().any(old)) {
         return Ok(());
     }
-    let _lock = one_at_a_time()?;
-    let (st, cur) = (screens::load(), current());
-    let shown: Vec<&Layout> = screens::list().iter().filter_map(|s| doc.find(&shown_on(&st, s, &cur))).collect();
+    let shown: Vec<&Layout> = scr.iter().filter_map(|s| doc.find(&shown_on(&st, s, &cur))).collect();
     with_plugins(&doc, &shown, || {
         write_settings(|text| {
             let (mut w, head) = read_widgets(text)?;
-            w.retain(|w| !old(&w.1));
+            w.retain(|w| !old(w));
             Some(place_layouts(text, &[], Some(&(w, head))))
         })
         .map(|_| ())
@@ -719,6 +775,24 @@ mod tests {
                 assert!(num(w.get("cx")) <= 1920.0 && num(w.get("cy")) <= 1080.0);
             }
         }
+    }
+
+    #[test]
+    fn an_update_takes_its_old_widgets_along() {
+        let d = doc();
+        let of = |k: &str| toml::Table::from_iter([("type".to_string(), Value::from(k))]);
+        let dash = d.find("dashboard");
+        for id in ["time@DP-3", "g-cpu", "graph-net@DP-3"] {
+            assert!(left_behind(id, &of("sysmon"), dash, false), "{id}");
+        }
+        // the person's own, another layout, a layouts.toml that still has it
+        assert!(!left_behind("widget-3@DP-3", &of("sysmon"), dash, false));
+        assert!(!left_behind("time@DP-3", &of("clock"), d.find("quran"), false) && !left_behind("time", &of("clock"), None, false));
+        let mut old = dash.unwrap().clone();
+        old.raw["widget"][1].as_table_mut().unwrap().insert("type".into(), "clock".into());
+        assert!(!left_behind("time@DP-3", &of("clock"), Some(&old), false) && left_behind("date@DP-3", &of("clock"), Some(&old), false));
+        let plug = of("yahya637/process-monitor:desktop");
+        assert!(left_behind("processes", &plug, None, false) && !left_behind("processes", &plug, None, true));
     }
 
     #[test]

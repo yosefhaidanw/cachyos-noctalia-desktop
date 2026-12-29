@@ -1,5 +1,5 @@
 //! Which apps use the computer now: processor, memory and graphics card, by *app* (as the person
-//! knows it: "ELDEN RING", not `eldenring.exe`, `wineserver` and eleven helpers). Read only, from
+//! knows it: "ELDEN RING", not `eldenring.exe`, `wineserver` and eleven helpers). Looking only reads
 //! /proc and /sys: nothing is started (but NVIDIA's own tool, on NVIDIA's own driver), stored or sent.
 //!
 //! What the numbers mean, so that they agree with each other:
@@ -15,6 +15,11 @@
 //!
 //! An app is what the desktop started as one: the systemd scope or service (`app-<id>@….service`),
 //! a Steam game by its number, a Wine program by its prefix; else the program's own name.
+//!
+//! The one thing here that acts is [`signal`]: it ends, pauses or resumes an app's processes when the
+//! person asked for it (appmenu.rs). A process is known by its number *and* its start, so another one
+//! that got the same number is never hit; only the person's own are touched, and never the
+//! desktop's parts.
 use gtk::gio;
 use gtk::prelude::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -41,7 +46,15 @@ pub struct App {
     /// the same over the last seconds: what the order of the list follows
     pub cpu_avg: f64,
     pub gpu_avg: f64,
+    /// its processes that can be closed or paused: the person's own, without the desktop's parts
+    /// (none: nothing can be done with it here)
+    pub procs: Vec<Id>,
+    /// all of them are paused
+    pub paused: bool,
 }
+
+/// A process: its number and when it started.
+pub type Id = (u32, u64);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Top {
@@ -110,6 +123,8 @@ fn read(p: impl AsRef<Path>) -> Option<String> {
 #[derive(Debug, PartialEq)]
 struct Stat {
     comm: String,
+    /// 'T' = paused
+    state: char,
     ppid: u32,
     ticks: u64,
     start: u64,
@@ -121,6 +136,7 @@ fn parse_stat(s: &str) -> Option<Stat> {
     let f: Vec<&str> = s.get(b + 1..)?.split_whitespace().collect();
     Some(Stat {
         comm: s.get(a + 1..b)?.to_string(),
+        state: f.first()?.chars().next()?,
         ppid: f.get(1)?.parse().ok()?,
         ticks: f.get(11)?.parse::<u64>().ok()? + f.get(12)?.parse::<u64>().ok()?,
         start: f.get(19)?.parse().ok()?,
@@ -251,6 +267,55 @@ const DESKTOP: &[&str] = &[
 
 /// Programs that run others: these say nothing about the app.
 const HOSTS: &[&str] = &["python", "node", "java", "bash", "sh", "zsh", "fish", "perl", "ruby", "deno", "bwrap", "ld-linux", "pressure-vessel", "electron", "steam-runtime", "env"];
+
+/// Is this program (its name as the kernel has it) a part of the desktop?
+fn is_part(comm: &str) -> bool {
+    comm.starts_with("andalus-deskt") || DESKTOP.iter().any(|d| comm.starts_with(d.get(..15).unwrap_or(d)))
+}
+
+/// What can be done with an app's processes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Do {
+    /// asked to end
+    End,
+    /// ended at once
+    Kill,
+    Pause,
+    Resume,
+}
+
+/// Do it to those of `procs` that are still the same ones; how many were reached.
+pub fn signal(procs: &[Id], what: Do) -> usize {
+    let sig = match what {
+        Do::End => libc::SIGTERM,
+        Do::Kill => libc::SIGKILL,
+        Do::Pause => libc::SIGSTOP,
+        Do::Resume => libc::SIGCONT,
+    };
+    let me = unsafe { libc::getuid() };
+    let one = |(pid, start): Id| {
+        if pid <= 1 || pid == std::process::id() {
+            return false;
+        }
+        // SAFETY: plain system calls with numbers; the descriptor is ours and is closed below.
+        // It holds on to this very process: what is checked after it is what gets the signal.
+        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::c_long, 0 as libc::c_long) } as libc::c_int;
+        if fd < 0 {
+            return false;
+        }
+        let same = read(format!("/proc/{pid}/stat")).as_deref().and_then(parse_stat).is_some_and(|s| s.start == start && !is_part(&s.comm));
+        let mine = read(format!("/proc/{pid}/status")).is_some_and(|s| parse_status(&s).1 == Some(me));
+        let done = same && mine && unsafe { libc::syscall(libc::SYS_pidfd_send_signal, fd as libc::c_long, sig as libc::c_long, std::ptr::null::<libc::siginfo_t>(), 0 as libc::c_long) } == 0;
+        unsafe { libc::close(fd) };
+        done
+    };
+    let n = procs.iter().filter(|p| one(**p)).count();
+    // (a paused program hears that it should end only once it runs again)
+    if what == Do::End {
+        signal(procs, Do::Resume);
+    }
+    n
+}
 
 fn file_name(p: &str) -> &str {
     p.rsplit(['/', '\\']).next().unwrap_or(p)
@@ -409,6 +474,9 @@ struct Proc {
     /// a Windows program's own name
     exe: String,
     mine: bool,
+    /// the person may close it: theirs, and not a part of the desktop
+    free: bool,
+    paused: bool,
     ticks: u64,
     born: Instant,
     /// its open graphics devices, and when they were looked for
@@ -416,7 +484,7 @@ struct Proc {
     looked: Option<Instant>,
 }
 
-type Key = (u32, u64);
+type Key = Id;
 
 #[derive(Default)]
 pub struct Procs {
@@ -489,11 +557,14 @@ impl Procs {
                 };
                 // (its time so far says nothing about now, unless it started since the last look)
                 let young = !first && self.known.len() > 8;
-                self.known.insert(key, Proc { owner, exe: program, mine: parse_status(&status).1 == Some(me), ticks: if young { 0 } else { st.ticks }, born: now, fds: vec![], looked: None });
+                let mine = parse_status(&status).1 == Some(me);
+                let free = mine && pid != std::process::id() && !is_part(&st.comm);
+                self.known.insert(key, Proc { owner, exe: program, mine, free, paused: false, ticks: if young { 0 } else { st.ticks }, born: now, fds: vec![], looked: None });
             }
             let p = self.known.get_mut(&key)?;
             let d = st.ticks.saturating_sub(p.ticks);
             p.ticks = st.ticks;
+            p.paused = st.state == 'T';
             if st.ppid == 2 || pid == 2 {
                 kernel += d;
                 continue;
@@ -568,6 +639,9 @@ impl Procs {
             vram: u64,
             /// the Windows program with the most memory that is not one of Windows' own
             wine: (u64, String),
+            procs: Vec<Id>,
+            /// so many of them are not paused
+            awake: usize,
         }
         let mut sums: HashMap<String, Sum> = HashMap::new();
         for (key, d) in &cpu {
@@ -579,8 +653,12 @@ impl Procs {
                 Owner::Wine(p) => format!("wine:{p}"),
                 Owner::Program(n) => format!("exe:{n}"),
             };
-            let s = sums.entry(id).or_insert_with(|| Sum { owner: p.owner.clone(), ticks: 0, mem: 0, cards: HashMap::new(), vram: 0, wine: Default::default() });
+            let s = sums.entry(id).or_insert_with(|| Sum { owner: p.owner.clone(), ticks: 0, mem: 0, cards: HashMap::new(), vram: 0, wine: Default::default(), procs: vec![], awake: 0 });
             s.ticks += d;
+            if p.free {
+                s.procs.push(*key);
+                s.awake += usize::from(!p.paused);
+            }
             let m = mem.get(key).copied().unwrap_or(0);
             s.mem += m;
             if !wine_helper(&p.exe) && m >= s.wine.0 {
@@ -593,8 +671,9 @@ impl Procs {
                 s.vram += vram;
             }
         }
-        let sys = sums.entry(SYSTEM.into()).or_insert_with(|| Sum { owner: Owner::System, ticks: 0, mem: 0, cards: HashMap::new(), vram: 0, wine: Default::default() });
+        let sys = sums.entry(SYSTEM.into()).or_insert_with(|| Sum { owner: Owner::System, ticks: 0, mem: 0, cards: HashMap::new(), vram: 0, wine: Default::default(), procs: vec![], awake: 0 });
         sys.ticks += kernel;
+        sys.procs.clear();
 
         // new apps get installed while we run
         if self.names_at.is_none_or(|t| now.duration_since(t) > Duration::from_secs(600)) {
@@ -615,6 +694,8 @@ impl Procs {
                 vram: s.vram,
                 cpu_avg: 0.0,
                 gpu_avg: 0.0,
+                paused: !s.procs.is_empty() && s.awake == 0,
+                procs: s.procs,
                 key,
             });
         }
@@ -687,7 +768,7 @@ mod tests {
     #[test]
     fn processes_are_parsed() {
         let s = "42 (a (b) c) S 7 1 1 0 -1 4194304 1 0 0 0 30 12 0 0 20 0 1 0 9876 1 2 3";
-        assert_eq!(parse_stat(s), Some(Stat { comm: "a (b) c".into(), ppid: 7, ticks: 42, start: 9876 }));
+        assert_eq!(parse_stat(s), Some(Stat { comm: "a (b) c".into(), state: 'S', ppid: 7, ticks: 42, start: 9876 }));
         assert_eq!(parse_stat("42 (x"), None);
         assert_eq!(parse_status("Name:\tx\nUid:\t1000\t1000\nRssAnon:\t  100 kB\nRssFile:\t 900 kB\nRssShmem:\t 20 kB\n"), (120 * 1024, Some(1000)));
     }
@@ -752,12 +833,40 @@ mod tests {
     }
 
     #[test]
+    fn only_the_very_process_is_reached() {
+        let mut c = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+        let state = |pid: u32| read(format!("/proc/{pid}/stat")).as_deref().and_then(parse_stat).unwrap();
+        let id = (c.id(), state(c.id()).start);
+        // another one's start: not this process
+        assert_eq!(signal(&[(id.0, id.1 + 1)], Do::Kill), 0);
+        assert!(c.try_wait().unwrap().is_none());
+        assert_eq!(signal(&[(1, 0), (std::process::id(), state(std::process::id()).start)], Do::Kill), 0);
+        let wait = |want: char| (0..100).any(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            state(id.0).state == want
+        });
+        assert_eq!(signal(&[id], Do::Pause), 1);
+        assert!(wait('T'));
+        assert_eq!(signal(&[id], Do::Resume), 1);
+        assert!(wait('S'));
+        // one that is paused ends too
+        signal(&[id], Do::Pause);
+        assert!(wait('T'));
+        assert_eq!(signal(&[id], Do::End), 1);
+        assert!(!c.wait().unwrap().success());
+        assert_eq!(signal(&[id], Do::End), 0);
+        assert!(is_part("kwin_wayland") && is_part("plasmashell") && is_part("NetworkManager") && is_part("andalus-desktop") && is_part("gmenudbusmenupr") && !is_part("firefox"));
+    }
+
+    #[test]
     fn this_computer() {
         let mut p = Procs::default();
         assert_eq!(p.look(None), None);
         std::thread::sleep(Duration::from_millis(400));
         let t = p.look(None).unwrap();
         assert!(t.apps.iter().any(|a| a.mem > 0));
+        assert!(t.apps.iter().filter(|a| a.key == SYSTEM).all(|a| a.procs.is_empty()));
+        assert!(t.apps.iter().all(|a| a.procs.iter().all(|p| p.0 != std::process::id())));
         let sum: f64 = t.apps.iter().map(|a| a.cpu).sum();
         assert!((0.0..=101.0).contains(&sum), "{sum}");
     }

@@ -100,7 +100,7 @@ pub(crate) fn rgba(c: [f64; 3], a: f64) -> gdk::RGBA {
     gdk::RGBA::new(c[0] as f32, c[1] as f32, c[2] as f32, a.clamp(0.0, 1.0) as f32)
 }
 
-fn mmss(us: i64) -> String {
+pub fn mmss(us: i64) -> String {
     let s = (us.max(0) / 1_000_000) as u64;
     format!("{}:{:02}", s / 60, s % 60)
 }

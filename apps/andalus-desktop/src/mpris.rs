@@ -16,6 +16,17 @@ pub struct NowPlaying {
     /// track length and position (µs), 0 when the player does not say
     pub length_us: i64,
     pub position_us: i64,
+    /// its name on the bus
+    pub player: String,
+}
+
+/// "PlayPause", "Next" or "Previous", said to this player.
+pub fn control(player: &str, method: &'static str) {
+    let player = player.to_string();
+    glib::spawn_future_local(async move {
+        let Ok(bus) = gio::bus_get_future(gio::BusType::Session).await else { return };
+        let _ = bus.call_future(Some(&player), "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", method, None, None, gio::DBusCallFlags::NO_AUTO_START, 2000).await;
+    });
 }
 
 /// Players that are browsers (their tabs may be videos).
@@ -115,6 +126,7 @@ pub fn now_playing() -> Option<NowPlaying> {
             music: looks_like_music(&p, &raw, &url),
             length_us: num(meta.lookup_value("mpris:length", None)),
             position_us: num(prop(&bus, &p, "Position")),
+            player: p.clone(),
         };
         if np.playing {
             return Some(np);

@@ -372,7 +372,7 @@ impl Ui {
         }
         // not a tab of cards: it opens the arranging screen (arrange.rs)
         let widgets_btn = gtk::Button::with_label(t("Widgets", "الودجتس"));
-        widgets_btn.set_tooltip_text(Some(t("Your own page: choose widgets and put them where you like  ( 4 )", "صفحتك الخاصة: اختر الودجتس وضعها حيث تحب  ( 4 )")));
+        widgets_btn.set_tooltip_text(Some(t("Choose widgets, change them and put them where you like  ( 4 )", "اختر الودجتس وغيّرها وضعها حيث تحب  ( 4 )")));
         widgets_btn.set_focusable(false);
         bar.append(&widgets_btn);
         bar.append(&sep());
@@ -958,11 +958,11 @@ impl Ui {
         glib::Propagation::Stop
     }
 
-    /// Close, and arrange one's own page on the screen the picker is for (or on).
+    /// Close, and arrange one's own page, or change the layout in front, on the screen the picker is for (or on).
     fn arrange(&self) {
         let on = self.selected().map(|s| s.connector).or_else(|| self.on.borrow().clone());
         let Some(app) = self.window.application() else { return };
-        let page = self.on_own_page().then(|| self.own_page.borrow().clone());
+        let page = if self.on_own_page() { Some(self.own_page.borrow().clone()) } else { self.on_preset() };
         self.hide();
         arrange::toggle(&app, on, page);
     }
@@ -1327,6 +1327,11 @@ impl Ui {
         *self.mode.borrow() == Mode::Layouts && self.carousel.focused().is_some_and(|i| crate::page::is_own(&i.key))
     }
 
+    /// The ready-made layout whose card is in front, when it can be changed.
+    fn on_preset(&self) -> Option<String> {
+        self.carousel.focused().map(|i| i.key).filter(|k| *self.mode.borrow() == Mode::Layouts && crate::edits::can(k))
+    }
+
     /// The names of the own pages under their card; one alone needs none.
     fn fill_page_names(&self, own: &[&Item]) {
         while let Some(c) = self.page_names.first_child() {
@@ -1422,8 +1427,13 @@ impl Ui {
         // (its room stays while another layout is looked at: the cards do not jump)
         let mine = self.on_own_page();
         self.edit_page.set_visible(*self.mode.borrow() == Mode::Layouts);
-        self.edit_page.set_opacity(if mine { 1.0 } else { 0.0 });
-        self.edit_page.set_can_target(mine);
+        let there = mine || self.on_preset().is_some();
+        self.edit_page.set_opacity(if there { 1.0 } else { 0.0 });
+        self.edit_page.set_can_target(there);
+        self.page_scroll.set_visible(mine && self.page_names.first_child().is_some());
+        if let Some(b) = self.edit_page.last_child().and_downcast::<gtk::Button>() {
+            b.set_label(if mine { t("Choose and arrange widgets  ( E )", "اختر الودجتس ورتّبها  ( E )") } else { t("Change this layout  ( E )", "عدّل هذا التخطيط  ( E )") });
+        }
         let Some(it) = self.carousel.focused() else {
             let wall_mode = *self.mode.borrow() == Mode::Wallpapers;
             if wall_mode {

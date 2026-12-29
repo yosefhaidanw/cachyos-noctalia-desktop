@@ -271,7 +271,7 @@ All positions are for 2560x1440 and scaled to the real output. Order = order in 
 | `stretched` | Signature | A giant **hand-signed clock** (Smooch, warm white `#F6EFE4`) with soft depth: a second, dark (`#00000070`) copy of the clock drawn first, 13 px right and 16 px down. The date in **Noto Serif Display Light** under it. No plugins. |
 | `music` | Resonance | Drawn entirely by Andalus Studio (`visual = "music"`, see *Music visual* below). A **liquid-glass clock**: big frosted-glass numerals that refract the wallpaper, with an extruded side, a contact shadow, lit inner edges and a light sweep; each new minute lifts the old digit away and lets the new one rise. A spaced date above it. While music plays: a glow made from the album art rises from the bottom, seven silk lines ripple with the sound and drift back, and the track title (serif italic) and artist sit above them. A **side card** bottom left (*Side card* below): the system at a glance, the song while music plays (then the centred title is left out); mirrored bottom right, the **sound card** (*Second card*). Both sit a little lower than up to 0.7.3. No plugins. |
 | `quran` | Quran | A fine clock (Inter Display ExtraLight) and date (Light, accent). Plugin `mezoahmedii/quranwidget`: a random ayah (Uthmani script) with At-Tafsir Al-Muyassar (`ar.muyassar`), refreshed every 30 min. |
-| `dashboard` | Dashboard | Clock and full date. Glass calendar. Six labelled gauges: top row **CPU, GPU, RAM** usage, bottom row **CPU °C, GPU °C, VRAM**. CPU/GPU and network graphs. **Top apps** (`andalus:top`, drawn by Andalus Studio: see *My page*). |
+| `dashboard` | Dashboard | Three columns, all drawn by Andalus Studio. Left **At a glance** (`andalus:glance`): the player with its buttons, the network with its graph, the drives (a click opens one), the sound and, where there is one, the battery. Middle: clock, day and date, calendar. Right, the same size, **Top apps** (`andalus:top`): processor, graphics and memory, and the apps that use them; a click on an app closes, pauses or force closes it. |
 
 Per-layout screenshots: `docs/images/layouts/<id>.jpg`.
 
@@ -901,10 +901,30 @@ world clock knows 85 cities and needs no network.
 - **Top apps:** all processes of an app are counted as one, by its systemd scope, Steam game or Wine
   prefix. The card's load is the mean of a reading every 250 ms. The compositor does not let its
   graphics use be read, so *Desktop and system* gets what the other apps leave of the total. A click on a
-  column sorts by it for five minutes. It only reads; it cannot close apps. NVIDIA cards are read with
+  column sorts by it for five minutes. A click on an
+  app opens a small panel (`appmenu.rs`): **Close** asks its windows to close, as their own ✕ does (an app without
+  one gets a polite request to end), **Pause / Resume** (SIGSTOP / SIGCONT), and **Force close**, which asks once more. Esc, a click
+  outside and ✕ leave it. Only the user's own processes that were counted for that app are reached, each by its
+  pidfd and start time, never the desktop's own parts; *Desktop and system* cannot be pressed. NVIDIA cards are read with
   `nvidia-smi` and have not been tried yet.
 - **Checking its look** (headless compositor): `andalus-desktop render-widgets all 2560x1440 out.png`,
   `andalus-desktop render-arrange 2560x1440 out.png`.
+
+### Changing a ready-made layout
+
+Every preset but Canvas can be changed for itself: **Change this layout** under its card (or `E`), Win+Alt+E while it
+is on the desktop, or *Pages* in the arranging screen. Fonts, colours, sizes, places, widgets
+taken off or put on. **Reset this widget** (Ctrl+R) puts one back as the layout was made, **Reset the whole layout…**
+all of it (it asks first), and what was taken off is listed with **Bring back**. A page of one's own has **Clear the page…**
+instead, which asks too; there *Reset this widget* gives the gallery's look and keeps what was written in it.
+Until the screen is closed Ctrl+Z undoes any of them.
+
+- **The original is never written to.** `edits.rs` keeps only the changes, in
+  `~/.config/andalus-desktop/layouts/<id>.toml` (the one before: `.toml.bak`). Without the file the layout is as it
+  was made. A widget that was not touched follows updates of the layout.
+- A changed widget of Noctalia's is drawn by the Studio from then on; an untouched one stays as it is. The
+  plugins' widgets (Horizon's weekday, Script's clock, Quran) stay the plugins' and offer what the plugin itself can
+  do (`others.rs`, `PLUGINS`). What hangs on a widget goes with it: a gauge's label, Signature's dark copy.
 
 ### Fonts
 
@@ -927,7 +947,7 @@ it. How it works is at the head of `editmode.rs`. Without the Studio running, Pl
 
 ## Adding or changing a layout
 
-(For your own desktop use *My page*: this is for adding a preset.)
+(For your own desktop use *My page*, or change a preset as above: this is for adding one.)
 
 1. Copy a `[[layout]]` block in
    `~/.config/desktop-layouts/layouts.toml` and edit it. Give it a unique `id`.
@@ -967,7 +987,8 @@ plugin code runs at all.
 | `mezoahmedii/quranwidget` | 1.0.1 | Quran | HTTP GET `api.alquran.cloud` (ayah + tafsir); `xdg-open quran.com` on click | nothing personal is sent |
 
 Up to 0.11 Dashboard used `yahya637/process-monitor`. The Studio takes its widget off the desktop and
-stops it at the first start after the update (`layouts::retire`).
+stops it at the first start after the update (`layouts::retire`). The same for the widgets of Noctalia's that
+Dashboard had up to 0.18: those an update leaves behind are known by their names, so anything put there by hand stays.
 
 `[plugins].auto_update = "official"` is set in `~/.config/noctalia/config.toml`:
 

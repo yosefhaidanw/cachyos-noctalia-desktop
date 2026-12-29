@@ -45,6 +45,8 @@ pub struct Cfg {
     pub clock_cx: f64,
     /// 1 = as large as on Resonance
     pub clock_size: f64,
+    /// the person's own font for the clock ("" = its own)
+    pub clock_font: String,
     /// draw rounded spectrum bars (mirrored, with a reflection and falling peak caps) instead of
     /// the silk lines
     pub bars: bool,
@@ -82,6 +84,7 @@ impl Cfg {
             clock_y: 690.0,
             clock_cx: 1280.0,
             clock_size: 1.0,
+            clock_font: String::new(),
             bars: false,
             card: String::new(),
             card_style: "calm".into(),
@@ -119,7 +122,7 @@ impl Cfg {
         let flag = |k: &str| t.get(k).and_then(|x| x.as_bool());
         if let Some(x) = flag("aura") { c.aura = x; }
         if let Some(x) = flag("title") { c.title = x; }
-        if let Some(x) = num("lines") { c.lines = (x as usize).clamp(1, 12); }
+        if let Some(x) = num("lines") { c.lines = (x.max(0.0) as usize).min(12); }
         if let Some(x) = num("y") { c.y = x; }
         if let Some(x) = num("cx") { c.cx = x; }
         if let Some(x) = num("width") { c.width = x.max(100.0); }
@@ -130,6 +133,7 @@ impl Cfg {
         if let Some(x) = num("clock_size") { c.clock_size = x.clamp(0.2, 2.5); }
         if let Some(x) = flag("bars") { c.bars = x; }
         let text = |k: &str| t.get(k).and_then(|x| x.as_str()).map(String::from);
+        if let Some(x) = text("clock_font").filter(|f| crate::fonts::is_name(f)) { c.clock_font = x; }
         if let Some(x) = text("card") { c.card = x; }
         if let Some(x) = text("card_style") { c.card_style = x; }
         for (i, k) in ["card_cx", "card_cy", "card_w", "card_h"].iter().enumerate() {
@@ -204,6 +208,7 @@ fn demo_track() -> mpris::NowPlaying {
         music: !video,
         length_us: 225_000_000,
         position_us: 83_000_000,
+        ..Default::default()
     }
 }
 
@@ -764,6 +769,7 @@ impl Visual {
                 s: h / 1440.0 * cfg.clock_size,
                 cx: cfg.clock_cx * w / 2560.0,
                 cy: cfg.clock_y * h / 1440.0,
+                font: &cfg.clock_font,
                 color: st.color,
                 bass: st.bass,
                 treble: st.treble,

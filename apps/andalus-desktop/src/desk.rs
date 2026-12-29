@@ -1,7 +1,7 @@
 //! Our own widgets on the desktop: one see-through surface per screen, on the desktop's layer,
 //! for the layouts that have widgets of ours (widgets.rs) — the person's page and the presets.
 //!
-//! It takes clicks only where a widget has something to click (the columns of "Top apps"); all
+//! It takes clicks only where a widget has something to click (the columns and apps of "Top apps"); all
 //! else goes through to the desktop. It is drawn anew every 2 s at most, only when there is
 //! something new, and nothing is read while no layout needs it or KWin sends it no frames (KWin 6.8
 //! goes on sending them to a surface that windows cover, so that alone does not make it rest).
@@ -103,8 +103,7 @@ impl Desk {
         let w = d.downgrade();
         click.connect_pressed(move |_, _, x, y| {
             let Some(d) = w.upgrade() else { return };
-            let hit = d.imp().hits.borrow().iter().find(|h| x >= h.rect[0] && x < h.rect[0] + h.rect[2] && y >= h.rect[1] && y < h.rect[1] + h.rect[3]).cloned();
-            if let Some(h) = hit {
+            if let Some(h) = d.hit(x, y) {
                 match h.act {
                     Act::Sort(s) => {
                         d.imp().scene.borrow_mut().sorts.insert(h.item, (s, glib::monotonic_time()));
@@ -117,13 +116,82 @@ impl Desk {
                         // (the same page may be on another screen too)
                         desks().iter().filter(|o| **o != d).for_each(|o| o.ask_draw());
                     }
+                    Act::App(key) => d.app_menu(&h.item, &key, h.rect),
+                    Act::Player(what) => {
+                        let mut data = d.imp().data.borrow_mut();
+                        let data = &mut *data;
+                        if let Some(n) = data.playing.as_mut() {
+                            crate::mpris::control(&n.player, what);
+                            // (shown at once; the next look has the player's own word)
+                            if what == "PlayPause" {
+                                if n.playing && n.position_us > 0 {
+                                    n.position_us += (glib::monotonic_time() - data.playing_at).max(0);
+                                }
+                                n.playing = !n.playing;
+                                data.playing_at = glib::monotonic_time();
+                            }
+                        }
+                    }
+                    Act::Open(path) => {
+                        let f = gtk::FileLauncher::new(Some(&gio::File::for_path(&path)));
+                        f.launch(None::<&gtk::Window>, None::<&gio::Cancellable>, move |r| {
+                            if let Err(e) = r {
+                                eprintln!("andalus-desktop: {path}: {e}");
+                            }
+                        });
+                    }
                 }
                 d.ask_draw();
             }
         });
         d.add_controller(click);
+        // what can be pressed is lit under the pointer
+        let m = gtk::EventControllerMotion::new();
+        let w = d.downgrade();
+        m.connect_motion(move |_, x, y| {
+            if let Some(d) = w.upgrade() {
+                let on = d.hit(x, y).filter(|h| matches!(h.act, Act::App(_) | Act::Player(_) | Act::Open(_))).map(|h| (h.item, h.act));
+                d.light(on);
+            }
+        });
+        let w = d.downgrade();
+        m.connect_leave(move |_| {
+            if let Some(d) = w.upgrade() {
+                d.light(None);
+            }
+        });
+        d.add_controller(m);
         d.set_cursor_from_name(Some("pointer"));
         d
+    }
+
+    fn hit(&self, x: f64, y: f64) -> Option<Hit> {
+        self.imp().hits.borrow().iter().find(|h| x >= h.rect[0] && x < h.rect[0] + h.rect[2] && y >= h.rect[1] && y < h.rect[1] + h.rect[3]).cloned()
+    }
+
+    fn light(&self, on: Option<(String, Act)>) {
+        if self.imp().scene.borrow().over != on {
+            self.imp().scene.borrow_mut().over = on;
+            self.ask_draw();
+        }
+    }
+
+    /// The panel of an app of "Top apps" (appmenu.rs), beside its card.
+    fn app_menu(&self, item: &str, key: &str, row: [f64; 4]) {
+        let i = self.imp();
+        let app = i.data.borrow().top.as_ref().and_then(|t| t.apps.iter().find(|a| a.key == key).cloned());
+        let at = i.items.borrow().iter().find(|i| i.id == item).map(|i| (place(i, self.width() as f64, self.height() as f64), i.arabic()));
+        let on = WINS.with(|w| w.borrow().iter().find(|(_, (_, d))| d == self).map(|(c, (w, _))| (c.clone(), w.application())));
+        let (Some(a), Some((card, arabic)), Some((on, Some(gtk_app)))) = (app, at, on) else { return };
+        i.scene.borrow_mut().held = Some(key.into());
+        self.light(None);
+        let me = self.downgrade();
+        crate::appmenu::open(&gtk_app, crate::appmenu::At { on, row, card, arabic }, a, move || {
+            if let Some(d) = me.upgrade() {
+                d.imp().scene.borrow_mut().held = None;
+                d.ask_draw();
+            }
+        });
     }
 
     fn ask_draw(&self) {
@@ -382,7 +450,7 @@ fn sheet() -> Vec<Item> {
     let mut out: Vec<Item> = vec![];
     let (mut x, mut y, mut row) = (40.0, 40.0, 0.0f64);
     for d in crate::widgets::DEFS {
-        let k = if d.id == "top" { 0.72 } else { 0.60 };
+        let k = if d.id == "top" { 0.72 } else { 0.56 };
         let (w, h) = (d.size.0 * k, d.size.1 * k);
         if x + w > 2520.0 {
             (x, y, row) = (40.0, y + row + 30.0, 0.0);

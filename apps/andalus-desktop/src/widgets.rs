@@ -99,7 +99,7 @@ const WEIGHT: Opt = pick("weight", "Thickness", "السماكة", &[("", "The fo
 
 macro_rules! colors {
     ($name:ident: $($first:expr),+) => {
-        const $name: &[(&str, &str, &str)] = &[
+        pub const $name: &[(&str, &str, &str)] = &[
             $($first,)+
             ("#F6EFE4", "Cream", "كريمي"),
             ("#F2C46D", "Sand", "رملي"),
@@ -153,19 +153,28 @@ pub const DEFS: &[Def] = &[
             pick("sort", "Order", "الترتيب", &[("overall", "Overall", "الاستخدام العام"), ("cpu", "Processor", "المعالج"), ("gpu", "Graphics", "الرسوميات"), ("ram", "Memory", "الذاكرة")]),
             pick("show", "Shows", "يعرض", &[("all", "Everything", "كل شيء"), ("list", "The list only", "القائمة فقط")]),
             pick("size", "Text size", "حجم النص", &[("m", "Normal", "عادي"), ("s", "Small", "صغير"), ("l", "Large", "كبير")]),
-            LANG, GLASS,
+            FONT, LANG, GLASS,
+        ],
+    },
+    Def {
+        id: "glance", en: "At a glance", ar: "لمحة سريعة", group: Group::System, size: (760.0, 800.0), min: (400.0, 330.0), needs: &[Need::Music, Need::Net, Need::Disks, Need::Sound, Need::Battery],
+        opts: &[
+            pick("what", "Player", "المشغّل", &[("music", "Music only", "الموسيقى فقط"), ("all", "Videos too", "والفيديو أيضًا")]),
+            pick("size", "Text size", "حجم النص", &[("m", "Normal", "عادي"), ("s", "Small", "صغير"), ("l", "Large", "كبير")]),
+            FONT, LANG, GLASS,
         ],
     },
     Def {
         id: "gauge", en: "Gauge", ar: "مؤشر دائري", group: Group::System, size: (180.0, 200.0), min: (90.0, 100.0), needs: &[Need::Stats, Need::Gpu, Need::Disks],
         opts: &[
             pick("stat", "Measures", "يقيس", &[("cpu", "Processor", "المعالج"), ("gpu", "Graphics card", "كرت الشاشة"), ("ram", "Memory", "الذاكرة"), ("vram", "Video memory", "ذاكرة الكرت"), ("cpu_temp", "Processor's heat", "حرارة المعالج"), ("gpu_temp", "Card's heat", "حرارة الكرت"), ("disk", "System drive", "قرص النظام")]),
-            ACCENT, GLASS,
+            pick("style", "Shape", "الشكل", &[("round", "Round", "دائري"), ("pill", "In a line", "شريط")]),
+            FONT, ACCENT, GLASS,
         ],
     },
     Def {
         id: "graph", en: "Graph", ar: "رسم بياني", group: Group::System, size: (510.0, 200.0), min: (240.0, 110.0), needs: &[Need::Stats, Need::Gpu, Need::Net],
-        opts: &[pick("stat", "Measures", "يقيس", &[("cpu_gpu", "Processor and graphics", "المعالج والرسوميات"), ("cpu", "Processor", "المعالج"), ("gpu", "Graphics card", "كرت الشاشة"), ("ram", "Memory", "الذاكرة"), ("net", "Network", "الشبكة")]), GLASS],
+        opts: &[pick("stat", "Measures", "يقيس", &[("cpu_gpu", "Processor and graphics", "المعالج والرسوميات"), ("cpu", "Processor", "المعالج"), ("gpu", "Graphics card", "كرت الشاشة"), ("ram", "Memory", "الذاكرة"), ("net", "Network", "الشبكة")]), FONT, GLASS],
     },
     Def {
         id: "world", en: "World clock", ar: "الساعة حول العالم", group: Group::Time, size: (420.0, 270.0), min: (210.0, 135.0), needs: &[],
@@ -177,20 +186,20 @@ pub const DEFS: &[Def] = &[
             FONT, ACCENT, LANG, GLASS,
         ],
     },
-    Def { id: "system", en: "System card", ar: "بطاقة النظام", group: Group::System, size: (380.0, 340.0), min: (210.0, 188.0), needs: &[Need::Stats, Need::Gpu], opts: &[LANG, GLASS] },
-    Def { id: "storage", en: "Drives and network", ar: "الأقراص والشبكة", group: Group::System, size: (380.0, 340.0), min: (210.0, 188.0), needs: &[Need::Disks, Need::Net], opts: &[LANG, GLASS] },
+    Def { id: "system", en: "System card", ar: "بطاقة النظام", group: Group::System, size: (380.0, 340.0), min: (210.0, 188.0), needs: &[Need::Stats, Need::Gpu], opts: &[FONT, LANG, GLASS] },
+    Def { id: "storage", en: "Drives and network", ar: "الأقراص والشبكة", group: Group::System, size: (380.0, 340.0), min: (210.0, 188.0), needs: &[Need::Disks, Need::Net], opts: &[FONT, LANG, GLASS] },
     // (the last of its group: its tile is hidden where there is no battery)
-    Def { id: "battery", en: "Battery", ar: "البطارية", group: Group::System, size: (320.0, 150.0), min: (160.0, 75.0), needs: &[Need::Battery], opts: &[ACCENT, LANG, GLASS] },
+    Def { id: "battery", en: "Battery", ar: "البطارية", group: Group::System, size: (320.0, 150.0), min: (160.0, 75.0), needs: &[Need::Battery], opts: &[FONT, ACCENT, LANG, GLASS] },
     Def {
         id: "music", en: "Now playing", ar: "الأغنية الحالية", group: Group::Sound, size: (380.0, 340.0), min: (210.0, 188.0), needs: &[Need::Music],
-        opts: &[pick("what", "Shows", "يعرض", &[("music", "Music only", "الموسيقى فقط"), ("all", "Videos too", "والفيديو أيضًا")]), LANG, GLASS],
+        opts: &[pick("what", "Shows", "يعرض", &[("music", "Music only", "الموسيقى فقط"), ("all", "Videos too", "والفيديو أيضًا")]), FONT, LANG, GLASS],
     },
-    Def { id: "sound", en: "Sound output", ar: "مخرج الصوت", group: Group::Sound, size: (480.0, 300.0), min: (264.0, 165.0), needs: &[Need::Sound], opts: &[LANG, GLASS] },
+    Def { id: "sound", en: "Sound output", ar: "مخرج الصوت", group: Group::Sound, size: (480.0, 300.0), min: (264.0, 165.0), needs: &[Need::Sound], opts: &[FONT, LANG, GLASS] },
     Def {
         id: "wave", en: "Sound waves", ar: "موجات الصوت", group: Group::Sound, size: (1400.0, 340.0), min: (300.0, 150.0), needs: &[],
         opts: &[pick("style", "Style", "الشكل", &[("bars", "Bars", "أعمدة"), ("silk", "Silk lines", "خطوط حريرية")]), pick("glow", "Album's glow", "توهج الألبوم", &[("no", "No", "لا"), ("yes", "Yes", "نعم")])],
     },
-    Def { id: "glass", en: "Glass clock", ar: "ساعة زجاجية", group: Group::Time, size: crate::others::GLASS, min: (330.0, 132.0), needs: &[], opts: &[] },
+    Def { id: "glass", en: "Glass clock", ar: "ساعة زجاجية", group: Group::Time, size: crate::others::GLASS, min: (330.0, 132.0), needs: &[], opts: &[FONT] },
     Def {
         id: "note", en: "Note", ar: "ملاحظة", group: Group::Personal, size: (420.0, 220.0), min: (120.0, 50.0), needs: &[],
         opts: &[
@@ -223,6 +232,11 @@ pub fn def(kind: &str) -> Option<&'static Def> {
     DEFS.iter().find(|d| d.id == id)
 }
 
+/// What can be chosen for a widget: ours, or one that a plugin draws.
+pub fn opts_of(kind: &str) -> Option<&'static Def> {
+    def(kind).or_else(|| crate::others::def(kind))
+}
+
 impl Def {
     pub fn name(&self) -> &'static str {
         i18n::t(self.en, self.ar)
@@ -230,7 +244,7 @@ impl Def {
 
     /// It uses the room it gets; the others keep their shape.
     pub fn free(&self) -> bool {
-        ["top", "graph", "note", "picture", "clock", "date", "wave", "todo"].contains(&self.id)
+        ["top", "glance", "graph", "note", "picture", "clock", "date", "wave", "todo"].contains(&self.id)
     }
 
     /// A new one of its designed size, centred at a place.
@@ -245,7 +259,7 @@ impl Item {
         if let Some(v) = self.settings.get(key).and_then(|v| v.as_str()) {
             return v;
         }
-        match def(&self.kind).and_then(|d| d.opts.iter().find(|o| o.key == key)).map(|o| &o.input) {
+        match opts_of(&self.kind).and_then(|d| d.opts.iter().find(|o| o.key == key)).map(|o| &o.input) {
             Some(Input::Pick(l)) => l[0].0,
             Some(Input::Text(en, ar, _)) => {
                 if self.arabic() {
@@ -259,7 +273,7 @@ impl Item {
         }
     }
 
-    fn arabic(&self) -> bool {
+    pub fn arabic(&self) -> bool {
         match self.settings.get("lang").and_then(|v| v.as_str()).unwrap_or("") {
             "ar" => true,
             "en" => false,
@@ -274,6 +288,38 @@ impl Item {
     /// It moves with the sound and is drawn by visual.rs; a page has one of it.
     pub fn live(&self) -> bool {
         ["andalus:wave", "andalus:glass"].contains(&self.kind.as_str())
+    }
+
+    /// The size it is designed at, in the shape that was chosen for it.
+    pub fn shape(&self) -> Option<(f64, f64)> {
+        def(&self.kind).map(|d| if d.id == "gauge" && self.get("style") == "pill" { PILL } else { d.size })
+    }
+
+    /// The smallest it can be read at.
+    pub fn min(&self) -> (f64, f64) {
+        match def(&self.kind) {
+            Some(d) if d.id == "gauge" && self.get("style") == "pill" => (PILL.0 / 2.0, PILL.1 / 2.0),
+            Some(d) => d.min,
+            None => (80.0, 40.0),
+        }
+    }
+
+    /// As it was made: `made`, or as the gallery has it (`None`: nobody knows it). What the person
+    /// wrote or picked for it (a text, a day, a picture, a city) is not lost by that, nor its place.
+    pub fn fresh(&self, made: Option<&Item>, presets: &[crate::layouts::Layout]) -> Option<Item> {
+        if let Some(m) = made {
+            return Some(m.clone());
+        }
+        let mut n = match def(&self.kind) {
+            Some(d) => d.item(self.id.clone(), self.cx, self.cy),
+            None => Item { id: self.id.clone(), cx: self.cx, cy: self.cy, ..crate::others::fresh(&self.kind, presets)? },
+        };
+        for o in opts_of(&self.kind).map_or(&[][..], |d| d.opts) {
+            if let (Input::Text(..) | Input::Date | Input::Picture | Input::City(..), Some(v)) = (&o.input, self.settings.get(o.key)) {
+                n.settings.insert(o.key.into(), v.clone());
+            }
+        }
+        Some(n)
     }
 
     /// What of the computer it shows.
@@ -312,7 +358,22 @@ pub enum Act {
     Sort(procs::Sort),
     /// a task of "To do" is done, or open again
     Tick(String),
+    /// what can be done with an app (its key)
+    App(String),
+    /// said to the player: "PlayPause", "Next", "Previous"
+    Player(&'static str),
+    /// a drive, in the file manager (where it is mounted)
+    Open(String),
 }
+
+/// What is lit in a widget: under the pointer, or because its panel is open.
+struct Lit<'a> {
+    over: Option<&'a Act>,
+    held: Option<&'a str>,
+}
+
+/// A gauge in a line, as it is designed: its name stands under it.
+const PILL: (f64, f64) = (200.0, 92.0);
 
 type Pictures = Rc<RefCell<HashMap<String, Option<gdk::Texture>>>>;
 
@@ -331,6 +392,10 @@ pub struct Scene {
     rows: HashMap<String, (u64, procs::Sort, Vec<String>)>,
     /// an order picked on the desktop, until it goes back to the widget's own
     pub sorts: HashMap<String, (procs::Sort, i64)>,
+    /// what the pointer is over
+    pub over: Option<(String, Act)>,
+    /// the app whose panel is open: its row is lit, and the rows stay where they are
+    pub held: Option<String>,
 }
 
 /// An order picked with a click lasts this long (µs).
@@ -456,14 +521,18 @@ impl Scene {
         let u = f.unit;
         let (s, inner) = match d.id {
             _ if d.free() => (u, r),
+            "gauge" if i.get("style") == "pill" => fitted(PILL, r),
             _ => fitted(d.size, r),
         };
         let mut hits = vec![];
         let c = color(i, &th);
-        if !["analog", "picture", "wave", "glass", "day"].contains(&d.id) {
+        if d.id == "gauge" && i.get("style") == "pill" {
+            backing(snap, f, i.get("card"), &th, [inner[0], inner[1], inner[2], 64.0 * s], 32.0 * s);
+        } else if !["analog", "picture", "wave", "glass", "day"].contains(&d.id) {
             backing(snap, f, i.get("card"), &th, if d.id == "clock" || d.id == "date" || d.id == "note" { r } else { inner }, (24.0 * s).min(inner[3] * 0.35));
         }
-        let Scene { texts, fits, icons, pictures, rows, sorts, page, .. } = self;
+        let Scene { texts, fits, icons, pictures, rows, sorts, page, over, held, .. } = self;
+        let lit = Lit { over: over.as_ref().filter(|o| o.0 == i.id).map(|o| &o.1), held: held.as_deref() };
         let mut p = Painter { w: f.widget, snap, cache: texts, s, ar: i.arabic(), flip: false, own: own_font(d, i) };
         match d.id {
             "clock" => {
@@ -497,8 +566,9 @@ impl Scene {
                 let now = glib::monotonic_time();
                 let picked = sorts.get(&i.id).filter(|(_, at)| now - at < SORT_LASTS).map(|x| x.0);
                 let sort = picked.unwrap_or(procs::Sort::from_id(i.get("sort")));
-                hits = top(&mut p, icons, rows, i, &th, f.data, sort, r);
+                hits = top(&mut p, icons, rows, i, &th, f.data, sort, &lit, r);
             }
+            "glance" => hits = glance(&mut p, i, &th, f.data, &lit, r),
             _ => {}
         }
         hits
@@ -509,23 +579,31 @@ impl Scene {
     /// The picture of a widget that Noctalia draws, for the arranging screen and the gallery.
     pub fn stand_in(&mut self, snap: &gtk::Snapshot, f: &Frame, i: &Item, name: &str, r: [f64; 4]) {
         let th = self.theme.get_or_insert_with(Theme::current).clone();
-        let mut p = Painter { w: f.widget, snap, cache: &mut self.texts, s: f.unit, ar: false, flip: false, own: Own::default() };
+        let mut p = Painter { w: f.widget, snap, cache: &mut self.texts, s: f.unit, ar: false, flip: false, own: Own::of(i.get("font"), "") };
         let fits = &mut self.fits;
         let [x, y, w, h] = r;
         let part = |a: f64, b: f64| [x, y + h * a, w, h * (b - a)];
         let white = [0.97, 0.97, 0.98];
         let (day, date) = (date_text("day", false, f.now), format!("{} {} {}", f.now.day_of_month(), MONTHS_EN[(f.now.month() - 1) as usize], f.now.year()));
-        let time = format!("{:02}:{:02}", f.now.hour(), f.now.minute());
+        let hour = if i.get("hours") == "12" { (f.now.hour() + 11) % 12 + 1 } else { f.now.hour() };
+        let time = format!("{hour:02}:{:02}", f.now.minute());
+        let color_or = |i: &Item, key: &str, or: [f64; 3]| match i.get(key) {
+            "accent" => th.accent,
+            h => visual::hex_rgb(h).unwrap_or(or),
+        };
         match i.kind.as_str() {
             "styrish/modernclock:clock" => {
+                let small = color_or(i, "small_color", white);
                 let spaced: String = day.to_uppercase().chars().flat_map(|c| [c, ' ']).collect();
-                fill_text(&mut p, fits, spaced.trim_end(), "Inter Display Light", part(0.12, 0.50), white, true);
-                fill_text(&mut p, fits, &date.to_uppercase(), "Inter Display", part(0.60, 0.69), white, true);
-                fill_text(&mut p, fits, &format!("- {time} -"), "Inter Display", part(0.78, 0.86), white, true);
+                fill_text(&mut p, fits, spaced.trim_end(), "Inter Display Light", part(0.12, 0.50), color_or(i, "color", white), true);
+                p.own = Own::default();
+                fill_text(&mut p, fits, &date.to_uppercase(), "Inter Display", part(0.60, 0.69), small, true);
+                fill_text(&mut p, fits, &format!("- {time} -"), "Inter Display", part(0.78, 0.86), small, true);
             }
             "nirusaki/clearclock:desktop" => {
-                fill_text(&mut p, fits, &time, "Inter Display Bold", part(0.10, 0.70), white, true);
-                fill_text(&mut p, fits, &date, "Inter Display", part(0.78, 0.86), white, true);
+                fill_text(&mut p, fits, &time, "Inter Display Bold", part(0.10, 0.70), color_or(i, "color", white), true);
+                p.own = Own::of(i.get("date_font"), "");
+                fill_text(&mut p, fits, &date, "Inter Display", part(0.78, 0.86), color_or(i, "small_color", white), true);
             }
             "mezoahmedii/quranwidget:quranwidget" => {
                 fill_text(&mut p, fits, "﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾", "Noto Naskh Arabic", part(0.22, 0.52), white, true);
@@ -892,6 +970,16 @@ fn gauge(p: &mut Painter, i: &Item, th: &Theme, c: [f64; 3], d: &Data, [x, y, w,
     let s = p.s;
     let fg = light_if_bare(i, th);
     let (name, v) = measure(i.get("stat"), d, c);
+    if i.get("style") == "pill" {
+        let (bh, pad) = (64.0 * s, 22.0 * s);
+        let (f, t, c) = v.unwrap_or((0.0, "–".into(), c));
+        p.text(&t, "Inter Display SemiBold", 20.0, 0.0, x + w - pad - 58.0 * s, y + bh / 2.0 - 13.0 * s, 58.0, 2, rgba(fg, 0.98), true);
+        let (bw, by) = (w - 2.0 * pad - 68.0 * s, y + bh / 2.0 - 4.0 * s);
+        p.fill(&p.rrect(x + pad, by, bw, 8.0 * s, 4.0 * s), rgba(fg, 0.14));
+        p.fill(&p.rrect(x + pad, by, (bw * f.clamp(0.0, 1.0)).max(8.0 * s), 8.0 * s, 4.0 * s), rgba(c, 0.98));
+        p.text(name, "Inter Display SemiBold", 15.0, 1.0, x, y + h - 22.0 * s, w / s, 1, rgba(CREAM, 0.92), false);
+        return;
+    }
     let (cx, cy, r) = (x + w / 2.0, y + 86.0 * s, 58.0 * s);
     let stroke = gsk::Stroke::new((11.0 * s) as f32);
     stroke.set_line_cap(gsk::LineCap::Round);
@@ -1320,7 +1408,7 @@ fn icon(icons: &mut HashMap<String, Option<gdk::Paintable>>, w: &gtk::Widget, na
         .clone()
 }
 
-fn memory_text(b: u64) -> String {
+pub fn memory_text(b: u64) -> String {
     let g = b as f64 / (1u64 << 30) as f64;
     if g >= 0.995 {
         format!("{g:.1} GB")
@@ -1338,7 +1426,7 @@ fn share_text(v: f64) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn top(p: &mut Painter, icons: &mut HashMap<String, Option<gdk::Paintable>>, shown: &mut HashMap<String, (u64, procs::Sort, Vec<String>)>, i: &Item, th: &Theme, d: &Data, sort: procs::Sort, [x, y, w, h]: [f64; 4]) -> Vec<Hit> {
+fn top(p: &mut Painter, icons: &mut HashMap<String, Option<gdk::Paintable>>, shown: &mut HashMap<String, (u64, procs::Sort, Vec<String>)>, i: &Item, th: &Theme, d: &Data, sort: procs::Sort, lit: &Lit, [x, y, w, h]: [f64; 4]) -> Vec<Hit> {
     p.s *= match i.get("size") {
         "s" => 0.82,
         "l" => 1.25,
@@ -1440,7 +1528,7 @@ fn top(p: &mut Painter, icons: &mut HashMap<String, Option<gdk::Paintable>>, sho
     let down = (row - 44.0 * s) / 2.0;
     let total = (st.ram_total_gib * (1u64 << 30) as f64) as u64;
     let e = shown.entry(i.id.clone()).or_default();
-    if e.0 != d.n || e.1 != sort || e.2.is_empty() {
+    if (e.0 != d.n && lit.held.is_none()) || e.1 != sort || e.2.is_empty() {
         // (another order starts afresh)
         let before = if e.1 == sort { std::mem::take(&mut e.2) } else { vec![] };
         *e = (d.n, sort, procs::order(&list.apps, &before, sort, total).into_iter().map(|a| a.key).collect());
@@ -1448,6 +1536,14 @@ fn top(p: &mut Painter, icons: &mut HashMap<String, Option<gdk::Paintable>>, sho
     let by_key: HashMap<&str, &procs::App> = list.apps.iter().map(|a| (a.key.as_str(), a)).collect();
     for (k, a) in e.2.iter().filter_map(|k| by_key.get(k.as_str())).take(n).enumerate() {
         let ry = cy + row * k as f64;
+        if !a.procs.is_empty() {
+            let act = Act::App(a.key.clone());
+            let on = lit.held == Some(a.key.as_str());
+            if on || lit.over == Some(&act) {
+                p.fill(&p.rrect(x + pad - 10.0 * s, ry + 1.0 * s, iw + 20.0 * s, row - 2.0 * s, 12.0 * s), rgba(fg, if on { 0.13 } else { 0.07 }));
+            }
+            hits.push(Hit { rect: [x + pad - 10.0 * s, ry, iw + 20.0 * s, row], item: i.id.clone(), act });
+        }
         let q = 28.0 * s;
         let ix = at(0.0, q);
         let iy = ry + (row - q) / 2.0;
@@ -1468,7 +1564,10 @@ fn top(p: &mut Painter, icons: &mut HashMap<String, Option<gdk::Paintable>>, sho
         let name = if a.key == procs::SYSTEM { t("Desktop and system", "سطح المكتب والنظام") } else { a.name.as_str() };
         let nw = names - q - 14.0 * s;
         let ry = ry + down;
-        p.text(name, sans, 16.0, 0.0, at(q + 14.0 * s, nw), ry + 11.5 * s, nw / s, start, rgba(fg, 0.96), false);
+        let state = if a.paused { t("Paused", "متوقف مؤقتًا") } else if crate::appmenu::closing(&a.key) { t("Closing…", "جارٍ الإغلاق…") } else { "" };
+        let up = if state.is_empty() { 11.5 } else { 4.0 };
+        p.text(name, sans, 16.0, 0.0, at(q + 14.0 * s, nw), ry + up * s, nw / s, start, rgba(fg, if a.paused { 0.62 } else { 0.96 }), false);
+        p.text(state, sans, 12.5, 0.0, at(q + 14.0 * s, nw), ry + 25.0 * s, nw / s, start, rgba(fg, 0.62), false);
         for (j, (which, _, c)) in cols.iter().enumerate() {
             let vx = at(names + cg + (cw + cg) * j as f64, cw);
             let (text, part) = match which {
@@ -1486,6 +1585,221 @@ fn top(p: &mut Painter, icons: &mut HashMap<String, Option<gdk::Paintable>>, sho
                 p.fill(&p.rrect(if ar { vx + cw - fw } else { vx }, by, fw, 3.0 * s, 1.5 * s), rgba(*c, 0.98));
             }
         }
+    }
+    hits
+}
+
+/// The signs on the player's buttons, in a box of side `q` around (cx, cy).
+fn sign(p: &Painter, what: &str, playing: bool, cx: f64, cy: f64, q: f64, c: gdk::RGBA) {
+    let part = |pts: &[(f64, f64)]| {
+        let b = gsk::PathBuilder::new();
+        for (n, (a, d)) in pts.iter().enumerate() {
+            let (a, d) = ((cx + a * q) as f32, (cy + d * q) as f32);
+            if n == 0 { b.move_to(a, d) } else { b.line_to(a, d) }
+        }
+        b.close();
+        p.snap.append_fill(&b.to_path(), gsk::FillRule::Winding, &c);
+    };
+    let bar = |x: f64, w: f64| p.fill(&p.rrect(cx + x * q, cy - 0.5 * q, w * q, q, 0.08 * q), c);
+    match what {
+        "Next" => {
+            part(&[(-0.5, -0.5), (0.26, 0.0), (-0.5, 0.5)]);
+            bar(0.32, 0.18);
+        }
+        "Previous" => {
+            part(&[(0.5, -0.5), (-0.26, 0.0), (0.5, 0.5)]);
+            bar(-0.5, 0.18);
+        }
+        _ if playing => {
+            bar(-0.42, 0.28);
+            bar(0.14, 0.28);
+        }
+        _ => part(&[(-0.36, -0.54), (0.54, 0.0), (-0.36, 0.54)]),
+    }
+}
+
+/// What "Top apps" does not show, on a card of its size: what plays (and its buttons), the network,
+/// the drives (a press opens one), where the sound goes, and a laptop's battery.
+fn glance(p: &mut Painter, i: &Item, th: &Theme, d: &Data, lit: &Lit, [x, y, w, h]: [f64; 4]) -> Vec<Hit> {
+    use battery::State;
+    p.s *= match i.get("size") {
+        "s" => 0.82,
+        "l" => 1.25,
+        _ => 1.0,
+    };
+    p.s = p.s.min(w / 470.0).min(h / 330.0);
+    let s = p.s;
+    let ar = i.arabic();
+    let t = |en: &'static str, a: &'static str| if ar { a } else { en };
+    let fg = light_if_bare(i, th);
+    let [down, up, third] = tones(th.accent);
+    let sans = "Inter Display, Noto Sans Arabic Medium";
+    let semi = "Inter Display, Noto Sans Arabic SemiBold";
+    let pad = 28.0 * s;
+    let iw = w - 2.0 * pad;
+    let at = |from: f64, width: f64| if ar { x + w - pad - from - width } else { x + pad + from };
+    let (start, end) = if ar { (2u8, 0u8) } else { (0, 2) };
+    let mut hits = vec![];
+    // a bar filled from the reading side
+    let meter = |p: &Painter, from: f64, y: f64, width: f64, v: f64, c: [f64; 3]| {
+        let tall = 6.0 * s;
+        p.fill(&p.rrect(at(from, width), y, width, tall, tall / 2.0), rgba(fg, 0.13));
+        let fw = (width * v.clamp(0.0, 1.0)).max(tall);
+        p.fill(&p.rrect(at(from, fw), y, fw, tall, tall / 2.0), rgba(c, 0.98));
+    };
+    p.text(t("At a glance", "لمحة سريعة"), semi, 21.0, 0.0, at(0.0, iw), y + 24.0 * s, iw / s, start, rgba(fg, 0.98), false);
+    let mut cy = y + 72.0 * s;
+    let bottom = y + h - 20.0 * s;
+    let (line_h, row_h) = (26.0 * s, 52.0 * s);
+    // the parts under the player, as many as there is room for; the network's graph takes the rest
+    let battery = d.battery;
+    let player_h = 92.0 * s;
+    let fixed = player_h + line_h + 72.0 * s + line_h;
+    let mut rows = d.disks.len();
+    let mut others = 1 + usize::from(battery.is_some());
+    let need = |rows: usize, others: usize| fixed + rows as f64 * row_h + if others > 0 { line_h } else { 0.0 } + others as f64 * row_h;
+    while cy + need(rows, others) > bottom && others > 0 {
+        others -= 1;
+    }
+    while cy + need(rows, others) > bottom && rows > 1 {
+        rows -= 1;
+    }
+    let graph_h = (bottom - cy - need(rows, others)).min(340.0 * s);
+    let part = |p: &Painter, cy: &mut f64| {
+        p.fill(&p.rrect(x + pad, *cy + line_h / 2.0 - 1.0, iw, 1.0, 0.0), rgba(fg, 0.12));
+        *cy += line_h;
+    };
+
+    // ── what plays
+    let art = 76.0 * s;
+    let now = d.playing.as_ref().filter(|n| !n.title.is_empty() && (n.music || i.get("what") == "all"));
+    let ax = at(0.0, art);
+    match now {
+        None => {
+            p.fill(&p.rrect(ax, cy, art, art, 16.0 * s), rgba(fg, 0.07));
+            p.text("♪", "Inter Display, Noto Sans Symbols2", 30.0, 0.0, ax, cy + art / 2.0 - 20.0 * s, art / s, 1, rgba(fg, 0.55), false);
+            p.text(t("Nothing is playing", "لا شيء قيد التشغيل"), sans, 16.0, 0.0, at(art + 18.0 * s, iw - art - 18.0 * s), cy + art / 2.0 - 11.0 * s, (iw - art) / s - 18.0, start, rgba(fg, 0.66), false);
+        }
+        Some(n) => {
+            let pic = d.art.as_ref().filter(|(k, _)| *k == n.art_url).map(|a| &a.1);
+            p.art(pic, ax, cy, art, 16.0 * s, th.accent);
+            let q = 40.0 * s;
+            let buttons = 3.0 * q + 16.0 * s;
+            let from = art + 18.0 * s;
+            let tw = iw - from - buttons - 16.0 * s;
+            p.text(&n.title, semi, 18.0, 0.0, at(from, tw), cy + 4.0 * s, tw / s, start, rgba(fg, 0.98), false);
+            p.text(&n.artist, sans, 14.0, 0.0, at(from, tw), cy + 30.0 * s, tw / s, start, rgba(fg, 0.68), false);
+            // (a player's signs point the same way in every language)
+            let bx = if ar { x + pad } else { x + w - pad - buttons };
+            for (k, what) in ["Previous", "PlayPause", "Next"].into_iter().enumerate() {
+                let (qx, qy) = (bx + (q + 8.0 * s) * k as f64, cy + 2.0 * s);
+                let act = Act::Player(what);
+                let main = what == "PlayPause";
+                let a = if main { 0.92 } else { 0.08 } + if lit.over == Some(&act) { 0.08 } else { 0.0 };
+                p.fill(&p.rrect(qx, qy, q, q, q / 2.0), rgba(if main { th.accent } else { fg }, a));
+                let dark = th.accent.iter().sum::<f64>() > 1.5;
+                let c = if !main { rgba(fg, 0.92) } else if dark { rgba([0.07; 3], 1.0) } else { rgba([1.0; 3], 1.0) };
+                sign(p, what, n.playing, qx + q / 2.0, qy + q / 2.0, 13.0 * s, c);
+                hits.push(Hit { rect: [qx, qy, q, q], item: i.id.clone(), act });
+            }
+            if n.length_us > 0 {
+                let pos = if n.playing && n.position_us > 0 { n.position_us + (glib::monotonic_time() - d.playing_at).max(0) } else { n.position_us }.min(n.length_us);
+                let tw = 48.0 * s;
+                let by = cy + art - 10.0 * s;
+                meter(p, from + tw, by, iw - from - 2.0 * tw, pos as f64 / n.length_us as f64, th.accent);
+                p.text(&card::mmss(pos), sans, 12.5, 0.0, at(from, tw), by - 5.5 * s, tw / s, start, rgba(fg, 0.66), true);
+                p.text(&card::mmss(n.length_us), sans, 12.5, 0.0, at(iw - tw, tw), by - 5.5 * s, tw / s, end, rgba(fg, 0.66), true);
+            }
+        }
+    }
+    cy += player_h;
+    part(p, &mut cy);
+
+    // ── the network
+    let kind = match d.net.kind.as_str() {
+        "" => t("Offline", "غير متصل"),
+        "Ethernet" => t("Ethernet", "سلكي"),
+        _ => "Wi-Fi",
+    };
+    p.text(t("Network", "الشبكة"), sans, 14.0, 0.0, at(0.0, iw), cy, iw / s, start, rgba(fg, 0.72), false);
+    p.text(if d.n > 0 { kind } else { "" }, sans, 14.0, 0.0, at(0.0, iw), cy, iw / s, end, rgba(fg, 0.72), false);
+    let half = (iw - 24.0 * s) / 2.0;
+    for (k, (name, v, c)) in [(t("Download", "تنزيل"), d.net.down, down), (t("Upload", "رفع"), d.net.up, up)].into_iter().enumerate() {
+        let from = (half + 24.0 * s) * k as f64;
+        let value = 128.0 * s;
+        p.text(&sysstat::rate_text(v), semi, 24.0, 0.0, at(from, value), cy + 24.0 * s, value / s, start, rgba(c, 1.0), true);
+        p.text(name, sans, 13.0, 0.0, at(from + value, half - value), cy + 33.0 * s, (half - value) / s, start, rgba(fg, 0.62), false);
+    }
+    cy += 66.0 * s;
+    if graph_h > 34.0 * s {
+        let area = [x + pad, cy, iw, graph_h - 6.0 * s];
+        for k in [0.0, 1.0] {
+            p.fill(&p.rrect(area[0], area[1] + area[3] * k, area[2], 1.0, 0.0), rgba(fg, 0.10));
+        }
+        // (at least 100 KB/s high, or noise fills it)
+        let max = d.down.iter().chain(&d.up).cloned().fold(1e5, f64::max) * 1.1;
+        line(p, &d.down, max, area, down);
+        line(p, &d.up, max, area, up);
+    }
+    cy += graph_h.max(0.0) + 6.0 * s;
+    part(p, &mut cy);
+
+    // ── the drives
+    for x_ in d.disks.iter().take(rows) {
+        let act = Act::Open(x_.path.clone());
+        let r = [x + pad - 10.0 * s, cy, iw + 20.0 * s, row_h];
+        if lit.over == Some(&act) {
+            p.fill(&p.rrect(r[0], r[1], r[2], r[3], 12.0 * s), rgba(fg, 0.07));
+        }
+        hits.push(Hit { rect: r, item: i.id.clone(), act });
+        let name = match x_.name.as_str() {
+            "System" => t("System", "النظام"),
+            "Home" => t("Home", "المنزل"),
+            n => n,
+        };
+        let v = if x_.total > 0 { x_.used as f64 / x_.total as f64 } else { 0.0 };
+        let free = sysstat::size_text(x_.total.saturating_sub(x_.used));
+        let all = sysstat::size_text(x_.total);
+        let free = if ar { format!("المتاح {free} من {all}") } else { format!("{free} free of {all}") };
+        p.text(name, sans, 16.0, 0.0, at(0.0, iw * 0.45), cy + 8.0 * s, iw * 0.45 / s, start, rgba(fg, 0.96), false);
+        p.text(&free, sans, 14.0, 0.0, at(iw * 0.45, iw * 0.55), cy + 10.0 * s, iw * 0.55 / s, end, rgba(fg, 0.72), true);
+        meter(p, 0.0, cy + 36.0 * s, iw, v, if v > 0.9 { [0.98, 0.45, 0.40] } else { third });
+        cy += row_h;
+    }
+    if others == 0 {
+        return hits;
+    }
+    part(p, &mut cy);
+
+    // ── the sound, and the battery
+    let (name, value, v) = match &d.sound {
+        Some(o) => {
+            let link = match o.link.as_str() {
+                "Built-in" => t("Built-in", "مدمج"),
+                l => l,
+            };
+            let name = if link.is_empty() { o.name.clone() } else { format!("{}  ·  {link}", o.name) };
+            (name, if o.muted { t("Muted", "مكتوم").to_string() } else { format!("{:.0}%", o.volume * 100.0) }, if o.muted { 0.0 } else { o.volume })
+        }
+        None => (t("No sound output", "لا يوجد مخرج صوت").to_string(), String::new(), 0.0),
+    };
+    let row = |p: &mut Painter, cy: f64, name: &str, value: &str, v: f64, c: [f64; 3]| {
+        p.text(name, sans, 16.0, 0.0, at(0.0, iw * 0.6), cy + 8.0 * s, iw * 0.6 / s, start, rgba(fg, 0.96), false);
+        p.text(value, sans, 14.0, 0.0, at(iw * 0.6, iw * 0.4), cy + 10.0 * s, iw * 0.4 / s, end, rgba(fg, 0.72), true);
+        meter(p, 0.0, cy + 36.0 * s, iw, v, c);
+    };
+    row(p, cy, &name, &value, v, th.accent);
+    cy += row_h;
+    if let Some(b) = battery.filter(|_| others > 1) {
+        let words = match (b.state, b.left) {
+            (State::Discharging, Some(l)) => if ar { format!("بقي نحو {}", hours_text(l, true)) } else { format!("about {} left", hours_text(l, false)) },
+            (State::Charging, _) => t("charging", "قيد الشحن").into(),
+            (State::Discharging, None) => String::new(),
+            _ => t("plugged in", "موصولة بالكهرباء").into(),
+        };
+        let value = if words.is_empty() { format!("{:.0}%", b.level * 100.0) } else { format!("{:.0}%  ·  {words}", b.level * 100.0) };
+        let c = if b.level <= 0.15 && b.state == State::Discharging { [0.98, 0.45, 0.40] } else { up };
+        row(p, cy, t("Battery", "البطارية"), &value, b.level, c);
     }
     hits
 }

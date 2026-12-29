@@ -53,7 +53,7 @@ pub fn inside(items: &[Item]) -> Inside {
     let mut out = Inside::default();
     for i in items {
         out.left_out += usize::from(!can_travel(i));
-        for o in widgets::def(&i.kind).map_or(&[][..], |d| d.opts) {
+        for o in widgets::opts_of(&i.kind).map_or(&[][..], |d| d.opts) {
             let Some(v) = i.settings.get(o.key).and_then(|v| v.as_str()).filter(|v| !v.trim().is_empty()) else { continue };
             match o.input {
                 Input::Text(..) | Input::Date => out.texts.push(v.into()),
@@ -75,7 +75,7 @@ pub fn pack(name: &str, items: &[Item], texts: bool, pictures: bool) -> Result<S
             w.insert(k.into(), ((v * 10.0).round() / 10.0).into());
         }
         let mut s = Table::new();
-        for o in widgets::def(&i.kind).map_or(&[][..], |d| d.opts) {
+        for o in widgets::opts_of(&i.kind).map_or(&[][..], |d| d.opts) {
             let Some(v) = i.settings.get(o.key).and_then(|v| v.as_str()) else { continue };
             match o.input {
                 Input::Text(..) | Input::Date if !texts => {}
@@ -205,47 +205,44 @@ fn unpack(text: &str, presets: &[Layout]) -> Result<Arrived, String> {
             continue;
         };
         let kind = word(w, "type");
-        let (mut i, free) = if let Some(d) = widgets::def(&kind) {
-            let mut i = d.item(String::new(), 0.0, 0.0);
-            for o in d.opts {
-                let Some(v) = w.get("settings").and_then(|s| s.get(o.key)).and_then(|v| v.as_str()) else { continue };
-                let v = match o.input {
-                    Input::Pick(of) => of.iter().find(|x| x.0 == v).map(|x| x.0.to_string()),
-                    Input::Font(_) => crate::fonts::is_name(v).then(|| v.to_string()),
-                    Input::Text(_, _, lines) => Some(clean_text(v, lines, if lines { LONG } else { SHORT })),
-                    Input::City(_, none) => (none && v.is_empty()).then(String::new).or_else(|| crate::cities::find(v).map(|c| c.0.into())),
-                    Input::Date => widgets::parse_day(v).map(|_| v.trim().chars().take(10).collect()),
-                    Input::Picture => {
-                        // (only what the file itself has: never a path)
-                        let n = v.strip_prefix(PACKED).unwrap_or("").to_string();
-                        let made = packed.and_then(|p| p.get(&n)).and_then(|b| b.as_str()).filter(|_| out.pictures.len() < PICTURES || out.pictures.contains_key(&n));
-                        made.and_then(|b| {
-                            if !out.pictures.contains_key(&n) {
-                                out.pictures.insert(n.clone(), open(&decode(b)?, OPENED).ok()?);
-                            }
-                            Some(format!("{PACKED}{n}"))
-                        })
-                    }
-                };
-                if let Some(v) = v {
-                    i.settings.insert(o.key.into(), v.into());
-                }
-            }
-            (i, d.free())
-        } else if let Some(i) = others::fresh(&kind, presets) {
-            (i, true)
-        } else {
+        let known = widgets::def(&kind);
+        let Some(mut i) = known.map(|d| d.item(String::new(), 0.0, 0.0)).or_else(|| others::fresh(&kind, presets)) else {
             out.unknown += 1;
             continue;
         };
+        let free = known.is_none_or(|d| d.free());
+        for o in widgets::opts_of(&kind).map_or(&[][..], |d| d.opts) {
+            let Some(v) = w.get("settings").and_then(|s| s.get(o.key)).and_then(|v| v.as_str()) else { continue };
+            let v = match o.input {
+                Input::Pick(of) => of.iter().find(|x| x.0 == v).map(|x| x.0.to_string()),
+                Input::Font(_) => crate::fonts::is_name(v).then(|| v.to_string()),
+                Input::Text(_, _, lines) => Some(clean_text(v, lines, if lines { LONG } else { SHORT })),
+                Input::City(_, none) => (none && v.is_empty()).then(String::new).or_else(|| crate::cities::find(v).map(|c| c.0.into())),
+                Input::Date => widgets::parse_day(v).map(|_| v.trim().chars().take(10).collect()),
+                Input::Picture => {
+                    // (only what the file itself has: never a path)
+                    let n = v.strip_prefix(PACKED).unwrap_or("").to_string();
+                    let made = packed.and_then(|p| p.get(&n)).and_then(|b| b.as_str()).filter(|_| out.pictures.len() < PICTURES || out.pictures.contains_key(&n));
+                    made.and_then(|b| {
+                        if !out.pictures.contains_key(&n) {
+                            out.pictures.insert(n.clone(), open(&decode(b)?, OPENED).ok()?);
+                        }
+                        Some(format!("{PACKED}{n}"))
+                    })
+                }
+            };
+            if let Some(v) = v {
+                i.settings.insert(o.key.into(), v.into());
+            }
+        }
         // (a page has one of those that move with the sound)
         if i.live() && out.items.iter().any(|o| o.kind == i.kind) {
             out.unknown += 1;
             continue;
         }
         let number = |k: &str, usual: f64, from: f64, to: f64| w.get(k).and_then(|v| v.as_float().or(v.as_integer().map(|n| n as f64))).filter(|v| v.is_finite()).unwrap_or(usual).clamp(from, to);
-        let min = widgets::def(&kind).map_or((80.0, 40.0), |d| d.min);
-        let (dw, dh) = (i.w, i.h);
+        let min = i.min();
+        let (dw, dh) = i.shape().unwrap_or((i.w, i.h));
         (i.w, i.h) = (number("w", dw, min.0, 2560.0), number("h", dh, min.1, 1440.0));
         if !free {
             // its shape is its own: the largest of that shape in the box it was given
@@ -426,6 +423,8 @@ mod tests {
                     i.settings.insert(o.key.into(), "Press Start 2P".into());
                 }
             }
+            // (what was chosen can have a shape of its own)
+            (i.w, i.h) = i.shape().unwrap_or((i.w, i.h));
         }
         let a = unpack(&pack("My \u{202e}page", &all, true, false).unwrap(), &[]).unwrap();
         assert_eq!((a.name.as_str(), a.unknown, a.items.len()), ("My page", 0, all.len()));

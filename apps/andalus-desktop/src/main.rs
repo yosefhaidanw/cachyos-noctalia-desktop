@@ -16,6 +16,7 @@
 //!   andalus-desktop index                     build thumbnails + colour index now
 //!   andalus-desktop --daemon                  start resident without showing (autostart)
 //!   andalus-desktop --quit                    stop the resident instance
+mod appmenu;
 mod arrange;
 mod others;
 mod app;
@@ -38,6 +39,7 @@ mod card;
 mod cities;
 mod desk;
 mod editmode;
+mod edits;
 mod feed;
 mod fonts;
 mod preview;
@@ -167,6 +169,16 @@ fn main() -> ExitCode {
                 _ => Err("usage: render-widgets <layout|all> <W>x<H> <out.png> [wallpaper]".into()),
             }
         }
+        // (not in --help) the panel of "Top apps": render-app-menu <W>x<H> <out.png> [ar] [sure|asked]
+        Some("render-app-menu") => {
+            let size = args.get(1).and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+            match (size, args.get(2)) {
+                (Some((w, h)), Some(out)) => appmenu::render(w, h, PathBuf::from(out), &args[3..]),
+                _ => Err("usage: render-app-menu <W>x<H> <out.png> [ar] [sure|asked]".into()),
+            }
+        }
+        // (not in --help) close the windows of these processes, as that panel does
+        Some("close-windows") => appmenu::cli(&args[1..]),
         // (not in --help) the arranging screen: render-arrange <W>x<H> <out.png> [chosen widget's id]
         Some("render-arrange") => {
             let size = args.get(1).and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));

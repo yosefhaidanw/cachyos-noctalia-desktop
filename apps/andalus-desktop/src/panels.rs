@@ -35,13 +35,17 @@ pub const CSS: &str = r#"
 /// Give a built panel the UI language's direction, all the way down (GTK does not pass a
 /// direction on to children added later). Key chips (class "ltr") stay left to right.
 pub fn set_direction_deep(w: &gtk::Widget) {
+    set_direction_deep_to(w, direction());
+}
+
+pub fn set_direction_deep_to(w: &gtk::Widget, d: gtk::TextDirection) {
     if w.has_css_class("ltr") {
         return;
     }
-    w.set_direction(direction());
+    w.set_direction(d);
     let mut c = w.first_child();
     while let Some(ch) = c {
-        set_direction_deep(&ch);
+        set_direction_deep_to(&ch, d);
         c = ch.next_sibling();
     }
 }
@@ -111,7 +115,7 @@ pub fn shortcuts_card(close: impl Fn() + 'static) -> gtk::Box {
         ("Space", "apply, stay open", "تطبيق مع البقاء"),
         ("P", "hold to peek", "اضغط مطولًا للمعاينة"),
         ("1 2 3", "switch page", "تبديل الصفحة"),
-        ("4  E", "arrange your own widgets", "رتّب ودجتاتك الخاصة"),
+        ("4  E", "change and arrange widgets", "تعديل الودجتس وترتيبها"),
         ("M", "choose the screen", "اختيار الشاشة"),
         ("S", "settings", "الإعدادات"),
         ("?", "this card", "هذه البطاقة"),

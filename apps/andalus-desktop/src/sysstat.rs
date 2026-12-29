@@ -162,6 +162,8 @@ impl Sampler {
 pub struct Disk {
     /// "System", "Home" or the mount point's last part ("Shared", "Games")
     pub name: String,
+    /// where it is mounted
+    pub path: String,
     pub used: u64,
     pub total: u64,
 }
@@ -240,7 +242,7 @@ pub fn disks() -> Vec<Disk> {
     let mounts = read(Path::new("/proc/mounts")).unwrap_or_default();
     drive_mounts(&mounts, 3)
         .into_iter()
-        .filter_map(|(_, m, name)| statvfs(&m).map(|(used, total)| Disk { name, used, total }))
+        .filter_map(|(_, m, name)| statvfs(&m).map(|(used, total)| Disk { name, path: m.replace("\\040", " "), used, total }))
         .collect()
 }
 
@@ -318,8 +320,8 @@ pub fn rate_text(bps: f64) -> String {
 pub fn demo_disks() -> (Vec<Disk>, Net) {
     (
         vec![
-            Disk { name: "System".into(), used: 348_000_000_000, total: 884_000_000_000 },
-            Disk { name: "Shared".into(), used: 512_000_000_000, total: 1_000_000_000_000 },
+            Disk { name: "System".into(), path: "/".into(), used: 348_000_000_000, total: 884_000_000_000 },
+            Disk { name: "Shared".into(), path: "/mnt/shared".into(), used: 512_000_000_000, total: 1_000_000_000_000 },
         ],
         Net { kind: "Wi-Fi".into(), down: 2_400_000.0, up: 48_000.0 },
     )
