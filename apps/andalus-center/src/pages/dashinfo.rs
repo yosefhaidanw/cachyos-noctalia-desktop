@@ -119,6 +119,11 @@ fn failed_units() -> Vec<(String, String)> {
 }
 
 /// / and /home (once when they share a filesystem, as on btrfs).
+/// Bytes in use on the system's disk.
+pub fn system_used() -> Option<u64> {
+    disks().into_iter().find(|d| d.mount == "/").map(|d| d.used)
+}
+
 fn disks() -> Vec<Disk> {
     let Some((_, o)) = run("df", &["-B1", "--output=source,target,size,used,avail", "/", "/home"], 5) else { return vec![] };
     let mut seen = vec![];

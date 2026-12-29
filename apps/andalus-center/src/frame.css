@@ -108,6 +108,23 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .hand-door glyph { color: var(--act-room); margin: 0 .9rem 0 0; }
 .hand-door:dir(rtl) glyph { margin: 0 0 0 .9rem; }
 .small .hand-door { margin: 0; }
+.hand > box { margin: 0 0 .3rem 0; }
+.small .hand > box { margin: 0; }
+.hand > box > .more-link { min-height: 1.6rem; margin: -.1rem -.7rem; }
+.hand-state { font-size: .875rem; color: var(--ink-2); }
+.hand-state.look { color: var(--need-room); font-weight: 600; }
+.small .hand-state { margin: 0 0 0 .6rem; }
+.small .hand-state:dir(rtl) { margin: 0 .6rem 0 0; }
+.hand-choose { padding: 0 1.2rem .6rem 1.2rem; }
+.hand-end { padding: .6rem 1.2rem 1.1rem 1.2rem; }
+.court .answer button.hush { margin: 0 .6rem; padding: 0 1rem; background: none; box-shadow: none; color: var(--act); }
+.court .answer button.hush:hover { background: var(--subtle); }
+.begin button.put-away { min-width: 2.2rem; min-height: 2.2rem; padding: 0; margin: -.4rem -.6rem; background: none; box-shadow: none; color: var(--ink-2); }
+.begin button.put-away:hover { background: var(--subtle); color: var(--ink); }
+.small .begin button.put-away { margin: 0; }
+.small .begin-lines { padding: 0 2.4rem 0 0; }
+.small .begin-lines:dir(rtl) { padding: 0 0 0 2.4rem; }
+.rec-does { font-size: .82rem; font-weight: 600; color: #125763; }
 .court .home-title.second { font-size: 1.6rem; margin-top: .6rem; }
 .court .home-title.hot-title { font-size: 2.6rem; }
 .small .court .home-title.hot-title { font-size: 1.9rem; }

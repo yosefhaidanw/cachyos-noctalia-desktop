@@ -71,6 +71,12 @@ pub enum Act {
     Services,
     /// the tool for temporary files, in Fixes
     Temp,
+    /// the page that makes room on the disk
+    Room,
+    /// the page of the fans
+    Fans,
+    /// the services that were not to be spoken of: speak of them again
+    Loud,
 }
 
 #[derive(Clone)]
@@ -290,7 +296,12 @@ impl Board {
                 health::What::Still(_) => id == "4-fan",
                 _ => false,
             };
-            let c = all.iter().find(|f| f.weight > health::Weight::Note && is(&f.what)).map(of);
+            let act = match id {
+                "2-disk" => Act::Safety,
+                "4-full" => Act::Room,
+                _ => Act::Fans,
+            };
+            let c = all.iter().find(|f| f.weight > health::Weight::Note && is(&f.what)).map(|f| of(f).act(act));
             let same = match (self.checks.borrow().get(id), &c) {
                 (Some(a), Some(b)) => (&a.title, &a.sub) == (&b.title, &b.sub),
                 (None, None) => true,
@@ -420,6 +431,9 @@ impl Board {
             Act::Restart => tr("dash6.restart_go"),
             Act::Services => tr("h7.repair"),
             Act::Temp => tr("dash6.temp_go"),
+            Act::Room => tr("h7.make_room"),
+            Act::Fans => tr("part.fans"),
+            Act::Loud => tr("h7.loud"),
         };
         let b = widgets::pill_button(text, false);
         b.add_css_class("ledge");
@@ -440,6 +454,9 @@ impl Board {
             Act::Setup => st.open_tour(),
             Act::Temp => st.go_at("troubleshoot", Some("temp-files".into())),
             Act::Restart => crate::restart::ask(&st),
+            Act::Room => st.go("space"),
+            Act::Fans => st.go("part-fans"),
+            Act::Loud => self.hush(false),
             Act::Services => st.go_at("troubleshoot", Some("failed-units".into())),
             Act::Review => {
                 if let Some((p, name)) = &self.profile {
@@ -517,6 +534,20 @@ impl Board {
         });
     }
 
+    /// Do not speak of the services that have stopped now; or speak of all of them again.
+    pub fn hush(self: &Rc<Self>, on: bool) {
+        let Some(st) = self.st.upgrade() else { return };
+        let Some((at, h)) = CACHE.with(|c| c.borrow().health.as_ref().map(|(_, at, h)| (at.clone(), h.clone()))) else { return };
+        {
+            let mut s = st.settings.borrow_mut();
+            s.hushed = if on { h.failed_units.iter().map(|u| u.0.clone()).chain(s.hushed.clone()).collect() } else { vec![] };
+            s.hushed.sort();
+            s.hushed.dedup();
+        }
+        st.settings.borrow().save();
+        self.show_health(&at, &h);
+    }
+
     fn show_health(self: &Rc<Self>, at: &str, h: &Health) {
         self.checked_at.replace(at.to_string());
         self.set("0-restart", h.restart.as_ref().map(|_| Check::new(Level::Warn, tr("h7.restart"), tr("h7.restart_d")).icon(ICON_RESTART.0, ICON_RESTART.1)).map(|c| if crate::restart::possible() { c.act(Act::Restart) } else { c }));
@@ -529,12 +560,16 @@ impl Board {
             low.map(|d| Check::new(if d.avail < 5 << 30 { Level::Fail } else { Level::Warn }, tr("dash6.disk_low"), &trf("dash6.disk_low_d", &[&size(d.avail), &ltr(&d.mount)]))),
         );
         self.set("4-temp", h.temp.as_ref().map(|n| Check::new(Level::Warn, tr("dash6.temp"), &trf("dash6.temp_d", &[n])).act(Act::Temp)));
-        let svc = if h.failed_units.is_empty() {
-            Check::new(Level::Ok, tr("dash6.svc_ok"), tr("dash6.svc_ok_d"))
-        } else {
-            stopped(&h.failed_units).act(Act::Services)
+        let hushed = self.st.upgrade().map(|st| st.settings.borrow().hushed.clone()).unwrap_or_default();
+        let (quiet, loud): (Vec<_>, Vec<_>) = h.failed_units.iter().cloned().partition(|u| hushed.contains(&u.0));
+        let svc = match (loud.is_empty(), quiet.is_empty()) {
+            (false, _) => Some(stopped(&loud).act(Act::Services)),
+            (true, true) => Some(Check::new(Level::Ok, tr("dash6.svc_ok"), tr("dash6.svc_ok_d"))),
+            // (not "all run": the other line says which does not)
+            (true, false) => None,
         };
-        self.set("5-services", Some(svc));
+        self.set("5-services", svc);
+        self.set("5-hushed", (!quiet.is_empty()).then(|| Check { level: Some(Level::Info), sub: tr("h7.hushed").into(), ..stopped(&quiet) }.act(Act::Loud)));
         self.render();
         fill_storage(&self.storage, &h.disks);
         let foot = match h.last_update.as_deref().and_then(age_secs) {

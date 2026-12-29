@@ -15,11 +15,40 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // a service by what it does: "Bluetooth has stopped"
     ("h7.stopped", "{} has stopped", "توقفت خدمة {}"),
     ("h7.stopped_d", "It can be started again", "يمكن تشغيلها من جديد"),
-    // what was changed, where the change has no name of its own
-    ("h7.pointer", "Pointer", "المؤشر"),
-    ("h7.switcher", "Switching windows (Alt+Tab)", "التنقل بين النوافذ (Alt+Tab)"),
-    ("h7.defaults", "Default apps", "التطبيقات الافتراضية"),
-    ("h7.bluetooth", "Bluetooth", "البلوتوث"),
+    ("h7.hush", "Do not tell me about this one", "لا تذكّرني بهذه"),
+    ("h7.hushed", "You asked not to be told about it on Home", "طلبت ألا نذكّرك بها في الرئيسية"),
+    ("h7.loud", "Tell me again", "ذكّرني بها من جديد"),
+    ("h7.make_room", "Make room", "أفرغ مساحة"),
+    // what was looked at: "Heat, space and disks."
+    ("h7.heat", "heat", "الحرارة"),
+    ("h7.space", "space", "المساحة"),
+    ("h7.disks", "disks", "الأقراص"),
+    ("h7.and", " and ", " و"),
+    // at hand
+    ("h7.change", "Change…", "تغيير…"),
+    ("h7.hand_title", "What is at hand", "ما الذي تريده في متناولك؟"),
+    ("h7.hand_d", "Up to six things you open often. They stand on Home and say how they are.", "حتى ستة أشياء تفتحها كثيرًا، تظهر في الرئيسية مع حالتها."),
+    ("h7.hand_six", "Six at most: take one away first", "ستة على الأكثر: أزل واحدًا أولًا"),
+    ("h7.hand_one", "One stays", "يبقى واحد على الأقل"),
+    ("h7.hand_first", "As at first", "كما كان في البداية"),
+    ("h7.unknown", "Not known", "غير معروف"),
+    ("h7.no_bluetooth", "Not found", "غير موجود"),
+    ("h7.nothing_connected", "Nothing connected", "لا شيء متصل"),
+    ("h7.no_printer", "No printer yet", "لا طابعة بعد"),
+    // lately
+    ("h7.two", "{} · {}", "{} · {}"),
+    ("h7.updated", "The system was updated", "حُدّث النظام"),
+    ("h7.disk_more", "{} more on the disk", "زاد المستخدم من القرص {}"),
+    ("h7.disk_less", "{} less on the disk", "قلّ المستخدم من القرص {}"),
+    ("h7.at_once", "Press to turn it on. You can undo it.", "اضغط لتشغيله، ويمكنك التراجع."),
+    // who is new here
+    ("h7.begin", "Begin here", "ابدأ من هنا"),
+    ("h7.b_windows", "What replaces your programs", "بدائل برامجك"),
+    ("h7.b_look", "Choose a look", "اختر مظهرًا"),
+    ("h7.b_look_d", "Colours, taskbar and icons", "الألوان والشريط والأيقونات"),
+    ("h7.b_map", "Where is everything?", "أين أجد كل شيء؟"),
+    ("h7.b_map_d", "All pages on one map", "كل الصفحات في خريطة واحدة"),
+    ("h7.moved_d", "One page shows where everything is", "صفحة واحدة تريك أين تجد كل شيء"),
     // what is offered: a name and what one gets (suggest::words)
     ("offer.drivers", "Drivers for this PC", "تعريفات هذا الحاسوب"),
     ("offer.drivers.d", "Installs the graphics driver that suits your card", "يثبّت التعريف المناسب لكرت الشاشة عندك"),
@@ -50,8 +79,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
 ];
 
 pub const PLURALS: &[Plural] = &[
-    ("h7.changed", ["1 setting changed", "{n} settings changed"], ["لم يتغير شيء", "تغيّر إعداد واحد", "تغيّر إعدادان", "تغيّرت {n} إعدادات", "تغيّر {n} إعدادًا", "تغيّر {n} إعداد"]),
-    ("h7.pk_in", ["1 package installed", "{n} packages installed"], ["لا حزم جديدة", "تثبيت حزمة", "تثبيت حزمتين", "تثبيت {n} حزم", "تثبيت {n} حزمة", "تثبيت {n} حزمة"]),
-    ("h7.pk_out", ["1 package removed", "{n} packages removed"], ["لم تُزَل حزم", "إزالة حزمة", "إزالة حزمتين", "إزالة {n} حزم", "إزالة {n} حزمة", "إزالة {n} حزمة"]),
+    ("h7.in_days", ["In the last day", "In the last {n} days"], ["اليوم", "خلال يوم", "خلال يومين", "خلال آخر {n} أيام", "خلال آخر {n} يومًا", "خلال آخر {n} يوم"]),
     ("h7.needs", ["One thing needs you", "{n} things need you"], ["لا شيء ينتظرك", "أمر واحد يحتاج إليك", "أمران يحتاجان إليك", "{n} أمور تحتاج إليك", "{n} أمرًا يحتاج إليك", "{n} أمر يحتاج إليك"]),
 ];

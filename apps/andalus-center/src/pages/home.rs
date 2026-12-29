@@ -6,14 +6,13 @@ use super::dashboard::{self, Board, Check};
 use super::machine;
 use crate::basins::{Basins, Say};
 use crate::court::{Areas, Beside, Plan, Track, Wave, GAP};
-use crate::engine;
 use crate::glyph::Glyph;
 use crate::i18n::{tr, trf, trn};
 use crate::studio::Studio;
 use crate::theme::{self, Width};
 use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
-use andalus_core::health::{self, What};
+use andalus_core::health::{self, Checked, What};
 use andalus_core::live::{Point, Temp, Values};
 use andalus_core::sensors::State;
 use andalus_core::shape::Part;
@@ -37,7 +36,24 @@ struct Says {
     pending: bool,
     /// a check could not be done
     unsure: bool,
+    /// what was looked at: "Heat, space and disks."
+    looked: String,
     at: String,
+}
+
+/// "Heat, space and disks.", of what was really looked at.
+fn looked(c: &[Checked]) -> String {
+    let w: Vec<&str> = c.iter().map(|c| tr(match c { Checked::Heat => "h7.heat", Checked::Space => "h7.space", Checked::Disks => "h7.disks" })).collect();
+    let Some((last, first)) = w.split_last() else { return String::new() };
+    let and = tr("h7.and");
+    // (in Arabic every one of them has its "and")
+    let all = match first {
+        [] => last.to_string(),
+        _ if crate::i18n::is_arabic() => w.join(and),
+        _ => [&first.join(", "), and, last].concat(),
+    };
+    let mut l = all.chars();
+    l.next().map(|a| a.to_uppercase().chain(l).chain(['.']).collect()).unwrap_or_default()
 }
 
 impl Says {
@@ -63,7 +79,8 @@ impl Says {
             return tr("home.unsure_d").into();
         }
         let when = if self.at.is_empty() { String::new() } else { trf("home.checked", &[&ltr(&self.at)]) };
-        [tr("home.fine_d"), &when].join(" ")
+        let of = if self.looked.is_empty() { tr("home.fine_d") } else { &self.looked };
+        [of, &when].join(" ").trim().to_string()
     }
 }
 
@@ -92,18 +109,6 @@ pub fn court(window: i32) -> i32 {
     let w = theme::width();
     let more = if matches!(w, Width::Wide | Width::Widest) { theme::rem(GRAPH + GAP) } else { 0 };
     plan(w).lit(window, GAP) + more
-}
-
-/// Show the first `n(width)` of these.
-fn first(owner: &impl IsA<gtk::Widget>, list: Vec<gtk::Widget>, n: fn(Width) -> usize) {
-    let list: Vec<_> = list.iter().map(|w| w.downgrade()).collect();
-    theme::follow(owner, move |w| {
-        for (i, x) in list.iter().enumerate() {
-            if let Some(x) = x.upgrade() {
-                x.set_visible(i < n(w));
-            }
-        }
-    });
 }
 
 pub fn heading(text: &str) -> gtk::Label {
@@ -164,48 +169,6 @@ fn thing(icon: &'static str, title: &str, sub: &str, button: Option<gtk::Button>
     r
 }
 
-/// A card that is there until it is put away: what it leads to, and what to remember then.
-fn until_put_away(st: &Rc<Studio>, icon: &'static str, (title, sub, go): (&str, &str, &str), page: &'static str, seen: fn(&mut crate::config::Settings), once: bool) -> gtk::Box {
-    let go = gtk::Button::with_label(go);
-    let w = Rc::downgrade(st);
-    go.connect_clicked(move |_| {
-        if let Some(st) = w.upgrade() {
-            if once {
-                seen(&mut st.settings.borrow_mut());
-                st.settings.borrow().save();
-            }
-            st.go(page);
-        }
-    });
-    let b = thing(icon, title, sub, Some(go));
-    let no = gtk::Button::builder().child(&Glyph::new("win-close", 16)).tooltip_text(tr("wn.card_no")).valign(gtk::Align::Center).build();
-    no.add_css_class("put-away");
-    no.update_property(&[gtk::accessible::Property::Label(tr("wn.card_no"))]);
-    let (w, me) = (Rc::downgrade(st), b.downgrade());
-    no.connect_clicked(move |_| {
-        if let Some(st) = w.upgrade() {
-            seen(&mut st.settings.borrow_mut());
-            st.settings.borrow().save();
-        }
-        if let Some(b) = me.upgrade() {
-            b.set_visible(false);
-        }
-    });
-    // (before the button: all buttons end on one line)
-    b.insert_child_after(&no, b.last_child().and_then(|x| x.prev_sibling()).as_ref());
-    b
-}
-
-/// For people who come from Windows, until they put it away.
-fn from_windows(st: &Rc<Studio>) -> gtk::Box {
-    until_put_away(st, "window", (tr("wn.card"), tr("wn.card_d"), tr("wn.card_go")), "windows", |s| s.windows_hidden = true, false)
-}
-
-/// For people who knew the places before 0.18: said once.
-fn moved(st: &Rc<Studio>) -> gtk::Box {
-    until_put_away(st, "help", (tr("or.moved"), tr("or.moved_d"), tr("wn.card_go")), "map", |s| s.order_known = true, true)
-}
-
 /// A temperature's history on the water's scale: 25 °C is its surface, 95 °C the top.
 pub(super) fn waves(h: &[Point]) -> Wave {
     h.iter().map(|p| (p.ago.as_secs_f64(), p.value.map(|v| ((v - 25.0) / 70.0).clamp(0.0, 1.0)))).collect()
@@ -219,7 +182,7 @@ fn updates(board: &Rc<Board>, c: &Check) -> gtk::Widget {
 }
 
 /// The light of the page: the sentence, what waits, and the machine beside them.
-fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
+fn the_court(st: &Rc<Studio>, waiting: Rc<dyn Fn(usize)>) -> (gtk::Widget, machine::Update) {
     let col = Beside::new();
     col.add_css_class("court");
     let head = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -292,7 +255,7 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
             more.set_label(&if left > 0 { trf("home.all_n", &[&left]) } else { tr("home.all").to_string() });
         })
     };
-    let (w, told) = (Rc::downgrade(st), tell.clone());
+    let (w, told, says_now) = (Rc::downgrade(st), tell.clone(), say.clone());
     let show = move |board: &Rc<Board>, checks: &BTreeMap<&'static str, Check>| {
         let Some(st) = w.upgrade() else { return };
         let mut v: Vec<(&&str, &Check)> = checks.iter().collect();
@@ -317,9 +280,22 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
         if let Some(b) = one.and_then(|c| button(c, true)) {
             answer.append(&b);
         }
-        say.replace(Says { ready: true, needs: needs.len(), one: one.map(|c| (c.title.clone(), c.sub.clone())), tip: one.and_then(|c| c.tip.clone()), pending, unsure, at: board.checked_at() });
+        // (a service that will not start and is not missed)
+        if one.is_some_and(|c| c.act == Some(dashboard::Act::Services)) {
+            let b = gtk::Button::with_label(tr("h7.hush"));
+            b.add_css_class("hush");
+            hushes(board, &b);
+            answer.append(&b);
+        }
+        let looked = std::mem::take(&mut says_now.borrow_mut().looked);
+        says_now.replace(Says { ready: true, looked, needs: needs.len(), one: one.map(|c| (c.title.clone(), c.sub.clone())), tip: one.and_then(|c| c.tip.clone()), pending, unsure, at: board.checked_at() });
         // (in a small window a headline with a sentence under it leaves room for one)
-        let room = if theme::width() == Width::Small && needs.is_empty() { 1 } else { places(theme::width()) };
+        let room = match (theme::width(), needs.len()) {
+            (Width::Small, 0) => 1,
+            // (the last room gives way then)
+            (Width::Small, 2..) => 3,
+            (w, _) => places(w),
+        };
         let mut list: Vec<gtk::Widget> = vec![];
         // what was chosen elsewhere and not reviewed (never counted: it is no problem)
         let chosen = st.waiting.borrow().len();
@@ -340,6 +316,14 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
         list.extend(waits.iter().enumerate().map(|(i, (id, c))| {
             let t = thing(icon_of(id), &c.title, &c.sub, button(c, i == 0));
             t.set_tooltip_text(c.tip.as_deref());
+            if c.act == Some(dashboard::Act::Services) {
+                let no = gtk::Button::builder().child(&Glyph::new("win-close", 16)).tooltip_text(tr("h7.hush")).valign(gtk::Align::Center).build();
+                no.add_css_class("put-away");
+                no.update_property(&[gtk::accessible::Property::Label(&format!("{}: {}", tr("h7.hush"), c.title))]);
+                hushes(board, &no);
+                // (before the button: all buttons end on one line)
+                t.insert_child_after(&no, t.last_child().and_then(|x| x.prev_sibling()).as_ref());
+            }
             t.upcast()
         }));
         if let Some(c) = checks.get("1-updates").filter(|c| c.level.is_some()) {
@@ -347,13 +331,6 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
         }
         // not waiting, but good to know: what could not be checked
         list.extend(v.iter().filter(|(id, c)| **id != "1-updates" && !c.waits() && c.unsure).map(|(_, c)| thing("help", &c.title, &c.sub, None).upcast()));
-        // (only where nothing more pressing has the room, and until it is pressed or put away)
-        if !st.settings.borrow().order_known {
-            list.push(moved(&st).upcast());
-        }
-        if !st.settings.borrow().windows_hidden {
-            list.push(from_windows(&st).upcast());
-        }
         list.truncate(room);
         widgets::clear(&rows);
         for x in &list {
@@ -361,6 +338,7 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
         }
         told();
         st.set_needs(needs.len());
+        waiting(needs.len());
     };
     // another width has another number of places
     let last: Rc<RefCell<std::rc::Weak<Board>>> = Rc::default();
@@ -392,7 +370,13 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
     let update = move |v: &Values| {
         stage.set_tags(&machine::tags(v));
         let Some(st) = w.upgrade() else { return };
-        let found = health::findings(v, &crate::disks::reports(v));
+        let reports = crate::disks::reports(v);
+        let found = health::findings(v, &reports);
+        let l = looked(&health::checked(v, &reports));
+        if say.borrow().looked != l {
+            say.borrow_mut().looked = l;
+            tell();
+        }
         // (what is found besides the heat waits like every other check)
         if let Some(b) = board.borrow().upgrade() {
             b.found(&found);
@@ -413,6 +397,16 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
         }
     };
     (col.upcast(), Box::new(update))
+}
+
+/// A press on it: this service is not spoken of here any more.
+fn hushes(board: &Rc<Board>, b: &gtk::Button) {
+    let w = Rc::downgrade(board);
+    b.connect_clicked(move |_| {
+        if let Some(b) = w.upgrade() {
+            b.hush(true);
+        }
+    });
 }
 
 /// How many rows there is room for under the headline.
@@ -575,228 +569,16 @@ fn minutes() -> (gtk::Widget, machine::Update) {
     (r.upcast(), Box::new(show))
 }
 
-/// What one opens often. (Each will say how it stands: "state in short", from the pages' owners.)
-fn at_hand(st: &Rc<Studio>) -> gtk::Widget {
-    let r = room();
-    r.add_css_class("hand");
-    r.append(&heading(tr("h7.hand")));
-    let g = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).vexpand(true).build();
-    g.set_activate_on_single_click(false);
-    for (id, icon) in [("sound", "speaker"), ("net", "net"), ("bluetooth", "headset"), ("night", "moon"), ("mine", "mouse"), ("phone", "phone")] {
-        let Some(p) = crate::order::all().map(|x| x.1).find(|p| p.id == id) else { continue };
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        line.append(&Glyph::new(icon, 20));
-        let l = short(tr(p.name), "thing-title");
-        l.set_hexpand(true);
-        line.append(&l);
-        let b = gtk::Button::builder().child(&line).build();
-        b.add_css_class("hand-door");
-        let w = Rc::downgrade(st);
-        b.connect_clicked(move |_| {
-            if let Some(st) = w.upgrade() {
-                st.go_part(p);
-            }
-        });
-        g.append(&b);
-        if let Some(c) = b.parent() {
-            c.set_focusable(false);
-        }
-    }
-    let me = g.downgrade();
-    theme::follow(&g, move |w| {
-        if let Some(g) = me.upgrade() {
-            let n = if w == Width::Small { 3 } else { 1 };
-            g.set_max_children_per_line(n);
-            g.set_min_children_per_line(n);
-        }
-    });
-    r.append(&g);
-    r.upcast()
-}
-
-/// What was changed last, the newest first; that one with Undo.
-fn changes(st: &Rc<Studio>) -> gtk::Widget {
-    let r = room();
-    r.add_css_class("lately");
-    let h = heading(tr("h7.lately"));
-    r.append(&h);
-    let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    r.append(&rows);
-    let offer = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    offer.append(&suggestions(st));
-    r.append(&offer);
-    // a small window has room for the last change alone
-    let (h, offer) = (h.downgrade(), offer.downgrade());
-    theme::follow(&r, move |w| {
-        if let (Some(h), Some(o)) = (h.upgrade(), offer.upgrade()) {
-            h.set_visible(w != Width::Small);
-            o.set_visible(w != Width::Small);
-        }
-    });
-    let (weak, st2) = (rows.downgrade(), st.clone());
-    st.spawn(async move {
-        let runs = engine::bg(|| super::lately::lately(6)).await;
-        let Some(r) = weak.upgrade() else { return };
-        let mut list = vec![];
-        for (run, names, all) in runs {
-            let secs = run.parse::<i64>().ok().map(|t| (gtk::glib::real_time() / 1_000_000 - t).max(0));
-            let when = secs.map(dashboard::ago).unwrap_or_else(|| widgets::date(&run));
-            let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            row.add_css_class("change");
-            let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            t.set_hexpand(true);
-            t.set_valign(gtk::Align::Center);
-            let l = label(&names, &[]);
-            l.set_lines(2);
-            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            l.set_tooltip_text(Some(&all));
-            t.append(&l);
-            t.append(&short(&when, "thing-sub"));
-            row.append(&t);
-            if list.is_empty() {
-                row.append(&undo(&st2, run));
-            }
-            r.append(&row);
-            list.push(row.upcast::<gtk::Widget>());
-        }
-        first(&r, list, |w| match w {
-            Width::Small => 1,
-            Width::Normal => 2,
-            Width::Wide => 3,
-            Width::Widest => 6,
-        });
-    });
-    r.upcast()
-}
-
-fn undo(st: &Rc<Studio>, run: String) -> gtk::Button {
-    let inner = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    inner.append(&Glyph::new("undo", 17));
-    inner.append(&gtk::Label::new(Some(tr("home.undo"))));
-    let u = gtk::Button::builder().child(&inner).valign(gtk::Align::Center).build();
-    u.add_css_class("ledge");
-    u.update_property(&[gtk::accessible::Property::Label(tr("home.undo"))]);
-    let w = Rc::downgrade(st);
-    u.connect_clicked(move |_| {
-        if let Some(st) = w.upgrade() {
-            super::center::confirm_undo(&st, run.clone());
-        }
-    });
-    u
-}
-
-/// A setting that is not on here, now and then (suggest.rs): to look at, to put away for good, or "not
-/// now". It is not there when there is nothing to offer.
-fn suggestions(st: &Rc<Studio>) -> gtk::Widget {
-    let r = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    r.add_css_class("offer");
-    r.set_vexpand(true);
-    r.set_valign(gtk::Align::End);
-    r.set_visible(false);
-    let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    let title = heading(tr("h7.offer"));
-    title.set_hexpand(true);
-    top.append(&title);
-    let later = gtk::Button::with_label(tr("home.sug_later"));
-    later.add_css_class("flat");
-    later.add_css_class("more-link");
-    top.append(&later);
-    r.append(&top);
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    row.add_css_class("recs");
-    r.append(&row);
-    let (w, me) = (Rc::downgrade(st), r.downgrade());
-    later.connect_clicked(move |_| {
-        if let (Some(st), Some(r)) = (w.upgrade(), me.upgrade()) {
-            st.settings.borrow_mut().suggest.later();
-            st.settings.borrow().save();
-            r.set_visible(false);
-        }
-    });
-    if st.settings.borrow().suggest.off {
-        return r.upcast();
-    }
-    let (weak, rw) = (r.downgrade(), row.downgrade());
-    st.with_ctx(move |st, ctx| {
-        let (st2, ctx) = (st.clone(), ctx.clone());
-        st.spawn(async move {
-            let left = super::tweaks::recommended_left(&ctx).await;
-            let (Some(r), Some(row)) = (weak.upgrade(), rw.upgrade()) else { return };
-            let had = crate::config::last_profile().map(|p| p.tweaks).unwrap_or_default();
-            let before = st2.settings.borrow().suggest.clone();
-            let offer = st2.settings.borrow_mut().suggest.now(&left, &had, crate::suggest::today());
-            if st2.settings.borrow().suggest != before {
-                st2.settings.borrow().save();
-            }
-            if let Some(t) = offer.iter().find_map(|id| ctx.tweak(id)) {
-                row.append(&suggestion(&st2, t, &r));
-            }
-            r.set_visible(row.first_child().is_some());
-        });
-    });
-    r.upcast()
-}
-
-fn suggestion(st: &Rc<Studio>, t: &andalus_core::tweaks::Tweak, room: &gtk::Box) -> gtk::Widget {
-    let l = crate::i18n::lang();
-    // (a name that does not say what it is for stands behind, in the tooltip)
-    let (name, what) = crate::suggest::words(&t.id).map_or_else(|| (t.name_in(l).to_string(), t.description_in(l).to_string()), |(n, d)| (n.to_string(), d.to_string()));
-    let inner = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    inner.append(&Glyph::new("tune", 20));
-    let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    words.set_valign(gtk::Align::Center);
-    words.set_hexpand(true);
-    words.append(&short(&name, "rec-name"));
-    // (the whole sentence: it is what one decides by)
-    words.append(&label(&what, &["rec-what"]));
-    inner.append(&words);
-    let b = gtk::Button::builder().child(&inner).build();
-    b.add_css_class("ledge");
-    b.add_css_class("rec");
-    b.set_tooltip_text(Some(&format!("{}\n{}", t.name_in(l), t.description_in(l))));
-    b.update_property(&[gtk::accessible::Property::Label(&name), gtk::accessible::Property::Description(&what)]);
-    let (w, id, title) = (Rc::downgrade(st), t.id.clone(), name.clone());
-    b.connect_clicked(move |_| {
-        if let Some(st) = w.upgrade() {
-            super::tweaks::review(&st, vec![id.clone()], &title);
-        }
-    });
-    let cell = gtk::Overlay::builder().child(&b).build();
-    cell.add_css_class("rec-cell");
-    let no = gtk::Button::builder().child(&Glyph::new("win-close", 14)).tooltip_text(tr("home.sug_no")).halign(gtk::Align::End).valign(gtk::Align::Center).build();
-    no.add_css_class("put-away");
-    no.update_property(&[gtk::accessible::Property::Label(&format!("{}: {name}", tr("home.sug_no")))]);
-    let (w, id, me, room) = (Rc::downgrade(st), t.id.clone(), cell.downgrade(), room.downgrade());
-    no.connect_clicked(move |_| {
-        let (Some(st), Some(cell), Some(room)) = (w.upgrade(), me.upgrade(), room.upgrade()) else { return };
-        st.settings.borrow_mut().suggest.put_away(&id);
-        st.settings.borrow().save();
-        // the others stay where they are; with the last one the room goes
-        cell.set_opacity(0.0);
-        cell.set_sensitive(false);
-        cell.set_can_target(false);
-        let row = cell.parent();
-        let mut next = row.as_ref().and_then(|r| r.first_child());
-        let mut any = false;
-        while let Some(c) = next {
-            any |= c.is_sensitive();
-            next = c.next_sibling();
-        }
-        room.set_visible(any);
-    });
-    cell.add_overlay(&no);
-    cell.upcast()
-}
-
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let page = Areas::new(GAP, plan);
     page.add_css_class("pg");
-    let ((c, court), (p, pool), (g, graph)) = (the_court(st), the_pool(st), minutes());
+    let (side, waiting) = super::side::build(st);
+    let ((c, court), (p, pool), (g, graph)) = (the_court(st, waiting), the_pool(st), minutes());
     page.put("c", &c);
     page.put("p", &p);
-    page.put("h", &at_hand(st));
+    page.put("h", &super::hand::build(st));
     page.put("g", &g);
-    page.put("l", &changes(st));
+    page.put("l", &side);
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&page).build();
     // which basins there are stands from the first picture on
     pool(&machine::readings().latest());

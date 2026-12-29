@@ -1,119 +1,129 @@
-//! The last changes in a few words, for Home: at most two names and how many more. Where a run left no
-//! record of its own (old ones), core's `named` tells from its notes what it was about.
-use super::did::{self, Names, Thing};
-use crate::i18n::{app_name, is_arabic, lang, tr, trf, trn};
-use andalus_core::catalog::Catalog;
-use andalus_core::apply::read_journal;
-use andalus_core::journal::Entry;
-use andalus_core::named::{about, About, Place};
-use andalus_core::tweaks::Tweak;
+//! What happened to this PC lately, for Home: the last changes made here, the last update of the
+//! system, and the disk when it filled or emptied noticeably. Only facts, only of the last month.
+use super::dashboard::{ago, size};
+use super::did;
+use crate::i18n::{is_arabic, tr, trf, trn};
+use andalus_core::sysupdates;
+use andalus_core::updates::Env;
+use std::collections::BTreeMap;
 
-/// What the names are made from, read once.
-struct Words {
-    names: Names,
-    tweaks: Vec<Tweak>,
-    cat: Option<Catalog>,
+/// Older than this it is not "lately".
+const MONTH: i64 = 30 * 86_400;
+/// The disk is worth a line from so many bytes on, …
+const MUCH: u64 = 5_000_000_000;
+/// … against a day at least so long ago; and so long a day's number is kept.
+const APART: i64 = 5;
+const KEPT: i64 = 14;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Item {
+    /// seconds since 1970
+    pub at: i64,
+    pub line: String,
+    pub under: String,
+    /// everything, for the tooltip
+    pub all: String,
+    /// the run behind it: it can be taken back
+    pub run: Option<String>,
+    /// where there is room for few, those with the low numbers are shown
+    pub rank: usize,
 }
 
-impl Words {
-    fn read() -> Words {
-        Words { names: Names::read(), tweaks: andalus_core::tweaks::load().unwrap_or_default(), cat: Catalog::load().ok() }
-    }
+/// Every day's number of the system's disk: day since 1970 -> bytes in use.
+pub type Days = BTreeMap<i64, u64>;
 
-    /// The names of what these notes were about, and how many settings among them have none.
-    fn of(&self, run: &str, entries: &[Entry]) -> (Vec<String>, usize) {
-        // (a program that starts by itself: the page of the start knows its name)
-        let (start, rest): (Vec<_>, Vec<_>) = entries.iter().cloned().partition(|e| e.kind.starts_with("autostart"));
-        let mut v: Vec<String> = start.iter().flat_map(|e| self.names.of(run, std::slice::from_ref(e))).map(|t| t.name).collect();
-        let mut nameless = 0;
-        for a in about(&rest, &self.tweaks) {
-            match a {
-                About::Tweak(id) => v.push(self.names.setting(&id, &id)),
-                About::Look(g) => match andalus_core::look::load().ok().and_then(|k| k.choices.iter().find(|c| c.id == g).map(|c| c.name_in(lang()).to_string())) {
-                    Some(n) => v.push(n),
-                    None => nameless += 1,
-                },
-                About::Packages(p) => v.extend(self.packages(&p, "fx.app_in", "h7.pk_in")),
-                About::Removed(p) => v.extend(self.packages(&p, "fx.app_out", "h7.pk_out")),
-                About::Place(p) => v.push(place(p).into()),
-                About::Other => nameless += 1,
-            }
-        }
-        let mut seen = std::collections::HashSet::new();
-        v.retain(|n| seen.insert(n.clone()));
-        (v, nameless)
-    }
-
-    /// The apps by their names; packages that are no app are counted (a single one has its own name).
-    fn packages(&self, p: &[String], one: &'static str, many: &'static str) -> Vec<String> {
-        let app = |n: &String| self.cat.as_ref()?.apps.iter().find(|a| a.packages.pacman.contains(n) || a.packages.aur.contains(n)).map(app_name);
-        let mut v: Vec<String> = p.iter().filter_map(app).map(|n| trf(one, &[&n])).collect();
-        let rest: Vec<&String> = p.iter().filter(|n| app(n).is_none()).collect();
-        match rest.as_slice() {
-            [] => (),
-            [n] => v.push(trf(one, &[&crate::widgets::ltr(n)])),
-            _ => v.push(trn(many, rest.len(), &[])),
-        }
-        v
-    }
+/// Keep today's, let the old ones go.
+pub fn keep(days: &mut Days, today: i64, used: u64) {
+    days.insert(today, used);
+    // (days to come: a clock that was wrong once)
+    days.retain(|d, _| (today - KEPT..=today).contains(d));
 }
 
-fn place(p: Place) -> &'static str {
-    tr(match p {
-        Place::Login => "or.login",
-        Place::Fonts => "or.fonts",
-        Place::Pointer => "h7.pointer",
-        Place::Switcher => "h7.switcher",
-        Place::Keyboard => "dev.keyboard",
-        Place::Screens => "dev.screens",
-        Place::Power => "mode.title",
-        Place::Firewall => "hist.k_firewall",
-        Place::DefaultApps => "h7.defaults",
-        Place::Bluetooth => "h7.bluetooth",
-    })
+/// How much more (or less) is in use than some days ago: (bytes, days).
+fn grown(days: &Days, today: i64) -> Option<(i64, i64)> {
+    let now = *days.get(&today)?;
+    let (then, was) = days.range(..=today - APART).next_back()?;
+    (now.abs_diff(*was) >= MUCH).then_some((now as i64 - *was as i64, today - then))
 }
 
-/// "Less motion, Sign-in screen and 3 more"; "3 settings changed" when none has a name.
-fn line(names: &[String], nameless: usize) -> String {
-    if names.is_empty() {
-        return trn("h7.changed", nameless, &[]);
-    }
+/// "Less motion, Sign-in screen and 3 more".
+fn line(names: &[String]) -> String {
     let two = names[..names.len().min(2)].join(if is_arabic() { "، " } else { ", " });
-    match names.len().saturating_sub(2) + nameless {
+    match names.len().saturating_sub(2) {
         0 => two,
         n => trn("fx.more", n, &[&two]),
     }
 }
 
-/// The runs in effect, newest first: the run, the line, and every name for the tooltip.
+/// `changes`: run, names; newest first. `update`: when, how many packages.
+fn items(changes: &[(String, Vec<String>)], update: Option<(i64, usize)>, days: &Days, now: i64) -> Vec<Item> {
+    let mut v: Vec<Item> = vec![];
+    for (i, (run, names)) in changes.iter().enumerate() {
+        let Ok(at) = run.parse::<i64>() else { continue };
+        v.push(Item { at, line: line(names), under: ago(now - at), all: names.join("\n"), run: (i == 0).then(|| run.clone()), rank: if i == 0 { 0 } else { i + 2 } });
+    }
+    if let Some((at, n)) = update {
+        let under = trf("h7.two", &[&ago(now - at), &trn("p6.n_packages", n, &[])]);
+        v.push(Item { at, line: tr("h7.updated").into(), all: under.clone(), under, run: None, rank: 1 });
+    }
+    if let Some((more, d)) = grown(days, now.div_euclid(86_400)) {
+        let line = trf(if more > 0 { "h7.disk_more" } else { "h7.disk_less" }, &[&size(more.unsigned_abs())]);
+        v.push(Item { at: now, all: line.clone(), line, under: trn("h7.in_days", d as usize, &[]), run: None, rank: 2 });
+    }
+    // (a clock set back: what lies ahead is no older than now)
+    v.retain(|i| now - i.at < MONTH);
+    v.sort_by_key(|i| (std::cmp::Reverse(i.at), i.rank));
+    v
+}
+
+pub struct Lately {
+    pub items: Vec<Item>,
+    /// how many changes made here are in effect, however old (up to `most`)
+    pub changes: usize,
+}
+
 /// Not on the UI thread.
-pub fn lately(most: usize) -> Vec<(String, String, String)> {
-    let (runs, w, journal) = (did::latest(most), Words::read(), read_journal());
-    let one = |(run, things): (String, Vec<Thing>)| {
-        let (names, nameless) = if w.names.of(&run, &[]).is_empty() { w.of(&run, &did::entries(&journal, &run)) } else { (things.into_iter().map(|t| t.name).collect(), 0) };
-        let all = if names.is_empty() { line(&names, nameless) } else { names.join("\n") };
-        (run, line(&names, nameless), all)
-    };
-    runs.into_iter().map(one).collect()
+pub fn read(most: usize, days: &Days) -> Lately {
+    let changes: Vec<(String, Vec<String>)> = did::latest(most).into_iter().map(|(r, v)| (r, v.into_iter().map(|t| t.name).collect())).collect();
+    let update = sysupdates::last(&Env::here()).map(|u| (u.done, u.packages));
+    Lately { items: items(&changes, update, days, andalus_core::times::now()), changes: changes.len() }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const DAY: i64 = 86_400;
+    const NOW: i64 = 20_000 * DAY + 40_000;
+
     #[test]
-    fn a_change_has_a_name_or_is_counted() {
-        andalus_core::data::force_dir(std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data")));
-        let w = Words { names: Names::read(), ..Words::read() };
-        let e = |k: &str, key: &str| Entry::new("no-such-run", k, key, None);
-        let of = |l: &[Entry]| w.of("no-such-run", l);
-        let old = of(&[e("file", "/var/lib/andalus/login-screen.conf"), e("kconfig", "kdeglobals|KDE|AnimationDurationFactor"), e("kconfig", "somerc|A|b"), e("packages", "vlc")]);
-        assert_eq!((old.0[0].as_str(), old.0.len(), old.1), (tr("or.login"), 3, 1));
-        assert!(!old.0.iter().any(|n| n.contains(".conf") || n.contains('|')), "{old:?}");
-        // two names and the rest as a number
-        let l = line(&old.0, old.1);
-        assert!(l.contains(&old.0[1]) && !l.contains(&old.0[2]) && l.contains('2'), "{l}");
-        assert_eq!(line(&[], 3), trn("h7.changed", 3, &[]));
-        assert_eq!(line(&old.0[..2], 0).matches(&old.0[1]).count(), 1);
+    fn newest_first_and_nothing_old() {
+        let c = |days: i64, n: &str| ((NOW - days * DAY).to_string(), vec![n.to_string()]);
+        let v = items(&[c(1, "a"), c(3, "b"), c(40, "c")], Some((NOW - 2 * DAY, 214)), &Days::new(), NOW);
+        assert_eq!(v.iter().map(|i| i.rank).collect::<Vec<_>>(), [0, 1, 3]);
+        assert!(v[0].run.is_some() && v[1].run.is_none() && v[2].run.is_none(), "only the last one is taken back from here");
+        assert!(v[1].under.contains("214"));
+        assert!(items(&[c(40, "c")], Some((NOW - 31 * DAY, 3)), &Days::new(), NOW).is_empty());
+    }
+
+    #[test]
+    fn two_names_and_the_rest_as_a_number() {
+        let n = |k: usize| (0..k).map(|i| format!("n{i}")).collect::<Vec<_>>();
+        assert!(line(&n(2)).ends_with("n1"));
+        assert!(!line(&n(5)).contains("n2") && line(&n(5)).contains('3'));
+    }
+
+    #[test]
+    fn the_disk_speaks_only_when_much_changed() {
+        let gb = 1_000_000_000u64;
+        let of = |l: &[(i64, u64)]| grown(&l.iter().map(|(ago, g)| (20_000 - ago, g * gb)).collect(), 20_000);
+        assert_eq!(of(&[(7, 100), (0, 112)]), Some((12 * gb as i64, 7)));
+        assert_eq!(of(&[(7, 112), (0, 100)]), Some((-12 * gb as i64, 7)));
+        assert_eq!(of(&[(7, 100), (0, 104)]), None);
+        assert_eq!(of(&[(4, 100), (0, 180)]), None, "too near");
+        assert_eq!(of(&[(12, 100), (6, 110), (0, 118)]), Some((8 * gb as i64, 6)), "against the nearest of the old ones");
+        let mut d = Days::from([(1, 1), (20_000 - 14, 2), (20_009, 3)]);
+        keep(&mut d, 20_000, 9);
+        assert_eq!(d.into_iter().collect::<Vec<_>>(), [(20_000 - 14, 2), (20_000, 9)]);
     }
 }

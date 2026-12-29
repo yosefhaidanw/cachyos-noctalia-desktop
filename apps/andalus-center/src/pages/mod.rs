@@ -14,11 +14,13 @@ pub(crate) mod dashinfo;
 pub mod devices;
 pub mod did;
 pub mod lately;
+pub mod side;
 pub mod done;
 pub mod eac;
 pub mod eac_run;
 pub mod games;
 pub mod gear;
+pub mod hand;
 pub mod home;
 #[allow(dead_code)] // (for the pages of Devices that are being built anew)
 pub mod key_row;

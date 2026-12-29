@@ -4,10 +4,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// How many at a time.
+/// A round is so many, one a day, …
 const FEW: usize = 3;
-/// A round stays this many days (it may be seen in passing the first time) …
-const STAYS: i64 = 3;
 /// … and the next one, with others, comes this many days after it began.
 const EVERY: i64 = 14;
 
@@ -36,33 +34,27 @@ pub fn today() -> i64 {
 }
 
 impl Suggest {
-    /// What to offer today of `left` (settings that are not on); `had`: applied here before.
-    /// It starts a new round when it is time for one.
-    pub fn now(&mut self, left: &[String], had: &[String], today: i64) -> Vec<String> {
+    /// What to offer today of `left` (settings that are not on); `had`: applied here before. One a
+    /// day: a round has one for each of its days. It starts a new round when it is time for one.
+    pub fn now(&mut self, left: &[String], had: &[String], today: i64) -> Option<String> {
         if self.off {
-            return vec![];
+            return None;
         }
-        let ok = |id: &String| left.contains(id) && !had.contains(id) && !self.away.contains(id);
+        let ok = |id: &&String| left.contains(id) && !had.contains(id) && !self.away.contains(id);
         // (a clock that was wrong once must not keep them away for years)
-        let age = today - self.since;
-        if self.since == 0 || !(0..EVERY).contains(&age) {
-            let mut can: Vec<&String> = left.iter().filter(|x| ok(x)).collect();
+        if self.since == 0 || !(0..EVERY).contains(&(today - self.since)) {
+            let mut can: Vec<&String> = left.iter().filter(ok).collect();
             if can.is_empty() {
-                return vec![];
+                return None;
             }
             can.sort_by_key(|id| self.offered.get(*id).copied().unwrap_or(0));
             let round: Vec<String> = can.into_iter().take(FEW).cloned().collect();
-            for id in &round {
-                self.offered.insert(id.clone(), today);
-            }
-            self.round = round.clone();
+            self.round = round;
             self.since = today;
-            return round;
         }
-        if age >= STAYS {
-            return vec![];
-        }
-        self.round.iter().filter(|x| ok(x)).cloned().collect()
+        let id = self.round.get(usize::try_from(today - self.since).ok()?).filter(|id| left.contains(id) && !had.contains(id) && !self.away.contains(id)).cloned()?;
+        self.offered.insert(id.clone(), today);
+        Some(id)
     }
 
     pub fn put_away(&mut self, id: &str) {
@@ -109,14 +101,20 @@ mod tests {
     }
 
     #[test]
-    fn a_few_then_quiet_then_others() {
+    fn one_a_day_then_quiet_then_others() {
         let (mut s, left) = (Suggest::default(), ids("a b c d e"));
-        assert_eq!(s.now(&left, &[], 100), ids("a b c"));
-        assert_eq!(s.now(&left, &[], 102), ids("a b c"), "the same ones while they stay");
-        for d in 103..114 {
-            assert!(s.now(&left, &[], d).is_empty(), "quiet on day {d}");
-        }
-        assert_eq!(s.now(&left, &[], 114), ids("d e a"), "those not seen yet first");
+        let mut day = |d| s.now(&left, &[], d).unwrap_or_default();
+        assert_eq!([100, 100, 101, 102].map(&mut day), ["a", "a", "b", "c"], "the same one all day");
+        assert!((103..114).all(|d| day(d).is_empty()), "quiet");
+        assert_eq!([114, 115, 116].map(&mut day), ["d", "e", "a"], "those not seen yet first");
+    }
+
+    #[test]
+    fn one_that_was_not_seen_is_no_old_one() {
+        let (mut s, left) = (Suggest::default(), ids("a b c d"));
+        // (Home was not opened on the second day)
+        assert_eq!([100, 102].map(|d| s.now(&left, &[], d).unwrap()), ["a", "c"]);
+        assert_eq!(s.now(&left, &[], 114).unwrap(), "b");
     }
 
     #[test]
@@ -125,11 +123,11 @@ mod tests {
         s.now(&left, &[], 100);
         s.put_away("a");
         // (b was applied, and its check still says "not on")
-        for d in [100, 101, 114, 200, 900] {
+        for d in [100, 101, 102, 114, 200, 900] {
             assert!(!s.now(&left, &ids("b"), d).iter().any(|x| x == "a" || x == "b"), "day {d}");
         }
         s.put_away("c");
-        assert!(s.now(&left, &ids("b"), 2000).is_empty());
+        assert_eq!(s.now(&left, &ids("b"), 2000), None);
     }
 
     #[test]
@@ -137,19 +135,19 @@ mod tests {
         let (mut s, left) = (Suggest::default(), ids("a b"));
         s.now(&left, &[], 100);
         s.later();
-        assert!(s.now(&left, &[], 101).is_empty());
-        assert_eq!(s.now(&left, &[], 114), ids("a b"));
+        assert_eq!(s.now(&left, &[], 101), None);
+        assert_eq!(s.now(&left, &[], 114).unwrap(), "b");
         s.put_away("a");
         s.switch(false);
-        assert!(s.now(&left, &[], 500).is_empty());
+        assert_eq!(s.now(&left, &[], 500), None);
         s.switch(true);
-        assert_eq!(s.now(&left, &[], 500), ids("a b"));
+        assert_eq!(s.now(&left, &[], 500).unwrap(), "a", "from the beginning");
     }
 
     #[test]
     fn a_clock_set_back_does_not_silence_them() {
         let (mut s, left) = (Suggest::default(), ids("a"));
         s.now(&left, &[], 90_000);
-        assert_eq!(s.now(&left, &[], 100), ids("a"));
+        assert_eq!(s.now(&left, &[], 100).unwrap(), "a");
     }
 }
