@@ -553,8 +553,15 @@ fn update_first(st: &Rc<Studio>, restart: &Rc<Cell<bool>>) -> gtk::Box {
     let l = line("studio-view-refresh-symbolic", "", tr("un.up_t"), tr("un.up_d"));
     let Some(d) = l.last_child().and_then(|v| v.last_child()).and_downcast::<gtk::Label>() else { return l };
     let (d, restart) = (d.downgrade(), restart.clone());
+    let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    all.append(&l);
+    let news = all.downgrade();
     st.spawn(async move {
         let p = engine::bg(super::updates::known).await;
+        // (the news that names something on this PC is for this update as much as for one on its page)
+        if let (Some(all), Some(t)) = (news.upgrade(), super::updates::first_to_read(&p)) {
+            all.append(&line("studio-status-attention-symbolic", "level-warn", &trf("ut.u_first", &[&t]), tr("un.up_news")));
+        }
         let Some(d) = d.upgrade().filter(|_| p.saved.asked > 0 && !p.unread) else { return };
         let n = p.count(Source::Repo);
         let mut t = if n == 0 {
@@ -574,7 +581,7 @@ fn update_first(st: &Rc<Studio>, restart: &Rc<Cell<bool>>) -> gtk::Box {
         }
         d.set_label(&t);
     });
-    l
+    all
 }
 
 /// The room: what to know before it starts, the AUR choice, and Apply.

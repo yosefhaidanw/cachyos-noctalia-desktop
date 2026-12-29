@@ -551,6 +551,11 @@ fn unanswered(p: &Pending) -> Vec<(Said, Vec<String>)> {
     v
 }
 
+/// The news one should read before an update of this PC.
+pub(super) fn first_to_read(p: &Pending) -> Option<String> {
+    p.news.iter().find(|(i, n)| p.fresh(i) && marked(i, n)).map(|(i, _)| i.title.clone())
+}
+
 fn marked(i: &Item, names: &[String]) -> bool {
     i.act || !names.is_empty()
 }

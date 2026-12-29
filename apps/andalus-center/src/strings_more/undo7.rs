@@ -31,6 +31,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("un.gone_nothere", "It is not on this PC any more.", "لم يعد على هذا الجهاز."),
     ("un.gone_title", "Remove {}", "إزالة {}"),
     // the review: the system update that comes with every installation
+    ("un.up_news", "It is about something on this PC. The page Updates has it.", "يخص شيئًا على هذا الحاسوب، وتجده في صفحة التحديثات."),
     ("un.up_t", "First your whole system is updated", "يُحدَّث نظامك كله أولًا"),
     ("un.up_d", "New programs only fit an up-to-date system. This part can take longer than the rest.", "البرامج الجديدة لا تناسب إلا نظامًا محدّثًا، وقد يستغرق هذا أكثر من البقية."),
     ("un.up_none", "New programs only fit an up-to-date system. At the last check there was nothing to update, so this is quick.", "البرامج الجديدة لا تناسب إلا نظامًا محدّثًا. لم يكن هناك ما يُحدَّث عند آخر فحص، فلن يطول هذا."),
