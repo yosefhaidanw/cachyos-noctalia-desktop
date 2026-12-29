@@ -70,6 +70,7 @@ pub mod steamlib;
 pub mod system;
 pub mod times;
 pub mod tour;
+pub mod told;
 pub mod trouble;
 pub mod ttest;
 pub mod tweaks;

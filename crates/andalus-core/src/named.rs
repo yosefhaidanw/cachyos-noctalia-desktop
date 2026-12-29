@@ -92,6 +92,8 @@ pub fn about(entries: &[Entry], tweaks: &[Tweak]) -> Vec<About> {
                 let mut by: Vec<&Tweak> = tweaks.iter().filter(|t| t.actions.iter().any(|a| made(a, e))).collect();
                 by.sort_by_key(|t| t.actions.len());
                 match (by.first(), place(e)) {
+                    // (which font or pointer it was is not in the notes: a setting's name would say one)
+                    (_, Some(p @ (Place::Fonts | Place::Pointer | Place::Switcher))) => About::Place(p),
                     (Some(t), p) => match (&t.choice, p) {
                         // (one setting alone writes this; of a group's options many do)
                         (None, _) => About::Tweak(t.id.clone()),

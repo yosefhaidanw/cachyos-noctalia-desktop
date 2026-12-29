@@ -219,7 +219,7 @@ fn things(st: &Rc<Studio>, list: &gtk::Box, run: &Run) {
         v.append(&label(&t.name, &["need-title"]));
         row.append(&v);
         list.append(&row);
-        if let Some(id) = t.setting.clone().filter(|_| run.did.len() > 1 && !run.undone) {
+        if let Some(id) = t.setting().map(String::from).filter(|_| run.did.len() > 1 && !run.undone) {
             settings.push((id, t.name.clone(), row, v));
         }
     }
@@ -330,7 +330,7 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
             let (runs, journal, (_, undone), names) = (apply::runs(), apply::read_journal(), apply::undo_records(), did::Names::read());
             runs.into_iter()
                 .map(|id| {
-                    let entries = did::entries(&journal, &id);
+                    let entries = andalus_core::told::entries(&journal, &id);
                     Run { undone: undone.contains(&id), did: names.of(&id, &entries), entries, id }
                 })
                 .collect()
