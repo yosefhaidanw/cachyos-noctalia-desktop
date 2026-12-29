@@ -113,7 +113,10 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
         }
     }
     if !now.is_empty() {
-        ops.push(RootOp::Remove { packages: now });
+        ops.push(match &plan.named {
+            Some(along) => RootOp::RemoveNamed { packages: now, along: along.clone() },
+            None => RootOp::Remove { packages: now },
+        });
     }
     if !flat.is_empty() {
         ops.push(RootOp::FlatpakRemove { apps: flat });
@@ -1438,6 +1441,9 @@ value = "Darkly"
             remove: vec![removal("dolphin", Some("thunar")), removal("konsole", Some("ghostty")), removal("kate", None), removal("old-chat", Some("chat")), removal("ark", Some("not-in-this-run"))],
             ..Default::default()
         };
+        // (asked about with what goes along: exactly that is what the helper gets)
+        let one = Plan { remove: vec![removal("vlc", None)], named: Some(vec!["vlc-plugins".into()]), ..Default::default() };
+        assert_eq!(prepare(&one, &[], &Catalog::parse("").unwrap()).job.ops.last(), Some(&RootOp::RemoveNamed { packages: vec!["vlc".into()], along: vec!["vlc-plugins".into()] }));
         let w = prepare(&plan, &[], &Catalog::parse("").unwrap());
         let removed: Vec<&RootOp> = w.job.ops.iter().filter(|o| matches!(o, RootOp::Remove { .. })).collect();
         assert_eq!(removed, [&RootOp::Remove { packages: vec!["dolphin".into(), "kate".into(), "ark".into()] }], "repo replacements, plain removals and already installed apps in the root job");

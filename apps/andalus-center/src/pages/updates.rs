@@ -1,17 +1,20 @@
-//! Updates: is there something new, what will it change, does it ask anything of me, must I
-//! restart? One answer in the court over the groups and the news; in the room what the last update
-//! left behind. Opened from Home and "All checks".
+//! Updates: can I press it now, what does it cost me, and what if it goes wrong? One look: the answer,
+//! what stands in the way (only when something does), one button. What is in it, what the terminal
+//! will ask and what the last update left behind stand under it, folded.
 //!
 //! The network is used only by the button Check (`andalus_core::updates::check`, which asks with a
 //! private copy of the package lists); all else is read from what that left in our cache folder.
-//! Update… opens the person's terminal: nothing is installed from here.
-use super::{dashboard, dashinfo, home};
+//! "Update now" opens the person's terminal: nothing is installed from here.
+use super::{backups, dashboard, dashinfo, history};
 use crate::engine::{self, Level};
 use crate::i18n::{is_arabic, tr, trf, trn};
+use crate::kit::{self, *};
 use crate::studio::Studio;
 use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
+use andalus_core::guard::{self, Stop};
 use andalus_core::news::{From, Item};
+use andalus_core::sysupdates::{self, SystemUpdate};
 use andalus_core::times;
 use andalus_core::updates::{self, After, Beside, Changed, Env, Kind, Need, Pending, Restart, Said, Source, Update, Waiting};
 use gtk::{gio, glib};
@@ -24,6 +27,10 @@ use std::sync::Arc;
 const SHOWN: usize = 40;
 /// so many news
 const NEWS: usize = 6;
+/// an answer older than this says little about today
+const OLD: i64 = 7 * 86_400;
+/// so long after an update the page says that it was done
+const JUST: i64 = 3600;
 
 thread_local! {
     /// a check that runs: it goes on when the page is left
@@ -48,32 +55,6 @@ pub fn close() {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-}
-
-struct Page {
-    st: Weak<Studio>,
-    title: gtk::Label,
-    todo: gtk::Label,
-    when: gtk::Label,
-    check: gtk::Button,
-    /// "check" or "stop"
-    word: gtk::Stack,
-    go: gtk::Button,
-    list: gtk::Box,
-    room: gtk::Box,
-    pending: RefCell<Pending>,
-    after: RefCell<Option<After>>,
-    /// what the page was last filled from: it is filled anew only when that changed
-    seen: Cell<u64>,
-    active: RefCell<Option<glib::SignalHandlerId>>,
-}
-
-impl Drop for Page {
-    fn drop(&mut self) {
-        if let (Some(st), Some(id)) = (self.st.upgrade(), self.active.take()) {
-            st.win.disconnect(id);
-        }
     }
 }
 
@@ -102,62 +83,107 @@ fn made_up() -> bool {
     dashinfo::fake() && std::env::var_os("ANDALUS_UPDATES_ROOT").is_none()
 }
 
+/// All the page says, read at once.
+#[derive(Clone, Default)]
+struct Known {
+    pending: Pending,
+    after: After,
+    /// the updates before this one, newest first
+    before: Vec<SystemUpdate>,
+    /// a snapshot is taken before each
+    snapshot: bool,
+    stop: Option<Stop>,
+    /// a program that changes packages is at work
+    busy: bool,
+}
+
+/// (Files, and `df`: not on the window's thread.)
+fn read() -> Known {
+    if made_up() {
+        return invented();
+    }
+    let env = Env::here();
+    std::thread::scope(|s| {
+        let after = s.spawn(|| updates::after(&env));
+        let before = s.spawn(|| sysupdates::all(&env));
+        let stop = s.spawn(|| guard::what_stops(&env.root, &|p| guard::free(env.root.join(p.trim_start_matches('/')).to_str()?)));
+        Known {
+            pending: known(),
+            snapshot: sysupdates::back(&env).before_each,
+            busy: updates::busy(&env),
+            after: after.join().unwrap_or_default(),
+            before: before.join().unwrap_or_default(),
+            stop: stop.join().unwrap_or_default(),
+        }
+    })
+}
+
+struct Page {
+    st: Weak<Studio>,
+    status: Rc<Status>,
+    page: kit::Page,
+    /// the filled button, and what it does now
+    main: gtk::Button,
+    does: Cell<Does>,
+    /// "Check again" or "Stop"
+    check: gtk::Button,
+    when: gtk::Label,
+    known: RefCell<Option<Known>>,
+    /// what the page was last filled from
+    seen: Cell<u64>,
+    active: RefCell<Option<glib::SignalHandlerId>>,
+}
+
+impl Drop for Page {
+    fn drop(&mut self) {
+        if let (Some(st), Some(id)) = (self.st.upgrade(), self.active.take()) {
+            st.win.disconnect(id);
+        }
+    }
+}
+
+/// What the page's one filled button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Does {
+    Check,
+    Update,
+    Restart,
+    /// nothing is to be done
+    Nothing,
+}
+
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     dashboard::load_css();
-    let head = super::title(tr("upd.reading"), "");
-    let (page, c, room) = super::court_and_room(&head);
-    let Some(title) = head.first_child().and_downcast::<gtk::Label>() else { return page.upcast() };
-    // the two lines under the answer and the buttons keep their place, whatever they say
-    let say = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    say.add_css_class("upd-say");
-    let (when, todo) = (label("", &["shelf-sub"]), label("", &["shelf-sub"]));
-    say.append(&when);
-    say.append(&todo);
-    head.append(&say);
-    let word = gtk::Stack::new();
-    word.add_named(&gtk::Label::new(Some(tr("upd.check"))), Some("check"));
-    word.add_named(&gtk::Label::new(Some(tr("upd.stop"))), Some("stop"));
-    let check = gtk::Button::builder().child(&word).build();
-    let go = gtk::Button::with_label(tr("upd.go"));
-    go.set_tooltip_text(Some(tr("upd.go_d")));
-    let acts = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    acts.set_homogeneous(true);
-    acts.set_halign(gtk::Align::Start);
-    acts.add_css_class("upd-acts");
-    for b in [&check, &go] {
-        b.add_css_class("ledge");
-        acts.append(b);
-    }
-    c.append(&acts);
-    let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    c.append(&list);
-    page.put("r", &room);
-
+    let s = status(st);
+    let page = kit::page(st, &s);
+    page.wide(&loading(3));
+    let widget = page.widget();
     let p = Rc::new(Page {
         st: Rc::downgrade(st),
-        title,
-        todo,
-        when,
-        check,
-        word,
-        go,
-        list,
-        room,
-        pending: RefCell::default(),
-        after: RefCell::default(),
+        status: s,
+        page,
+        main: main_button(""),
+        does: Cell::new(Does::Nothing),
+        check: quiet_button(""),
+        when: label("", &["k-what"]),
+        known: RefCell::default(),
         seen: Cell::new(0),
         active: RefCell::default(),
+    });
+    let w = Rc::downgrade(&p);
+    p.main.connect_clicked(move |_| {
+        let Some(p) = w.upgrade() else { return };
+        match (p.does.get(), p.st.upgrade()) {
+            (Does::Check, _) => p.press(),
+            (Does::Update, _) => p.update(),
+            (Does::Restart, Some(st)) => crate::restart::ask(&st),
+            _ => {}
+        }
     });
     let w = Rc::downgrade(&p);
     p.check.connect_clicked(move |_| {
         if let Some(p) = w.upgrade() {
             p.press();
-        }
-    });
-    let w = Rc::downgrade(&p);
-    p.go.connect_clicked(move |_| {
-        if let Some(p) = w.upgrade() {
-            p.update();
         }
     });
     // back from the terminal: what was installed there is not waiting any more
@@ -167,8 +193,17 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             p.read();
         }
     })));
+    // (and while it stands beside the terminal: that it began, that it is done)
+    let w = Rc::downgrade(&p);
+    glib::timeout_add_seconds_local(3, move || {
+        let Some(p) = w.upgrade() else { return glib::ControlFlow::Break };
+        let was = p.known.borrow().as_ref().map(|k| k.busy);
+        if !made_up() && was.is_some_and(|b| b != updates::busy(&Env::here())) {
+            p.read();
+        }
+        glib::ControlFlow::Continue
+    });
     OPEN.with(|o| o.replace(Rc::downgrade(&p)));
-    p.say_state();
     p.read();
     match std::env::var("ANDALUS_CENTER_UPD_PRESS").as_deref() {
         Ok("files") => files_dialog(st, &sample().1.changed),
@@ -176,7 +211,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         Err(_) => {}
     }
     st.keep(p);
-    page.upcast()
+    widget
 }
 
 impl Page {
@@ -188,30 +223,20 @@ impl Page {
     fn read(self: &Rc<Self>) {
         let Some(st) = self.st.upgrade() else { return };
         let w = Rc::downgrade(self);
-        let seen = self.seen.get();
         st.spawn(async move {
-            let (now, pending, after) = engine::bg(move || {
-                if made_up() {
-                    let (p, a) = sample();
-                    return (1, (seen != 1).then_some(p), a);
-                }
-                let env = Env::here();
-                let now = updates::mark(&env);
-                std::thread::scope(|s| {
-                    let a = s.spawn(|| updates::after(&env));
-                    let p = (now != seen).then(known);
-                    (now, p, a.join().unwrap_or_default())
-                })
-            })
-            .await;
+            let k = engine::bg(read).await;
             let Some(p) = w.upgrade() else { return };
-            if p.after.borrow().as_ref() != Some(&after) {
-                p.show_after(&after);
-                p.after.replace(Some(after));
-            }
-            if let Some(new) = pending {
-                p.seen.set(now);
-                p.pending.replace(new);
+            // (an open row stays open while nothing changed)
+            let mark = {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::hash::DefaultHasher::new();
+                (updates::mark(&Env::here()), k.busy, k.before.first().map(|u| u.done), format!("{:?}{:?}", k.after, k.stop)).hash(&mut h);
+                h.finish().max(1)
+            };
+            p.known.replace(Some(k));
+            if p.seen.replace(mark) == mark {
+                p.say_state();
+            } else {
                 p.show();
             }
         });
@@ -247,125 +272,122 @@ impl Page {
         });
     }
 
-    /// The headline, its two lines and the buttons.
+    /// The heading and the buttons.
     fn say_state(&self) {
-        let p = self.pending.borrow();
-        let (title, when, todo) = if Page::asking() {
-            (tr("upd.asking").to_string(), tr("upd.asking_d").to_string(), String::new())
-        } else if self.seen.get() == 0 {
-            (tr("upd.reading").to_string(), String::new(), String::new())
+        let k = self.known.borrow();
+        let Some(k) = k.as_ref() else { return };
+        let asking = Page::asking();
+        let f = face(k, times::now());
+        if asking {
+            self.status.say(tr("upd.asking"), tr("upd.asking_d"));
         } else {
-            answer(&p, times::now())
-        };
-        self.title.set_text(&title);
-        for (l, t) in [(&self.when, &when), (&self.todo, &todo)] {
-            l.set_text(t);
-            l.set_visible(!t.is_empty());
+            self.status.say(&f.title, &f.sub);
         }
-        self.word.set_visible_child_name(if Page::asking() { "stop" } else { "check" });
-        self.check.update_property(&[gtk::accessible::Property::Label(tr(if Page::asking() { "upd.stop" } else { "upd.check" }))]);
-        // the button for what is next: ask first, then update
-        let (next, other) = if p.list.is_empty() { (&self.check, &self.go) } else { (&self.go, &self.check) };
-        next.add_css_class("next");
-        other.remove_css_class("next");
+        self.does.set(f.does);
+        self.main.set_label(tr(match f.does {
+            Does::Check => "ut.u_check",
+            Does::Restart => "ut.restart",
+            _ => "ut.u_go",
+        }));
+        self.main.set_visible(f.does != Does::Nothing);
+        self.main.set_sensitive(!asking);
+        self.main.set_tooltip_text((f.does == Does::Update).then(|| tr("upd.go_d")));
+        self.check.set_label(tr(if asking { "upd.stop" } else { "ut.u_again" }));
+        self.check.set_visible(asking || (f.does != Does::Check && !k.busy));
+        let at = k.pending.saved.lists_at;
+        self.when.set_text(&if at > 0 { trf("upd.at_alone", &[&dashboard::ago(times::now() - at)]) } else { String::new() });
+        self.when.set_visible(at > 0 && !asking);
     }
 
     fn show(&self) {
+        let Some(st) = self.st.upgrade() else { return };
+        for b in [self.main.upcast_ref::<gtk::Widget>(), self.check.upcast_ref(), self.when.upcast_ref()] {
+            if let Some(p) = b.parent().and_downcast::<gtk::Box>() {
+                p.remove(b);
+            }
+        }
+        self.page.clear();
         self.say_state();
-        widgets::clear(&self.list);
-        let Some(st) = self.st.upgrade() else { return };
-        let p = self.pending.borrow();
-        if p.saved.asked == 0 {
-            return;
-        }
-        let rows = list();
-        for (said, who) in unanswered(&p) {
-            rows.append(&no_answer(&who, said, p.saved.lists_at));
-        }
-        for k in [Kind::Graphics, Kind::Kernel, Kind::Desktop, Kind::Apps, Kind::Rest] {
-            let l: Vec<&Waiting> = p.list.iter().filter(|w| w.kind == k).collect();
-            if !l.is_empty() {
-                rows.append(&group(k, &l));
-            }
-        }
-        if !p.held.is_empty() {
-            let names: Vec<_> = p.held.iter().map(|u| ltr(&u.name)).collect();
-            rows.append(&sign(widgets::action_row(&trn("upd.held", p.held.len(), &[]), &trf("upd.held_d", &[&names.join(tr("dash7.sep"))])), Level::Info));
-        }
-        if rows.first_child().is_some() {
-            self.list.append(&rows);
-        }
-        let h = label(tr("upd.news"), &["upd-h"]);
-        h.set_accessible_role(gtk::AccessibleRole::Heading);
-        self.list.append(&h);
-        let rows = list();
-        let mut news: Vec<_> = p.news.iter().filter(|(i, _)| p.fresh(i)).collect();
-        // the ones that concern this PC first; each newest first, as they come
-        news.sort_by_key(|(i, n)| !marked(i, n));
-        for (i, n) in news.into_iter().take(NEWS) {
-            rows.append(&news_row(&st, i, n));
-        }
-        if rows.first_child().is_none() {
-            let none = p.news.is_empty() && p.saved.news.values().any(|s| s.bad());
-            rows.append(&sign(widgets::action_row(tr(if none { "upd.unknown" } else { "upd.news_none" }), ""), Level::Info));
-        }
-        self.list.append(&rows);
-    }
+        let k = self.known.borrow();
+        let Some(k) = k.as_ref() else { return };
+        let p = &k.pending;
+        let ready = !p.list.is_empty();
 
-    /// What the last update left to do.
-    fn show_after(&self, a: &After) {
-        let Some(st) = self.st.upgrade() else { return };
-        widgets::clear(&self.room);
-        self.room.append(&home::heading(tr("upd.after")));
-        let names = |v: &[String]| v.iter().take(6).map(|n| ltr(&program(n))).collect::<Vec<_>>().join(tr("dash7.sep"));
-        let mut none = true;
-        let add = |l: Level, t: &str, d: &str| self.room.append(&know(l, t, d));
-        if let Some(r) = &a.restart {
-            none = false;
-            let d = match r {
-                Restart::KernelGone(v) => trf("upd.a_gone", &[&ltr(v)]),
-                Restart::Parts(v) => trf("upd.a_parts", &[&names(v)]),
-            };
-            add(Level::Warn, tr("upd.a_restart"), &d);
-        } else {
-            // (a restart renews these too)
-            if !a.desktop.is_empty() {
-                none = false;
-                add(Level::Warn, tr("upd.a_out"), &trf("upd.a_out_d", &[&names(&a.desktop)]));
-            }
-            if !a.apps.is_empty() {
-                none = false;
-                add(Level::Info, tr("upd.a_apps"), &names(&a.apps));
-            }
+        // what stands in the way, then the button
+        let way = in_the_way(&st, k);
+        if !way.is_empty() {
+            let g = group("", "");
+            way.iter().for_each(|r| g.add(r));
+            self.page.wide(&g.root);
         }
-        if none {
-            add(Level::Ok, tr("upd.a_none"), tr("upd.a_none_d"));
+        let acts = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        acts.add_css_class("upd-acts");
+        acts.append(&self.main);
+        self.when.set_valign(gtk::Align::Center);
+        self.when.set_wrap(false);
+        acts.append(&self.when);
+        acts.append(&self.check);
+        self.page.wide(&acts);
+
+        if ready {
+            let g = group(tr("ut.u_before"), "");
+            g.add(&Row::new(Sign::Glyph("clock"), tr("ut.u_long"), &how_long(sysupdates::usual(&k.before))));
+            g.add(&terminal());
+            g.add(&way_back(&st, k.snapshot));
+            self.page.put(&g.root);
+
+            let g = group(tr("ut.u_in"), "");
+            for kind in [Kind::Graphics, Kind::Kernel, Kind::Desktop, Kind::Apps, Kind::Rest] {
+                let l: Vec<&Waiting> = p.list.iter().filter(|w| w.kind == kind).collect();
+                if !l.is_empty() {
+                    g.add(&of_kind(kind, &l));
+                }
+            }
+            if !p.held.is_empty() {
+                let names: Vec<_> = p.held.iter().map(|u| ltr(&u.name)).collect();
+                g.add(&Row::new(Sign::Glyph("lock"), &trn("upd.held", p.held.len(), &[]), &trf("upd.held_d", &[&names.join(tr("dash7.sep"))])));
+            }
+            self.page.put(&g.root);
         }
-        let closed = if a.closed > 0 { tr("upd.f_closed") } else { "" };
-        if a.changed.is_empty() {
-            add(if a.closed > 0 { Level::Info } else { Level::Ok }, tr("upd.f_none"), closed);
-        } else {
-            add(Level::Info, &trn("upd.files", a.changed.len(), &[]), &[tr("upd.f_d"), closed].join(" "));
-            let b = gtk::Button::with_label(tr("upd.f_go"));
-            b.add_css_class("ledge");
-            b.add_css_class("upd-in-room");
-            b.set_halign(gtk::Align::Start);
-            let (w, v) = (self.st.clone(), a.changed.clone());
-            b.connect_clicked(move |_| {
+
+        let g = group(tr("upd.after"), "");
+        for r in left_over(&st, k, ready) {
+            g.add(&r);
+        }
+        if let Some(u) = k.before.first() {
+            let r = Row::new(Sign::Glyph("up"), &trn("ut.h_system", u.packages, &[]), &format!("{} · {}", widgets::date(&u.at.to_string()), trf("ut.u_took", &[&crate::apply_view::duration_words(u.took.max(1) as u64)]))).at("last-update");
+            let (w, id) = (Rc::downgrade(&st), u.at.to_string());
+            r.leads(move || {
                 if let Some(st) = w.upgrade() {
-                    files_dialog(&st, &v);
+                    st.go_at("history", Some(id.clone()));
                 }
             });
-            self.room.append(&b);
+            g.add(&r);
+        } else {
+            g.add(&Row::new(Sign::Glyph("up"), tr("upd.last"), tr("upd.last_na")));
         }
-        let last = a.last_update.map(|t| dashboard::ago(times::now() - t));
-        self.room.append(&know(Level::Info, &format!("{}: {}", tr("upd.last"), last.as_deref().unwrap_or(tr("upd.last_na"))), tr("upd.last_d")));
-        self.room.append(&link(&st, tr("upd.net"), "safety"));
+        if !ready {
+            let r = way_back(&st, k.snapshot);
+            if let Some(n) = k.before.first().and_then(|u| u.snapshot) {
+                r.set_what(&trf("ut.h_snap", &[&n]));
+            }
+            g.add(&r);
+        }
+        self.page.put(&g.root);
+
+        let news: Vec<_> = p.news.iter().filter(|(i, n)| p.fresh(i) && !marked(i, n)).take(NEWS).collect();
+        if !news.is_empty() {
+            let g = group(tr("upd.news"), "");
+            news.into_iter().for_each(|(i, n)| g.add(&news_row(&st, i, n)));
+            self.page.put(&g.root);
+        }
+        arrive(&st, &self.page);
     }
 
     fn update(&self) {
         let Some(st) = self.st.upgrade() else { return };
-        let p = self.pending.borrow();
+        let k = self.known.borrow();
+        let Some(p) = k.as_ref().map(|k| &k.pending) else { return };
         let flat = p.count(Source::Flatpak) > 0;
         run_update(&st, !flat || p.count(Source::Repo) + p.count(Source::Aur) > 0, flat);
     }
@@ -395,27 +417,66 @@ fn script(packages: bool, flatpak: bool) -> String {
 
 // ------------------------------------------------------------------------------------ in words
 
-/// (the answer, how much and how fresh, what to do)
-fn answer(p: &Pending, now: i64) -> (String, String, String) {
+/// The heading, its line, and what is next.
+#[derive(Debug, PartialEq)]
+struct Face {
+    title: String,
+    sub: String,
+    does: Does,
+}
+
+fn face(k: &Known, now: i64) -> Face {
+    let p = &k.pending;
+    let f = |title: String, sub: String, does| Face { title, sub, does };
+    let at = p.saved.lists_at;
+    if k.busy {
+        return f(tr("ut.u_busy").into(), tr("ut.u_busy_d").into(), Does::Nothing);
+    }
+    if !p.list.is_empty() {
+        let mut sub = vec![p.size.map_or(tr("upd.size_na").to_string(), |b| trf("upd.size", &[&amount(b)]))];
+        sub.push(tr(match (p.need(), &k.after.restart) {
+            // (one restart does for both)
+            (Need::Restart, _) | (_, Some(_)) => "ut.u_restart",
+            (Need::SignOut, _) => "ut.u_out",
+            _ => "ut.u_no_restart",
+        }).into());
+        let sub = sub.join(" · ");
+        return if now - at > OLD { f(trn("ut.u_were", waiting(p), &[&dashboard::ago(now - at)]), tr("ut.u_were_d").into(), Does::Check) } else { f(trn("upd.n", waiting(p), &[]), sub, Does::Update) };
+    }
+    // the last one was done a moment ago: that is what one comes back to read
+    if let Some(u) = k.before.first().filter(|u| now - u.done < JUST) {
+        let sub = match (&k.after.restart, k.after.desktop.is_empty()) {
+            (Some(_), _) => "ut.u_now_restart",
+            (_, false) => "ut.u_now_out",
+            _ => "ut.u_now_none",
+        };
+        return f(trn("ut.u_done", u.packages, &[&dashboard::ago(now - u.done)]), tr(sub).into(), if k.after.restart.is_some() { restart() } else { Does::Nothing });
+    }
+    if k.after.restart.is_some() {
+        return f(tr("ut.u_finish").into(), tr("ut.u_finish_d").into(), restart());
+    }
     if p.saved.asked == 0 {
-        return (tr("upd.never").into(), tr("upd.never_d").into(), String::new());
+        return f(tr("upd.never").into(), tr("upd.never_d").into(), Does::Check);
     }
-    if p.list.is_empty() && (p.saved.lists_at == 0 || p.unread) {
-        // "nothing" only when the repositories did answer
-        return (tr("upd.s_unknown").into(), tr("upd.unknown_d").into(), trf("upd.asked", &[&dashboard::ago(now - p.saved.asked)]));
+    // "nothing" only when the repositories did answer
+    if at == 0 || p.unread {
+        return f(tr("upd.s_unknown").into(), tr("upd.unknown_d").into(), Does::Check);
     }
-    let at = |k| trf(k, &[&dashboard::ago(now - p.saved.lists_at)]);
-    if p.list.is_empty() {
-        return (tr("upd.none").into(), at("upd.at_alone"), String::new());
+    if now - at > OLD {
+        return f(trf("upd.s_none", &[&dashboard::ago(now - at)]), tr("ut.u_were_d").into(), Does::Check);
     }
-    let much = p.size.map_or(tr("upd.size_na").to_string(), |b| trf("upd.size", &[&amount(b)]));
-    let todo = match p.need() {
-        _ if p.asks() > 0 => "upd.read_first",
-        Need::Restart => "upd.restart",
-        Need::SignOut => "upd.sign_out",
-        Need::Nothing => "upd.nothing",
-    };
-    (trn("upd.n", waiting(p), &[]), format!("{much} · {}", at("upd.at")), tr(todo).into())
+    f(tr("upd.none").into(), tr("ut.u_none_d").into(), Does::Nothing)
+}
+
+/// (Only KDE has the question for it; elsewhere the words say it.)
+fn restart() -> Does {
+    if crate::restart::possible() || made_up() { Does::Restart } else { Does::Nothing }
+}
+
+/// How long, and what if one has to leave.
+fn how_long(usual: Option<i64>) -> String {
+    let leave = tr("ut.u_leave");
+    usual.map_or(leave.to_string(), |s| format!("{} {leave}", trn("ut.u_min", (s.max(1) as usize).div_ceil(60), &[])))
 }
 
 /// How many wait: what is here and has a newer version. (What an update brings along besides is
@@ -424,25 +485,25 @@ pub fn waiting(p: &Pending) -> usize {
     p.list.iter().filter(|w| !w.added).count()
 }
 
-/// Home's link: "Updates (13)".
-#[allow(dead_code)] // (Home has a row for the updates now)
-pub fn link_text(p: &Pending) -> String {
-    match waiting(p) {
-        0 => tr("page.updates").into(),
-        n => trf("upd.link_n", &[&n]),
-    }
-}
-
 /// The line in "All checks": (how it stands, title, sub).
 pub fn in_short(p: &Pending, now: i64) -> (Level, String, String) {
-    let (_, when, todo) = answer(p, now);
+    let at = p.saved.lists_at;
+    let when = trf("upd.at_alone", &[&dashboard::ago(now - at)]);
     match waiting(p) {
         _ if p.saved.asked == 0 => (Level::Info, tr("upd.s_never").into(), tr("upd.never_d").into()),
-        0 if p.saved.lists_at == 0 || p.unread => (Level::Info, tr("upd.s_unknown").into(), tr("upd.unknown_d").into()),
+        0 if at == 0 || p.unread => (Level::Info, tr("upd.s_unknown").into(), tr("upd.unknown_d").into()),
         // (an old "nothing" says little about today)
-        0 if now - p.saved.lists_at > 7 * 86_400 => (Level::Info, trf("upd.s_none", &[&dashboard::ago(now - p.saved.lists_at)]), String::new()),
+        0 if now - at > OLD => (Level::Info, trf("upd.s_none", &[&dashboard::ago(now - at)]), String::new()),
         0 => (Level::Ok, tr("upd.none").into(), when),
-        n => (Level::Info, trn("upd.n", n, &[]), if p.asks() > 0 { when } else { format!("{when} · {todo}") }),
+        n => {
+            let much = p.size.map_or(when, |b| trf("upd.size", &[&amount(b)]));
+            let need = match p.need() {
+                Need::Restart => "ut.u_restart",
+                Need::SignOut => "ut.u_out",
+                Need::Nothing => "ut.u_no_restart",
+            };
+            (Level::Info, trn("upd.n", n, &[]), format!("{much} · {}", tr(need)))
+        }
     }
 }
 
@@ -450,6 +511,7 @@ pub fn in_short(p: &Pending, now: i64) -> (Level, String, String) {
 pub(crate) fn amount(b: u64) -> String {
     let mb = b as f64 / 1e6;
     let t = match mb {
+        m if m >= 100_000.0 => trf("dash6.gib", &[&format!("{:.0}", m / 1000.0)]),
         m if m >= 1000.0 => trf("dash6.gib", &[&format!("{:.1}", m / 1000.0)]),
         m if m >= 10.0 => trf("upd.mb", &[&format!("{m:.0}")]),
         m => trf("upd.mb", &[&format!("{:.1}", m.max(0.1))]),
@@ -484,25 +546,47 @@ fn marked(i: &Item, names: &[String]) -> bool {
 
 // ---------------------------------------------------------------------------------------- rows
 
-fn list() -> gtk::ListBox {
-    let l = widgets::boxed_list();
-    l.add_css_class("dash-checks");
-    l
+/// What one should know before pressing, the gravest first. Empty on most days.
+fn in_the_way(st: &Rc<Studio>, k: &Known) -> Vec<Row> {
+    let p = &k.pending;
+    let mut v = vec![];
+    if let Some(s) = k.stop.as_ref().filter(|_| !p.list.is_empty() && !k.busy) {
+        let (t, d, to) = match s {
+            Stop::Battery(c) => (trf("ut.u_batt", &[&super::machine::percent(f64::from(*c))]), tr("ut.u_batt_d").to_string(), None),
+            Stop::NotMounted(m) => (trf("ut.u_boot_no", &[&ltr(m)]), tr("ut.u_boot_no_d").into(), None),
+            Stop::Disk(f) => (trf("ut.u_disk", &[&amount(*f)]), tr("ut.u_disk_d").into(), Some("space")),
+            Stop::Boot { free, .. } => (trf("ut.u_boot", &[&amount(*free)]), tr("ut.u_boot_d").into(), Some("space")),
+        };
+        let r = Row::new(Sign::Glyph("warn"), &t, "");
+        r.what_is(&backups::rtl(&d), Level::Info);
+        if let Some(page) = to {
+            let w = Rc::downgrade(st);
+            r.leads(move || {
+                if let Some(st) = w.upgrade() {
+                    st.go(page);
+                }
+            });
+        }
+        v.push(r);
+    }
+    if !p.list.is_empty() {
+        v.extend(p.news.iter().filter(|(i, n)| p.fresh(i) && marked(i, n)).take(NEWS).map(|(i, n)| news_row(st, i, n)));
+        if !k.snapshot {
+            let r = Row::new(Sign::Glyph("snap"), tr("ut.u_no_snap"), tr("ut.u_no_snap_d"));
+            let w = Rc::downgrade(st);
+            r.leads(move || {
+                if let Some(st) = w.upgrade() {
+                    st.go_at("safety", Some("backup-system".into()));
+                }
+            });
+            v.push(r);
+        }
+    }
+    v.extend(unanswered(p).into_iter().map(|(said, who)| no_answer(&who, said, p.saved.lists_at)));
+    v
 }
 
-/// A sign as wide as the groups' icons: the words stand under each other.
-fn icon(l: Level) -> gtk::Image {
-    let i = widgets::level_icon(l);
-    i.set_size_request(crate::theme::px(22), -1);
-    i
-}
-
-fn sign(r: adw::ActionRow, l: Level) -> adw::ActionRow {
-    r.add_prefix(&icon(l));
-    r
-}
-
-fn no_answer(who: &[String], said: Said, lists_at: i64) -> adw::ActionRow {
+fn no_answer(who: &[String], said: Said, lists_at: i64) -> Row {
     let (t, d) = match said {
         Said::Slow => ("upd.slow", "upd.slow_d"),
         Said::Stopped => ("upd.stopped", ""),
@@ -513,11 +597,70 @@ fn no_answer(who: &[String], said: Said, lists_at: i64) -> adw::ActionRow {
     if who.iter().any(|w| w == tr("upd.repos")) && lists_at > 0 {
         sub = format!("{sub} {}", trf("upd.lists_of", &[&dashboard::ago(times::now() - lists_at)])).trim().into();
     }
-    sign(widgets::action_row(&trf(t, &[&who.join(tr("dash7.sep"))]), &sub), if said == Said::Stopped { Level::Info } else { Level::Warn })
+    Row::new(Sign::Glyph("globe"), &backups::rtl(&trf(t, &[&who.join(tr("dash7.sep"))])), &sub)
 }
 
-fn group(k: Kind, l: &[&Waiting]) -> adw::ExpanderRow {
-    let (name, icon) = match k {
+/// What this terminal asks, line by line, before one meets it.
+fn terminal() -> Row {
+    let r = Row::new(Sign::Glyph("ext"), tr("ut.u_term"), tr("ut.u_term_d"));
+    let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    for (says, means) in [("[sudo] password", "ut.u_t_pw"), ("[Y/n]", "ut.u_t_yn"), ("Enter a number (default=1)", "ut.u_t_num"), ("Done. Press Enter…", "ut.u_t_done")] {
+        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        b.add_css_class("upd-ask");
+        b.append(&widgets::tech(says, &["was-key"]));
+        b.append(&label(&backups::rtl(tr(means)), &["k-what"]));
+        v.append(&b);
+    }
+    r.opens(&v);
+    r
+}
+
+fn way_back(st: &Rc<Studio>, snapshot: bool) -> Row {
+    let r = Row::new(Sign::Glyph("undo"), tr("ut.u_wrong"), tr(if snapshot { "ut.u_wrong_d" } else { "ut.u_wrong_no" })).at("way-back");
+    let w = Rc::downgrade(st);
+    r.leads(move || {
+        if let Some(st) = w.upgrade() {
+            backups::before_update_sheet(&st);
+        }
+    });
+    r
+}
+
+/// What the last update left to do.
+fn left_over(st: &Rc<Studio>, k: &Known, ready: bool) -> Vec<Row> {
+    let a = &k.after;
+    let names = |v: &[String]| v.iter().take(6).map(|n| ltr(&program(n))).collect::<Vec<_>>().join(tr("dash7.sep"));
+    let mut v = vec![];
+    if let Some(r) = &a.restart {
+        let d = match r {
+            Restart::KernelGone(v) => trf("upd.a_gone", &[&ltr(v)]),
+            Restart::Parts(v) => trf("upd.a_parts", &[&names(v)]),
+        };
+        // (the heading asks for it when nothing else waits; else one restart does for both)
+        v.push(Row::new(Sign::Glyph("info"), tr(if ready { "ut.u_due" } else { "ut.u_why" }), &d));
+    } else {
+        if !a.desktop.is_empty() {
+            v.push(Row::new(Sign::Glyph("window"), tr("upd.a_out"), &trf("upd.a_out_d", &[&names(&a.desktop)])));
+        }
+        if !a.apps.is_empty() {
+            v.push(Row::new(Sign::Glyph("apps"), tr("upd.a_apps"), &backups::rtl(&names(&a.apps))));
+        }
+    }
+    if !a.changed.is_empty() {
+        let r = Row::new(Sign::Glyph("gear"), &trn("upd.files", a.changed.len(), &[]), tr("ut.u_files_d")).at("settings-files");
+        let (w, l) = (Rc::downgrade(st), a.changed.clone());
+        r.leads(move || {
+            if let Some(st) = w.upgrade() {
+                files_dialog(&st, &l);
+            }
+        });
+        v.push(r);
+    }
+    v
+}
+
+fn of_kind(k: Kind, l: &[&Waiting]) -> Row {
+    let (name, sign) = match k {
         Kind::Graphics => ("upd.graphics", "gpu"),
         Kind::Kernel => ("upd.kernel", "cpu"),
         Kind::Desktop => ("upd.desktop", "window"),
@@ -529,18 +672,8 @@ fn group(k: Kind, l: &[&Waiting]) -> adw::ExpanderRow {
     if known > 0 {
         sub.push(amount(known));
     }
-    match l.iter().map(|w| w.need).max() {
-        Some(Need::Restart) => sub.push(tr("upd.g_restart").into()),
-        Some(Need::SignOut) => sub.push(tr("upd.g_sign_out").into()),
-        _ => {}
-    }
-    let r = adw::ExpanderRow::new();
-    r.set_use_markup(false);
-    r.set_title(tr(name));
-    r.set_subtitle(&sub.join(" · "));
-    let g = crate::glyph::Glyph::new(icon, 22);
-    g.add_css_class("upd-kind");
-    r.add_prefix(&g);
+    let r = Row::new(Sign::Glyph(sign), tr(name), &sub.join(" · "));
+    let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let arrow = if is_arabic() { "←" } else { "→" };
     for w in l.iter().take(SHOWN) {
         let u = &w.what;
@@ -555,23 +688,23 @@ fn group(k: Kind, l: &[&Waiting]) -> adw::ExpanderRow {
             (_, true) => tr("upd.flat_new").to_string(),
             _ => format!("{} {arrow} {}", ltr(&u.old), ltr(&u.new)),
         };
-        let d = widgets::action_row(&name, &change);
-        d.add_css_class("dash-detail");
-        r.add_row(&d);
+        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        b.add_css_class("upd-ask");
+        b.append(&label(&name, &["upd-name"]));
+        b.append(&label(&change, &["k-what"]));
+        v.append(&b);
     }
     if l.len() > SHOWN {
-        r.add_row(&widgets::action_row(&trn("dash6.more", l.len() - SHOWN, &[]), ""));
+        v.append(&label(&trn("dash6.more", l.len() - SHOWN, &[]), &["k-what"]));
     }
+    r.opens(&v);
     r
 }
 
 /// One of the news: written by others, shown as plain text only.
-fn news_row(st: &Rc<Studio>, i: &Item, names: &[String]) -> adw::ExpanderRow {
-    let r = adw::ExpanderRow::new();
-    r.set_use_markup(false);
-    r.set_title(&i.title);
-    r.set_tooltip_text(Some(&i.title));
-    r.set_title_lines(2);
+fn news_row(st: &Rc<Studio>, i: &Item, names: &[String]) -> Row {
+    let first = marked(i, names);
+    let title = widgets::plain(&i.title);
     let mut sub = vec![ltr(i.from.name()), dashboard::ago(times::now() - i.at)];
     match names {
         [] => {}
@@ -581,16 +714,12 @@ fn news_row(st: &Rc<Studio>, i: &Item, names: &[String]) -> adw::ExpanderRow {
     if i.act {
         sub.push(tr("upd.act").into());
     }
-    r.set_subtitle(&sub.join(" · "));
-    r.add_prefix(&icon(if marked(i, names) { Level::Warn } else { Level::Info }));
+    let title = if first { trf("ut.u_first", &[&ltr(&title)]) } else { title };
+    let r = Row::new(Sign::Glyph(if first { "warn" } else { "info" }), &title, &backups::rtl(&sub.join(" · ")));
     let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    b.add_css_class("upd-news");
-    let t = label(&i.text, &["know-d"]);
-    b.append(&t);
+    b.append(&label(&widgets::plain(&i.text), &["k-what"]));
     let url = if i.link.is_empty() { From::page(i.from).to_string() } else { i.link.clone() };
-    let go = gtk::Button::with_label(tr("upd.read"));
-    go.add_css_class("flat");
-    go.add_css_class("more-link");
+    let go = small_button(tr("upd.read"));
     go.set_halign(gtk::Align::Start);
     go.set_tooltip_text(Some(&url));
     let w = Rc::downgrade(st);
@@ -604,8 +733,7 @@ fn news_row(st: &Rc<Studio>, i: &Item, names: &[String]) -> adw::ExpanderRow {
         });
     });
     b.append(&go);
-    let row = gtk::ListBoxRow::builder().child(&b).activatable(false).focusable(false).build();
-    r.add_row(&row);
+    r.opens(&b);
     r
 }
 
@@ -624,21 +752,6 @@ pub(super) fn know(l: Level, t: &str, d: &str) -> gtk::Box {
     }
     r.append(&v);
     r
-}
-
-/// A quiet way to another page.
-#[allow(dead_code)]
-pub(super) fn link(st: &Rc<Studio>, text: &str, page: &'static str) -> gtk::Button {
-    let b = gtk::Button::builder().label(text).halign(gtk::Align::Start).build();
-    b.add_css_class("flat");
-    b.add_css_class("more-link");
-    let w = Rc::downgrade(st);
-    b.connect_clicked(move |_| {
-        if let Some(st) = w.upgrade() {
-            st.go(page);
-        }
-    });
-    b
 }
 
 // -------------------------------------------------------------------------- the settings files
@@ -737,6 +850,31 @@ fn sample() -> (Pending, After) {
     (p, a)
 }
 
+fn invented() -> Known {
+    let (pending, after) = sample();
+    let mut k = Known { pending, after, before: history::system_updates(), snapshot: true, ..Default::default() };
+    // =none, never, old, done, restart, busy, bad: the other states of the page
+    let now = times::now();
+    match std::env::var("ANDALUS_CENTER_UPD_STATE").unwrap_or_default().as_str() {
+        "none" => (k.pending.list, k.pending.news, k.after.restart) = (vec![], vec![], None),
+        "never" => k = Known { snapshot: true, before: k.before, ..Default::default() },
+        "old" => k.pending.saved.lists_at = now - 9 * 86_400,
+        "done" => {
+            (k.pending.list, k.pending.news) = (vec![], vec![]);
+            k.before[0].done = now - 120;
+            k.before[0].at = now - 400;
+        }
+        "restart" => (k.pending.list, k.pending.news) = (vec![], vec![]),
+        "busy" => k.busy = true,
+        "bad" => {
+            (k.stop, k.snapshot) = (Some(Stop::Battery(24)), false);
+            k.pending.saved.repo = Said::Failed;
+        }
+        _ => {}
+    }
+    k
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -744,25 +882,44 @@ mod tests {
     #[test]
     fn the_answer_is_honest() {
         let now = times::now();
-        let mut p = Pending::default();
-        assert_eq!(answer(&p, now).0, "Not checked yet");
-        assert_eq!(in_short(&p, now).0, Level::Info);
+        let mut k = Known::default();
+        let title = |k: &Known| face(k, now).title;
+        assert_eq!((title(&k).as_str(), face(&k, now).does), ("Not checked yet", Does::Check));
+        assert_eq!(in_short(&k.pending, now).0, Level::Info);
         // asked, and the repositories never answered: nothing is claimed
-        p.saved.asked = now;
-        p.saved.repo = Said::Failed;
-        assert_eq!(answer(&p, now).0, "Updates: not known");
-        assert_eq!(in_short(&p, now).1, "Updates: not known");
-        assert_eq!(unanswered(&p), [(Said::Failed, vec!["The repositories".to_string()])]);
-        p.saved.lists_at = now - 60;
-        p.saved.repo = Said::Ok;
-        assert_eq!(answer(&p, now).0, "Nothing is waiting");
-        assert_eq!(in_short(&p, now).0, Level::Ok);
-        p.saved.lists_at = now - 9 * 86_400;
-        assert_eq!(in_short(&p, now), (Level::Info, "Nothing was waiting 9 days ago".into(), String::new()));
-        let (p, _) = sample();
-        assert_eq!(answer(&p, now).0, "13 updates are waiting");
-        assert_eq!(answer(&p, now).2, "Read the marked news below first.");
-        assert_eq!(link_text(&p), "Updates (13)");
+        k.pending.saved.asked = now;
+        k.pending.saved.repo = Said::Failed;
+        assert_eq!(title(&k), "Updates: not known");
+        assert_eq!(in_short(&k.pending, now).1, "Updates: not known");
+        assert_eq!(unanswered(&k.pending), [(Said::Failed, vec!["The repositories".to_string()])]);
+        k.pending.saved.lists_at = now - 60;
+        k.pending.saved.repo = Said::Ok;
+        assert_eq!((title(&k).as_str(), face(&k, now).does), ("Everything is up to date", Does::Nothing));
+        assert_eq!(in_short(&k.pending, now).0, Level::Ok);
+        k.pending.saved.lists_at = now - 9 * 86_400;
+        assert_eq!(in_short(&k.pending, now), (Level::Info, "Nothing was waiting 9 days ago".into(), String::new()));
+        assert_eq!(face(&k, now).does, Does::Check);
+    }
+
+    #[test]
+    fn one_look_says_when_to_press() {
+        let now = times::now();
+        let mut k = invented();
+        // what waits, how much, and the restart, before one begins
+        let f = face(&k, now);
+        assert_eq!((f.title.as_str(), f.does), ("13 updates are ready", Does::Update));
+        assert!(f.sub.contains("MB") && f.sub.contains("restart"), "{}", f.sub);
+        // while it runs there is nothing to press
+        k.busy = true;
+        assert_eq!(face(&k, now).does, Does::Nothing);
+        k.busy = false;
+        // done a moment ago: said, with what is left to do
+        k.pending.list.clear();
+        k.before[0].done = now - 120;
+        assert!(face(&k, now).title.starts_with("108 packages were updated"), "{}", face(&k, now).title);
+        k.before[0].done = now - 9 * 86_400;
+        assert_eq!(face(&k, now).title, tr("ut.u_finish"));
+        assert!(how_long(Some(79)).contains('2') && !how_long(None).is_empty());
     }
 
     #[test]

@@ -209,6 +209,16 @@ pub(super) fn know_next(st: &Rc<Studio>, room: &gtk::Box) {
     }
 }
 
+fn restart_button(st: &Rc<Studio>, b: Option<gtk::Button>) {
+    let Some(b) = b else { return };
+    let w = Rc::downgrade(st);
+    b.connect_clicked(move |_| {
+        if let Some(st) = w.upgrade().filter(|s| s.fake.is_none()) {
+            crate::restart::ask(&st);
+        }
+    });
+}
+
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let r = st.result.borrow().clone();
     let wizard = st.mode.get() == Mode::Wizard;
@@ -355,6 +365,18 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         card_section(&col, tr("a6.d_left_out"), tr("a6.d_left_out_d"), left);
     }
 
+    // what only helps with the command line or with a report
+    if let Some(s) = r.as_ref().filter(|s| !s.simulated && !s.run.is_empty()) {
+        let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let line = widgets::tech(&if s.undo { s.run.clone() } else { format!("{}   ·   andalus undo {}", s.run, s.run) }, &["mono"]);
+        line.set_selectable(true);
+        v.append(&line);
+        let e = gtk::Expander::new(Some(tr("ut.tech")));
+        e.add_css_class("chg-tech");
+        e.set_child(Some(&v));
+        col.append(&e);
+    }
+
     // what next: the same choices again, a restart, the way back; the setup also a copy to take along
     let next = |title: &str, text: &str, action: Option<(&str, bool)>| -> Option<gtk::Button> {
         let part = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -402,8 +424,10 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             login.append(&mut restart);
             restart = std::mem::take(&mut login);
         }
+        // (Plasma's own question, where it is there)
+        let ask_restart = (s.simulated || crate::restart::possible()).then(|| (tr("ut.restart"), false));
         if reboot && restart.is_empty() {
-            next(tr("done.reboot"), tr("done.reboot_d"), None);
+            restart_button(st, next(tr("done.reboot"), tr("done.reboot_d"), ask_restart));
         }
         for (names, title, text) in [
             (names(Reopen), "done.reopen", "done.reopen_d"),
@@ -416,17 +440,22 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             // the mark keeps a list that starts with a Latin name right to left in Arabic
             let (sep, mark) = if crate::i18n::is_arabic() { ("، ", "\u{200f}") } else { (", ", "") };
             let list = if names.len() > 4 { format!("{} {}", names[..3].join(sep), crate::i18n::trn("dash6.more", names.len() - 3, &[])) } else { names.join(sep) };
-            next(tr(title), &format!("{}\n{mark}{list}", tr(text)), None);
+            let b = next(tr(title), &format!("{}\n{mark}{list}", tr(text)), if title == "done.restart" { ask_restart } else { None });
+            restart_button(st, b);
         }
         if wizard {
             know_next(st, &room);
         }
+        let undoable = report.settings.iter().any(|x| x.2 == Mark::Done);
         if s.simulated {
             // a simulation changed nothing and left nothing to undo
-            next(tr("done.simulated"), &s.run, None);
-        } else if !s.undo && wizard {
-            next(tr("a6.undo"), &widgets::ltr(&format!("andalus undo {}", s.run)), None);
-        } else if !s.undo {
+            next(tr("done.simulated"), "", None);
+        } else if s.undo || !undoable {
+            // (installed and removed programs do not go back with Undo: a button for it would lead
+            // to "nothing here can be undone")
+        } else if wizard {
+            next(tr("a6.undo"), tr("a6.c_body"), None);
+        } else {
             if let Some(b) = next(tr("a6.undo"), tr("a6.undo_d"), Some((tr("hist.undo_btn"), false))) {
                 let (w, run) = (Rc::downgrade(st), s.run.clone());
                 b.connect_clicked(move |_| {

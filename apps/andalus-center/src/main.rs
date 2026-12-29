@@ -55,11 +55,14 @@
 //! Connect is asked on the session's bus: a private one in a test.
 //! ANDALUS_UPDATES_ROOT=<folder> stands in for this PC on the pages "updates" and "safety"
 //! (crates/andalus-core/src/updates.rs, safetynet.rs say what lies in it);
+//! ANDALUS_CENTER_UPD_STATE=none|never|old|done|restart|busy|bad: that state of "updates".
 //! ANDALUS_CENTER_UPD_PRESS=1 presses Check when "updates" opens (=files: the settings files).
 //! ANDALUS_CENTER_EAC_STATE=<file.json> renders the Easy Anti-Cheat guide from a saved
 //! `--eac-state` instead of this PC (screenshots of other machines' states).
 //! ANDALUS_CENTER_REPORT=<file> stands in for the report for help and shows it at once ("wait": it is
 //! being made for ever).
+//! ANDALUS_CENTER_APPS=1 shows made-up programs on the page Speed; closing one of them closes nothing.
+//! ANDALUS_CENTER_SPACE_SAMPLE=1 shows made-up sizes on the page Storage.
 //! ANDALUS_CENTER_SPACE_RUN=1 presses "Count now" when the page "space" opens, =stop also "Stop" soon
 //! after; ANDALUS_SPACE_SLOW=<ms> makes the count wait that long at every folder.
 //! ANDALUS_KIT=<rows|choose|things|states|page>: the page "kit" shows the parts all pages are made of (kit.rs).
@@ -67,6 +70,7 @@
 //! Devices page; no program is started. ANDALUS_CENTER_SCREENS_TRY=<right|left|mirror|game> presses
 //! that setup when the page opens, ANDALUS_CENTER_ASK_SHOT=<file.png> saves the question that follows.
 mod apply_view;
+mod apps_now;
 // (the page Bluetooth comes next)
 #[cfg_attr(not(test), allow(dead_code))]
 mod bluez;

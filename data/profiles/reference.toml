@@ -3,8 +3,8 @@
 
 schema = 1
 
-name = "Reference machine"
-description = "CachyOS KDE + Noctalia as on the author's PC: apps, replaced defaults, system and desktop settings."
+name = "Everything Andalus is tested with"
+description = "Every app and setting Andalus is tested with, on CachyOS with KDE and Noctalia: apps, replaced defaults, system and desktop settings."
 presets = ["andalus"]
 replace_defaults = true
 # Ark asks for the archive formats pack; this machine has all of it except unarchiver: leave it out.

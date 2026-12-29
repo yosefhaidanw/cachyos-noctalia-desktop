@@ -38,7 +38,7 @@ description = "ananicy-cpp gives games and desktop apps priority over background
 category = "performance"
 risk = ["root", "service"]
 when_installed = ["ananicy-cpp"]
-notes = "Its cost follows how many programs start: on the reference PC under 0.1 % of one CPU core when quiet, about 2 % while a large build starts thousands of processes (1.2 % on average over a 5-hour day of builds and games). CachyOS wiki: ananicy-cpp is usually fine with sched-ext schedulers; turn it off first if you see stalls, and do not combine it with GameMode."
+notes = "Its cost follows how many programs start: on our own PC under 0.1 % of one CPU core when quiet, about 2 % while a large build starts thousands of processes (1.2 % on average over a 5-hour day of builds and games). CachyOS wiki: ananicy-cpp is usually fine with sched-ext schedulers; turn it off first if you see stalls, and do not combine it with GameMode."
 [[tweak.action]]
 type = "service"
 unit = "ananicy-cpp.service"

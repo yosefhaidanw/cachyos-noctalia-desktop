@@ -2,8 +2,18 @@
 //! the per cent carved into the stone above it says the same. The light of the court falls across all of
 //! it. A battery has a stone of its own: its water is what is left.
 //!
+//! The same water for every page: [`slab`], [`basin`] and [`graph`] draw into a snapshot at any place
+//! and size (from 5 x 4 rem up); [`Slab`], [`Vessel`] and [`Graph`] are the widgets of them, and
+//! [`two_minutes`] is the ready graph with its names and times.
+//!
+//! What it means: the level is the per cent in use, the number beside it says the same; a battery's is
+//! what is left. Heat is never water. A graph is dry where nothing was measured, and has water under
+//! its first curve only; a second one is a line.
+//!
 //! Everything is drawn from plain render nodes in the same order by day and by night, so that
 //! `relight` can carry one into the other.
+use crate::court::{curve, pieces, Wave};
+use crate::i18n::tr;
 use crate::theme;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -174,6 +184,200 @@ fn columns(w: f32, r: f32, seen: &[(usize, bool)]) -> (Vec<(usize, Span)>, Vec<S
     (cols, stones)
 }
 
+/// The court's light: one beam over a whole stone, whatever is carved into it. The slab and all its
+/// basins get the same one.
+#[derive(Debug, Clone, Copy)]
+pub struct Beam {
+    x: f32,
+    y: f32,
+    wide: f32,
+    rtl: bool,
+}
+
+impl Beam {
+    /// Over this stone (or over a lone basin); it comes from the side where reading starts.
+    pub fn over(r: &graphene::Rect) -> Beam {
+        Beam { x: r.x(), y: r.y(), wide: r.width(), rtl: gtk::Widget::default_direction() == gtk::TextDirection::Rtl }
+    }
+
+    fn cast(&self, sn: &gtk::Snapshot, r: &graphene::Rect, a: f32) {
+        let (x0, wide) = (self.wide * BEAM.0, self.wide * BEAM.1);
+        // measured across the light, not along the ground: the beam leans
+        let n = 1.0 + LEAN * LEAN;
+        let p = |x: f32, y: f32| at(self.x + if self.rtl { self.wide - x } else { x }, self.y + y);
+        let stops = [(0.0, 0.0), (0.05, 1.0), (WIDE - 0.05, 0.8), (WIDE, 0.0), (0.76, 0.0), (0.80, 0.55), (0.90, 0.5), (0.94, 0.0), (1.0, 0.0)].map(|(o, s)| gsk::ColorStop::new(o, white(a * s)));
+        sn.append_linear_gradient(r, &p(x0, 0.0), &p(x0 + wide / n, -wide * LEAN / n), &stops);
+    }
+}
+
+/// The water of one basin.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Fill {
+    /// 0..1
+    pub level: f64,
+    /// how far it still is from where it goes, 0..1: so high are its waves
+    pub away: f64,
+    /// seconds, for the waves
+    pub time: f64,
+    pub alarm: bool,
+}
+
+fn stone() -> &'static Stone {
+    if adw::StyleManager::default().is_dark() { &NIGHT } else { &DAY }
+}
+
+/// A raised stone; its front edge is within `r`, the lowest [`FRONT`] rem.
+///
+/// ```ignore
+/// let r = graphene::Rect::new(0.0, 0.0, w, h);
+/// basins::slab(sn, &r, &Beam::over(&r));
+/// ```
+pub fn slab(sn: &gtk::Snapshot, b: &graphene::Rect, beam: &Beam) {
+    let (r, k) = (unit(), stone());
+    let front = FRONT * r;
+    let body = gsk::RoundedRect::from_rect(rect(b.x(), b.y(), b.width(), b.height() - front), 0.7 * r);
+    let edge = gsk::RoundedRect::from_rect(rect(b.x(), b.y() + front * 0.6, b.width(), b.height() - front), 0.7 * r);
+    sn.append_outset_shadow(&edge, &theme::rgba(theme::now().dim), 0.0, 0.45 * r, -0.25 * r, 1.3 * r);
+    sn.push_rounded_clip(&edge);
+    sn.append_color(&theme::rgba(k.edge), edge.bounds());
+    sn.pop();
+    sn.push_rounded_clip(&body);
+    down(sn, body.bounds(), &[(0.0, theme::rgba(k.top)), (1.0, theme::rgba(k.foot))]);
+    beam.cast(sn, body.bounds(), k.beam[0]);
+    sn.pop();
+    sn.append_inset_shadow(&body, &theme::rgba(k.glint), 0.0, (0.09 * r).max(1.0), 0.0, 0.0);
+}
+
+/// A carved basin and what stands in it; none: it is dry. `hover`: the pointer is on it.
+///
+/// ```ignore
+/// let r = graphene::Rect::new(0.0, 0.0, w, h);
+/// basins::basin(sn, &r, Some(Fill { level: 0.42, ..Fill::default() }), false, &Beam::over(&r));
+/// ```
+pub fn basin(sn: &gtk::Snapshot, b: &graphene::Rect, fill: Option<Fill>, hover: bool, beam: &Beam) {
+    carved(sn, b, hover, beam, |sn| {
+        if let Some(f) = fill {
+            water(sn, b, f, beam);
+        }
+    });
+}
+
+/// The same basin over time, `span` seconds of it, now at its right end: water stands under the first
+/// line (as [`Wave`]: seconds ago and 0..1, oldest first), the second is a line. Dry where there is no
+/// reading. Time runs from left to right in every language.
+///
+/// ```ignore
+/// let r = graphene::Rect::new(0.0, 0.0, w, h);
+/// basins::graph(sn, &r, &[perf::waves(&v.cpu.loads)], court::SPAN, false, &Beam::over(&r));
+/// ```
+pub fn graph(sn: &gtk::Snapshot, b: &graphene::Rect, lines: &[Wave], span: f64, alarm: bool, beam: &Beam) {
+    let (r, t) = (unit(), theme::now());
+    let foot = b.y() + b.height();
+    let points = |part: &[(f64, f64)]| -> Vec<(f32, f32)> { part.iter().map(|(ago, v)| (b.x() + b.width() * (1.0 - (ago / span) as f32), foot - (*v as f32 * b.height()).clamp(0.12 * r, (b.height() - 0.2 * r).max(0.12 * r)))).collect() };
+    let thick = (0.13 * r).max(1.5);
+    let stroke = |w: f32| {
+        let s = gsk::Stroke::new(w);
+        s.set_line_join(gsk::LineJoin::Round);
+        s
+    };
+    carved(sn, b, false, beam, |sn| {
+        for part in lines.first().into_iter().flat_map(|l| pieces(l)) {
+            let pts = points(&part);
+            // (where it stands most of the time: one peak must not make all the rest look deep)
+            let top = pts.iter().map(|p| p.1).sum::<f32>() / pts.len() as f32;
+            sn.push_fill(&curve(&pts, Some(foot)), gsk::FillRule::Winding);
+            // (what rises above that has the colour of the surface)
+            sn.append_color(&theme::rgba(t.water0), &rect(b.x(), b.y(), b.width(), top - b.y() + 1.0));
+            depth(sn, b, top, beam);
+            sn.pop();
+            sn.append_stroke(&curve(&pts, None), &stroke(thick), &theme::rgba(if alarm { t.hot } else { t.line }));
+        }
+        for part in lines.get(1).into_iter().flat_map(|l| pieces(l)) {
+            let path = curve(&points(&part), None);
+            // (dark around it: it crosses light stone and dark water)
+            sn.append_stroke(&path, &stroke(thick * 2.2), &theme::rgba(t.water2).with_alpha(0.55));
+            sn.append_stroke(&path, &stroke(thick), &theme::rgba(t.line2));
+        }
+    });
+}
+
+/// The hollow in the stone, with what `inside` draws between its wall and its shade.
+fn carved(sn: &gtk::Snapshot, b: &graphene::Rect, hover: bool, beam: &Beam, inside: impl FnOnce(&gtk::Snapshot)) {
+    let (r, t, k) = (unit(), theme::now(), stone());
+    let round = gsk::RoundedRect::from_rect(*b, 0.34 * r);
+    // its lower edge catches the light
+    sn.append_outset_shadow(&round, &theme::rgba(k.glint), 0.0, (0.1 * r).max(1.0), 0.0, 0.0);
+    sn.push_rounded_clip(&round);
+    down(sn, b, &[(0.0, theme::rgba(k.deep)), (0.55, theme::rgba(k.wall)), (1.0, theme::rgba(k.wall))]);
+    // the courses of the wall: a quarter each, so that a level can be read
+    for i in 1..4 {
+        let y = (b.y() + b.height() * i as f32 / 4.0).round();
+        sn.append_color(&theme::rgba(t.dim2), &rect(b.x(), y, b.width(), 1.0));
+        sn.append_color(&theme::rgba(k.glint).with_alpha(0.16), &rect(b.x(), y + 1.0, b.width(), 1.0));
+    }
+    inside(sn);
+    // light crosses the wall and the water alike
+    beam.cast(sn, b, k.beam[1]);
+    if hover {
+        sn.append_color(&white(0.07), b);
+    }
+    sn.pop();
+    sn.append_inset_shadow(&round, &theme::rgba(t.dim), 0.0, 0.34 * r, 0.0, 0.8 * r);
+    sn.append_inset_shadow(&round, &theme::rgba(t.dim2), 0.0, 0.0, 1.0, 0.0);
+}
+
+/// The depth of the water below `top`, and the net of light in it: one net for the whole stone.
+fn depth(sn: &gtk::Snapshot, b: &graphene::Rect, top: f32, beam: &Beam) {
+    let (r, t) = (unit(), theme::now());
+    let [w0, w1, w2] = [t.water0, t.water1, t.water2].map(theme::rgba);
+    down(sn, &rect(b.x(), top, b.width(), (b.y() + b.height() - top).max(5.0 * r)), &[(0.0, w0), (0.5, w1), (1.0, w2)]);
+    let net = NET.with(|n| n.get_or_init(net).clone());
+    sn.push_opacity(stone().net);
+    // (never drawn out of shape by a narrow stone: it is at least so wide)
+    let wide = beam.wide.max(30.0 * r);
+    sn.append_scaled_texture(&net, gsk::ScalingFilter::Linear, &rect(beam.x, top, wide, 5.2 * r));
+    sn.pop();
+}
+
+fn water(sn: &gtk::Snapshot, b: &graphene::Rect, f: Fill, beam: &Beam) {
+    let (r, t, k) = (unit(), theme::now(), stone());
+    let (x, w, h) = (b.x(), b.width(), b.height());
+    // still water lies on whole pixels
+    let top = b.y() + h - (h * f.level.clamp(0.0, 1.0) as f32).clamp(0.2 * r, (h - 0.45 * r).max(0.2 * r));
+    let top = if f.away > 0.0 { top } else { top.round() };
+    let line = theme::rgba(if f.alarm { t.hot } else { t.line });
+    let w0 = theme::rgba(t.water0);
+    // the surface, seen a little from above: farther away it is paler
+    let far = rect(x, top - 0.42 * r, w, 0.42 * r);
+    down(sn, &far, &[(0.0, w0.with_alpha(0.55)), (1.0, w0)]);
+    down(sn, &far, &[(0.0, line.with_alpha(0.16)), (1.0, line.with_alpha(0.5))]);
+    depth(sn, b, top, beam);
+    let thick = (0.13 * r).max(1.5);
+    let high = (f.away as f32 * h * 0.22).min(0.16 * r);
+    if high > 0.3 {
+        let p = gsk::PathBuilder::new();
+        for i in 0..=40 {
+            let along = i as f32 / 40.0;
+            let y = top + high * crate::swell::wave(f64::from(along), f.time) as f32;
+            if i == 0 { p.move_to(x, y) } else { p.line_to(x + along * w, y) }
+        }
+        sn.append_stroke(&p.to_path(), &gsk::Stroke::new(thick), &line);
+    } else {
+        sn.append_color(&line, &rect(x, top - thick / 2.0, w, thick));
+    }
+    // where the beam meets the surface, it glitters
+    let (from, long) = (beam.wide * BEAM.0 + LEAN * (top - beam.y), beam.wide * BEAM.1 * WIDE);
+    let from = beam.x + if beam.rtl { beam.wide - from - long } else { from };
+    let stops = [(0.0, 0.0), (0.25, 1.0), (0.75, 1.0), (1.0, 0.0)].map(|(o, s)| gsk::ColorStop::new(o, white(k.beam[1] * 3.4 * s)));
+    sn.append_linear_gradient(&rect(x, top - 0.2 * r, w, 0.3 * r), &at(from, 0.0), &at(from + long, 0.0), &stops);
+}
+
+/// One step of water on its way from `at` to `to`; the same as `to`: it is there.
+fn step(at: f64, to: f64, dt: f64) -> f64 {
+    let next = to + (at - to) * (-4.6 * dt).exp();
+    if (next - to).abs() < 0.002 { to } else { next }
+}
+
 mod imp {
     use super::*;
 
@@ -224,99 +428,6 @@ mod imp {
             self.doors.borrow().iter().filter(|d| d.button.get_visible()).map(|d| d.words.measure(gtk::Orientation::Vertical, -1).1).max().unwrap_or(0)
         }
 
-        /// The court's beam where it crosses `r`; `all`: the pool's width.
-        fn light(&self, sn: &gtk::Snapshot, r: &graphene::Rect, all: f32, a: f32) {
-            let (x0, wide) = (all * BEAM.0, all * BEAM.1);
-            // measured across the light, not along the ground: the beam leans
-            let n = 1.0 + LEAN * LEAN;
-            let p = |x: f32, y: f32| at(if self.rtl() { all - x } else { x }, y);
-            let stops = [(0.0, 0.0), (0.05, 1.0), (WIDE - 0.05, 0.8), (WIDE, 0.0), (0.76, 0.0), (0.80, 0.55), (0.90, 0.5), (0.94, 0.0), (1.0, 0.0)].map(|(o, s)| gsk::ColorStop::new(o, white(a * s)));
-            sn.append_linear_gradient(r, &p(x0, 0.0), &p(x0 + wide / n, -wide * LEAN / n), &stops);
-        }
-
-        fn slab(&self, sn: &gtk::Snapshot, k: &Stone, (x, w): Span, h: f32, all: f32) {
-            let r = unit();
-            let front = FRONT * r;
-            let body = gsk::RoundedRect::from_rect(rect(x, 0.0, w, h - front), 0.7 * r);
-            let edge = gsk::RoundedRect::from_rect(rect(x, front * 0.6, w, h - front), 0.7 * r);
-            sn.append_outset_shadow(&edge, &theme::rgba(theme::now().dim), 0.0, 0.45 * r, -0.25 * r, 1.3 * r);
-            sn.push_rounded_clip(&edge);
-            sn.append_color(&theme::rgba(k.edge), edge.bounds());
-            sn.pop();
-            sn.push_rounded_clip(&body);
-            down(sn, body.bounds(), &[(0.0, theme::rgba(k.top)), (1.0, theme::rgba(k.foot))]);
-            self.light(sn, body.bounds(), all, k.beam[0]);
-            sn.pop();
-            sn.append_inset_shadow(&body, &theme::rgba(k.glint), 0.0, (0.09 * r).max(1.0), 0.0, 0.0);
-        }
-
-        fn basin(&self, sn: &gtk::Snapshot, k: &Stone, d: &Door, b: &graphene::Rect, all: f32) {
-            let (r, t) = (unit(), theme::now());
-            let round = gsk::RoundedRect::from_rect(*b, 0.34 * r);
-            // its lower edge catches the light
-            sn.append_outset_shadow(&round, &theme::rgba(k.glint), 0.0, (0.1 * r).max(1.0), 0.0, 0.0);
-            sn.push_rounded_clip(&round);
-            down(sn, b, &[(0.0, theme::rgba(k.deep)), (0.55, theme::rgba(k.wall)), (1.0, theme::rgba(k.wall))]);
-            // the courses of the wall: a quarter each, so that a level can be read
-            for i in 1..4 {
-                let y = (b.y() + b.height() * i as f32 / 4.0).round();
-                sn.append_color(&theme::rgba(t.dim2), &rect(b.x(), y, b.width(), 1.0));
-                sn.append_color(&theme::rgba(k.glint).with_alpha(0.16), &rect(b.x(), y + 1.0, b.width(), 1.0));
-            }
-            if d.say.borrow().level.is_some() {
-                self.water(sn, k, d, b, all);
-            }
-            // light crosses the wall and the water alike
-            self.light(sn, b, all, k.beam[1]);
-            if d.button.state_flags().contains(gtk::StateFlags::PRELIGHT) {
-                sn.append_color(&white(0.07), b);
-            }
-            sn.pop();
-            sn.append_inset_shadow(&round, &theme::rgba(t.dim), 0.0, 0.34 * r, 0.0, 0.8 * r);
-            sn.append_inset_shadow(&round, &theme::rgba(t.dim2), 0.0, 0.0, 1.0, 0.0);
-        }
-
-        fn water(&self, sn: &gtk::Snapshot, k: &Stone, d: &Door, b: &graphene::Rect, all: f32) {
-            let (r, t) = (unit(), theme::now());
-            let (x, w, h) = (b.x(), b.width(), b.height());
-            let foot = b.y() + h;
-            let full = d.at.get().clamp(0.0, 1.0) as f32;
-            let away = (d.say.borrow().level.unwrap_or(0.0) - d.at.get()).abs() as f32;
-            // still water lies on whole pixels
-            let top = foot - (h * full).clamp(0.2 * r, h - 0.45 * r);
-            let top = if away > 0.0 { top } else { top.round() };
-            let line = theme::rgba(if d.say.borrow().alarm { t.hot } else { t.line });
-            let [w0, w1, w2] = [t.water0, t.water1, t.water2].map(theme::rgba);
-            // the surface, seen a little from above: farther away it is paler
-            let far = rect(x, top - 0.42 * r, w, 0.42 * r);
-            down(sn, &far, &[(0.0, w0.with_alpha(0.55)), (1.0, w0)]);
-            down(sn, &far, &[(0.0, line.with_alpha(0.16)), (1.0, line.with_alpha(0.5))]);
-            down(sn, &rect(x, top, w, (foot - top).max(5.0 * r)), &[(0.0, w0), (0.5, w1), (1.0, w2)]);
-            // the net of light under the surface: one for the whole pool
-            let net = NET.with(|n| n.get_or_init(net).clone());
-            sn.push_opacity(k.net);
-            sn.append_scaled_texture(&net, gsk::ScalingFilter::Linear, &rect(0.0, top, all, 5.2 * r));
-            sn.pop();
-            let thick = (0.13 * r).max(1.5);
-            let high = (away * h * 0.22).min(0.16 * r);
-            if high > 0.3 {
-                let p = gsk::PathBuilder::new();
-                for i in 0..=40 {
-                    let f = i as f32 / 40.0;
-                    let y = top + high * crate::swell::wave(f64::from(f), self.time.get()) as f32;
-                    if i == 0 { p.move_to(x, y) } else { p.line_to(x + f * w, y) }
-                }
-                sn.append_stroke(&p.to_path(), &gsk::Stroke::new(thick), &line);
-            } else {
-                sn.append_color(&line, &rect(x, top - thick / 2.0, w, thick));
-            }
-            // where the beam meets the surface, it glitters
-            let (from, long) = (all * BEAM.0 + LEAN * top, all * BEAM.1 * WIDE);
-            let from = if self.rtl() { all - from - long } else { from };
-            let stops = [(0.0, 0.0), (0.25, 1.0), (0.75, 1.0), (1.0, 0.0)].map(|(o, s)| gsk::ColorStop::new(o, white(k.beam[1] * 3.4 * s)));
-            sn.append_linear_gradient(&rect(x, top - 0.2 * r, w, 0.3 * r), &at(from, 0.0), &at(from + long, 0.0), &stops);
-        }
-
         /// Let the water go to its levels.
         pub(super) fn flow(&self) {
             let far = self.doors.borrow().iter().any(|d| d.say.borrow().level.is_some_and(|l| l != d.at.get()));
@@ -334,10 +445,8 @@ mod imp {
                 let mut far = false;
                 for d in i.doors.borrow().iter() {
                     let Some(to) = d.say.borrow().level else { continue };
-                    let at = to + (d.at.get() - to) * (-4.6 * dt).exp();
-                    let there = !on || (at - to).abs() < 0.002;
-                    d.at.set(if there { to } else { at });
-                    far |= !there;
+                    d.at.set(if on { step(d.at.get(), to, dt) } else { to });
+                    far |= d.at.get() != to;
                 }
                 o.queue_draw();
                 if far {
@@ -356,7 +465,7 @@ mod imp {
                 return (theme::rem(5.0) * n, theme::rem(13.0) * n, -1, -1);
             }
             let stone = self.words_high() + theme::rem(f64::from(COPING + FRONT));
-            (stone + theme::rem(3.4), stone + theme::rem(7.0), -1, -1)
+            (stone + theme::rem(2.6), stone + theme::rem(7.0), -1, -1)
         }
 
         fn size_allocate(&self, w: i32, h: i32, _: i32) {
@@ -371,22 +480,239 @@ mod imp {
 
         fn snapshot(&self, sn: &gtk::Snapshot) {
             let (w, h) = (self.obj().width() as f32, self.obj().height() as f32);
-            let k = if adw::StyleManager::default().is_dark() { &NIGHT } else { &DAY };
+            // one light over all the stones
+            let beam = Beam::over(&rect(0.0, 0.0, w, h));
             let (cols, slabs) = self.places(w);
-            for s in slabs {
-                self.slab(sn, k, s, h, w);
+            for (x, wide) in slabs {
+                slab(sn, &rect(x, 0.0, wide, h), &beam);
             }
             let top = self.words_high() as f32;
             let deep = (h - (FRONT + COPING) * unit() - top).round();
             if deep > 2.0 {
                 let doors = self.doors.borrow();
                 for (i, (x, cw)) in cols {
-                    self.basin(sn, k, &doors[i], &rect(x.round(), top, cw.round(), deep), w);
+                    let (d, say) = (&doors[i], doors[i].say.borrow());
+                    let fill = say.level.map(|to| Fill { level: d.at.get(), away: (to - d.at.get()).abs(), time: self.time.get(), alarm: say.alarm });
+                    basin(sn, &rect(x.round(), top, cw.round(), deep), fill, d.button.state_flags().contains(gtk::StateFlags::PRELIGHT), &beam);
                 }
             }
             self.parent_snapshot(sn);
         }
     }
+
+    #[derive(Default)]
+    pub struct Slab;
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Slab {
+        const NAME: &'static str = "AndalusSlab";
+        type Type = super::Slab;
+        type ParentType = gtk::Widget;
+        fn class_init(klass: &mut Self::Class) {
+            klass.set_css_name("slab");
+            klass.set_layout_manager_type::<gtk::BinLayout>();
+        }
+    }
+
+    impl ObjectImpl for Slab {
+        fn dispose(&self) {
+            while let Some(c) = self.obj().first_child() {
+                c.unparent();
+            }
+        }
+    }
+
+    impl WidgetImpl for Slab {
+        fn snapshot(&self, sn: &gtk::Snapshot) {
+            let r = rect(0.0, 0.0, self.obj().width() as f32, self.obj().height() as f32);
+            slab(sn, &r, &Beam::over(&r));
+            self.parent_snapshot(sn);
+        }
+    }
+
+    #[derive(Default)]
+    pub struct Vessel {
+        pub(super) level: Cell<Option<f64>>,
+        pub(super) alarm: Cell<bool>,
+        pub(super) at: Cell<f64>,
+        time: Cell<f64>,
+        last: Cell<i64>,
+        ticking: Cell<bool>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Vessel {
+        const NAME: &'static str = "AndalusVessel";
+        type Type = super::Vessel;
+        type ParentType = gtk::Widget;
+        fn class_init(klass: &mut Self::Class) {
+            klass.set_css_name("vessel");
+            klass.set_accessible_role(gtk::AccessibleRole::Img);
+        }
+    }
+
+    impl ObjectImpl for Vessel {}
+
+    impl Vessel {
+        pub(super) fn flow(&self) {
+            if self.level.get().is_none_or(|l| l == self.at.get()) || self.ticking.replace(true) {
+                return;
+            }
+            self.last.set(0);
+            self.obj().add_tick_callback(|o, clock| {
+                let i = o.imp();
+                let now = clock.frame_time();
+                let was = i.last.replace(now);
+                let dt = if was == 0 { 0.0 } else { ((now - was) as f64 / 1e6).min(0.034) };
+                i.time.set(i.time.get() + dt);
+                let to = i.level.get().unwrap_or(i.at.get());
+                i.at.set(if crate::sky::moves(o) { step(i.at.get(), to, dt) } else { to });
+                o.queue_draw();
+                if i.at.get() != to {
+                    return glib::ControlFlow::Continue;
+                }
+                i.ticking.set(false);
+                glib::ControlFlow::Break
+            });
+        }
+    }
+
+    impl WidgetImpl for Vessel {
+        fn measure(&self, o: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
+            let n = theme::rem(if o == gtk::Orientation::Horizontal { 5.0 } else { 4.0 });
+            (n, n, -1, -1)
+        }
+
+        fn snapshot(&self, sn: &gtk::Snapshot) {
+            let r = rect(0.0, 0.0, self.obj().width() as f32, self.obj().height() as f32);
+            let fill = self.level.get().map(|to| Fill { level: self.at.get(), away: (to - self.at.get()).abs(), time: self.time.get(), alarm: self.alarm.get() });
+            basin(sn, &r, fill, false, &Beam::over(&r));
+        }
+    }
+
+    #[derive(Default)]
+    pub struct Graph {
+        pub(super) lines: RefCell<Vec<Wave>>,
+        pub(super) span: Cell<f64>,
+        pub(super) alarm: Cell<bool>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Graph {
+        const NAME: &'static str = "AndalusGraph";
+        type Type = super::Graph;
+        type ParentType = gtk::Widget;
+        fn class_init(klass: &mut Self::Class) {
+            klass.set_css_name("graph");
+            klass.set_accessible_role(gtk::AccessibleRole::Img);
+        }
+    }
+
+    impl ObjectImpl for Graph {}
+
+    impl WidgetImpl for Graph {
+        fn measure(&self, o: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
+            let n = theme::rem(if o == gtk::Orientation::Horizontal { 5.0 } else { 4.0 });
+            (n, n, -1, -1)
+        }
+
+        fn snapshot(&self, sn: &gtk::Snapshot) {
+            let r = rect(0.0, 0.0, self.obj().width() as f32, self.obj().height() as f32);
+            graph(sn, &r, &self.lines.borrow(), self.span.get(), self.alarm.get(), &Beam::over(&r));
+        }
+    }
+}
+
+glib::wrapper! {
+    /// A raised stone around one child (which keeps its distance by the class `slab-in`).
+    pub struct Slab(ObjectSubclass<imp::Slab>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Slab {
+    pub fn new(child: &impl IsA<gtk::Widget>) -> Slab {
+        let o: Slab = glib::Object::new();
+        child.add_css_class("slab-in");
+        child.set_parent(&o);
+        o
+    }
+}
+
+glib::wrapper! {
+    /// One basin with nothing written on it, for a room that says the number itself.
+    pub struct Vessel(ObjectSubclass<imp::Vessel>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+// (Home has none that stands alone; the pages of the computer, sound and network do)
+#[allow(dead_code)]
+impl Vessel {
+    pub fn new(name: &str) -> Vessel {
+        let o: Vessel = glib::Object::new();
+        o.update_property(&[gtk::accessible::Property::Label(name)]);
+        o
+    }
+
+    /// How full, 0..1; none: dry. The first level is there at once, a later one flows.
+    pub fn set(&self, level: Option<f64>, alarm: bool) {
+        let i = self.imp();
+        let was = i.level.replace(level.map(|l| l.clamp(0.0, 1.0)));
+        if let Some(l) = i.level.get().filter(|_| was.is_none() || !self.is_mapped()) {
+            i.at.set(l);
+        }
+        i.alarm.set(alarm);
+        i.flow();
+        self.queue_draw();
+    }
+}
+
+glib::wrapper! {
+    /// The basin over time with nothing written on it.
+    pub struct Graph(ObjectSubclass<imp::Graph>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Graph {
+    /// `span`: the seconds it shows.
+    pub fn new(name: &str, span: f64) -> Graph {
+        let o: Graph = glib::Object::new();
+        o.imp().span.set(span.max(1.0));
+        o.update_property(&[gtk::accessible::Property::Label(name)]);
+        o
+    }
+
+    /// One line or two, each as (seconds ago, 0..1), oldest first.
+    pub fn set(&self, lines: Vec<Wave>, alarm: bool) {
+        self.imp().lines.replace(lines);
+        self.imp().alarm.set(alarm);
+        self.queue_draw();
+    }
+}
+
+/// The last two minutes in a stone: the names of its lines above (the first is the water), the graph,
+/// and the times below. `name`: for a screen reader; the page shows it as its heading.
+pub fn two_minutes(name: &str, lines: &[&str]) -> (Slab, Graph) {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let keys = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    keys.add_css_class("graph-keys");
+    for (i, n) in lines.iter().enumerate() {
+        let k = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let mark = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        mark.add_css_class(if i == 0 { "key-water" } else { "key-line" });
+        mark.set_valign(gtk::Align::Center);
+        k.append(&mark);
+        k.append(&gtk::Label::new(Some(n)));
+        keys.append(&k);
+    }
+    b.append(&keys);
+    let g = Graph::new(name, crate::court::SPAN);
+    g.set_vexpand(true);
+    b.append(&g);
+    // time runs from left to right in both languages
+    let times = gtk::CenterBox::new();
+    times.set_direction(gtk::TextDirection::Ltr);
+    times.add_css_class("graph-times");
+    times.set_start_widget(Some(&gtk::Label::new(Some(tr("part.two_min")))));
+    times.set_end_widget(Some(&gtk::Label::new(Some(tr("part.now")))));
+    b.append(&times);
+    (Slab::new(&b), g)
 }
 
 glib::wrapper! {
@@ -502,6 +828,18 @@ mod tests {
             assert!(cols.iter().all(|c| stones.iter().any(|s| c.1 .0 > s.0 && end(c.1) < end(*s))));
         }
         assert!(columns(800.0, 16.0, &[]).0.is_empty());
+    }
+
+    #[test]
+    fn water_goes_to_its_level_and_stays_there() {
+        let (mut at, mut n) = (0.1, 0);
+        while at != 0.6 {
+            let next = step(at, 0.6, 0.016);
+            assert!(next > at && next <= 0.6);
+            (at, n) = (next, n + 1);
+            assert!(n < 200, "it never comes to rest");
+        }
+        assert_eq!(step(0.6, 0.6, 0.016), 0.6);
     }
 
     #[test]

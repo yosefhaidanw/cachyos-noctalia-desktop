@@ -42,6 +42,9 @@ fn doors(st: &Rc<Studio>, p: &'static Part) -> gtk::Box {
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let at = st.take_at().unwrap_or_default();
     let Some((_, p)) = order::find(order::THING, Some(&at), None) else { return gtk::Box::new(gtk::Orientation::Vertical, 0).upcast() };
+    if p.id == "speed" {
+        return super::speed::build(st, at == "speed-more");
+    }
     let top = gtk::Box::new(gtk::Orientation::Vertical, 0);
     top.append(&doors(st, p));
     if p.id == "defaults" {

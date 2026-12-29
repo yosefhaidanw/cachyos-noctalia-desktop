@@ -238,6 +238,39 @@ pub fn read(env: &Env) -> Report {
     Report { list, btrfs }
 }
 
+/// A drive that is plugged in and could hold a copy.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Drive {
+    /// the name its owner gave it, else its maker's
+    pub name: String,
+    pub bytes: u64,
+}
+
+/// The drives on USB with a file system, without the one the PC runs from. (udev's notes, readable
+/// by all: nothing is mounted, woken or asked.)
+pub fn drives(env: &Env) -> Vec<Drive> {
+    let own = [env.disk_of("/"), env.disk_of(&env.home_path())];
+    let mut v = vec![];
+    for e in std::fs::read_dir(env.p("run/udev/data")).into_iter().flatten().flatten() {
+        let Some(n) = e.file_name().to_str().and_then(|n| n.strip_prefix('b')).map(String::from) else { continue };
+        let t = std::fs::read_to_string(e.path()).unwrap_or_default();
+        let get = |k: &str| t.lines().find_map(|l| l.strip_prefix("E:")?.strip_prefix(k)?.strip_prefix('=')).map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
+        if get("ID_BUS").as_deref() != Some("usb") || !matches!(get("ID_FS_USAGE").as_deref(), Some("filesystem" | "crypto")) {
+            continue;
+        }
+        let Ok(dir) = std::fs::canonicalize(env.p("sys/dev/block").join(&n)) else { continue };
+        let disk = dir.file_name().and_then(|d| env.disk(&format!("/dev/{}", d.to_string_lossy())));
+        let bytes = std::fs::read_to_string(dir.join("size")).ok().and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0) * 512;
+        // (small ones: the start partition of a stick)
+        if bytes < 8_000_000_000 || disk.is_some() && own.contains(&disk) {
+            continue;
+        }
+        v.push(Drive { name: get("ID_FS_LABEL").or_else(|| get("ID_MODEL").map(|m| m.replace('_', " "))).unwrap_or_default(), bytes });
+    }
+    v.sort_by_key(|d| std::cmp::Reverse(d.bytes));
+    v
+}
+
 // ------------------------------------------------------------------------------------- system
 
 /// "2026-12-24 19:10:55" anywhere in a line.
@@ -307,7 +340,9 @@ fn snapper(env: &Env) -> Option<Found> {
         return Some(f);
     }
     // the list is for root alone: the boot menu has a copy (perhaps not of all, so no number)
-    f.state = in_menu(env).into_iter().max().map_or(State::Unknown, State::Last);
+    // (and pacman's log says when snap-pac was given the last one)
+    let told = crate::sysupdates::last_snapshot(&crate::updates::Env::at(&env.root)).map(|x| x.1);
+    f.state = in_menu(env).into_iter().chain(told).max().map_or(State::Unknown, State::Last);
     Some(f)
 }
 
@@ -653,6 +688,20 @@ mod tests {
         let r = read(&pc.env());
         assert!(r.list.is_empty() && r.btrfs);
         assert_eq!(holds(&r.list, Net::Files, NOW), Holds::No);
+    }
+
+    #[test]
+    fn only_another_drive_on_usb_is_named() {
+        let pc = Pc::new();
+        for (n, dir, size) in [("8:2", "sda/sda2", "500000000"), ("8:17", "sdb/sdb1", "1250000000"), ("8:18", "sdb/sdb2", "2000000")] {
+            pc.file(&format!("sys/devices/{dir}/size"), size);
+            fs::create_dir_all(pc.0.join("sys/dev/block")).unwrap();
+            symlink(format!("../../devices/{dir}"), pc.0.join("sys/dev/block").join(n)).unwrap();
+            pc.file(&format!("run/udev/data/b{n}"), "S:disk/by-uuid/1\nE:ID_BUS=usb\nE:ID_MODEL=Portable_SSD\nE:ID_FS_USAGE=filesystem\n");
+        }
+        assert_eq!(drives(&pc.env()), [Drive { name: "Portable SSD".into(), bytes: 640_000_000_000 }]);
+        pc.file("run/udev/data/b8:17", "E:ID_BUS=ata\nE:ID_FS_USAGE=filesystem\n");
+        assert!(drives(&pc.env()).is_empty());
     }
 
     #[test]

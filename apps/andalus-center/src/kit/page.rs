@@ -156,6 +156,10 @@ impl Fold {
         self.body.append(w);
     }
 
+    pub fn clear(&self) {
+        widgets::clear(&self.body);
+    }
+
     pub fn says(&self, s: &str) {
         self.row.set_what(s);
     }

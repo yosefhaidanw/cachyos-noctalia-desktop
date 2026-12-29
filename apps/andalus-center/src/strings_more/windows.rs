@@ -74,8 +74,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("wn.b_pick", "Choose a browser", "اختر متصفحًا"),
     // ways in
     ("wn.card", "Coming from Windows?", "قادم من ويندوز؟"),
-    ("wn.card_d", "What replaces your programs, and where things are", "بدائل برامجك، وأين تجد الأشياء"),
-    ("wn.card_go", "Show me", "أرني"),
     ("wn.card_no", "Do not show this again", "لا تُظهر هذا مجددًا"),
     ("wn.kind", "From Windows", "من ويندوز"),
     // Games: will my game run?

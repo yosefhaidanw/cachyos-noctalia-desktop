@@ -79,8 +79,14 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .now { padding: 0 1.75rem; }
 .now-top { min-height: 3.1rem; margin: 0 0 .6rem 0; }
 .now-top .room-h { color: var(--ink); }
-.minutes .pool { margin: .5rem .5rem .92rem .5rem; }
-.minutes .read { padding: 0; }
+.slab-in { margin: .62rem .62rem 1.04rem .62rem; }
+.graph-keys { padding: .1rem .35rem .55rem .35rem; font-size: .94rem; font-weight: 600; color: var(--ink); }
+.graph-keys > box:not(:first-child) { margin: 0 1.4rem; }
+.graph-keys > box > box { min-width: 1.1rem; margin: 0 .5rem 0 0; border-radius: .2rem; }
+.graph-keys > box > box:dir(rtl) { margin: 0 0 0 .5rem; }
+.key-water { min-height: .8rem; background: var(--water1); box-shadow: inset 0 .16rem 0 0 var(--line); }
+.key-line { min-height: .2rem; background: var(--line2); box-shadow: 0 0 0 .08rem var(--water2); }
+.graph-times { padding: .3rem .35rem 0 .35rem; font-size: .8rem; color: var(--ink-2); }
 .basin-door { padding: 0; margin: 0; min-height: 0; min-width: 0; background: none; box-shadow: none; border-radius: .5rem; color: var(--ink); font-weight: 400; }
 .basin-door:hover, .basin-door:active { background: none; }
 .basin-words { padding: .75rem .35rem .6rem .35rem; }
@@ -91,24 +97,35 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .basin-door.alarm .basin-word { color: var(--need); font-weight: 600; }
 .small .basin-words { padding: .45rem .3rem .4rem .3rem; }
 .small .now-top { margin-bottom: .4rem; min-height: 2.6rem; }
-.small .h7-seg { padding: .16rem; }
-.small .h7-seg button { min-height: 1.8rem; }
 .basin-n.dry { font-size: 1.35rem; }
 .small .court .more-link { margin: 0 -.7rem 0 0; }
 .small .court .more-link:dir(rtl) { margin: 0 0 0 -.7rem; }
 .small .court .things { margin-top: .3rem; }
 .small .hand, .small .lately { padding: .7rem 1.1rem; }
 .small .hand-door { min-height: 2.1rem; }
-.h7-seg { padding: .22rem; border-radius: .6rem; background: var(--room); box-shadow: inset 0 .25rem .5rem -.2rem var(--in), inset 0 0 0 1px var(--in2), 0 1.5px 0 var(--rim); }
-.h7-seg button { min-height: 2rem; padding: 0 1rem; border-radius: .42rem; background: none; box-shadow: none; color: var(--ink); font-size: .94rem; font-weight: 400; }
-.h7-seg button:hover { background: var(--subtle); }
-.h7-seg button:checked { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); font-weight: 600; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 1.5px 0 var(--ledge-sh); }
 .hand flowboxchild { padding: 0; margin: 0; background: none; }
 .hand-door { min-height: 2.6rem; padding: 0 .6rem; margin: 0 -.6rem; background: none; box-shadow: none; border-radius: .45rem; color: var(--ink); font-weight: 400; }
 .hand-door:hover { background-color: var(--subtle); }
 .hand-door glyph { color: var(--act-room); margin: 0 .9rem 0 0; }
 .hand-door:dir(rtl) glyph { margin: 0 0 0 .9rem; }
 .small .hand-door { margin: 0; }
+.hand > box { margin: 0 0 .3rem 0; }
+.small .hand > box { margin: 0; }
+.hand > box > .more-link { min-height: 1.6rem; margin: -.1rem -.7rem; }
+.hand-state { font-size: .875rem; color: var(--ink-2); }
+.hand-state.look { color: var(--need-room); font-weight: 600; }
+.small .hand-state { margin: 0 0 0 .6rem; }
+.small .hand-state:dir(rtl) { margin: 0 .6rem 0 0; }
+.hand-choose { padding: 0 1.2rem .6rem 1.2rem; }
+.hand-end { padding: .6rem 1.2rem 1.1rem 1.2rem; }
+.court .answer button.hush { margin: 0 .6rem; padding: 0 1rem; background: none; box-shadow: none; color: var(--act); }
+.court .answer button.hush:hover { background: var(--subtle); }
+.begin button.put-away { min-width: 2.2rem; min-height: 2.2rem; padding: 0; margin: -.4rem -.6rem; background: none; box-shadow: none; color: var(--ink-2); }
+.begin button.put-away:hover { background: var(--subtle); color: var(--ink); }
+.small .begin button.put-away { margin: 0; }
+.small .begin-lines { padding: 0 2.4rem 0 0; }
+.small .begin-lines:dir(rtl) { padding: 0 0 0 2.4rem; }
+.rec-does { font-size: .82rem; font-weight: 600; color: #125763; }
 .court .home-title.second { font-size: 1.6rem; margin-top: .6rem; }
 .court .home-title.hot-title { font-size: 2.6rem; }
 .small .court .home-title.hot-title { font-size: 1.9rem; }
@@ -176,8 +193,8 @@ button.ledge.rec { min-height: 3.6rem; margin: 0 .45rem .2rem .45rem; padding: 0
 .rec glyph { color: #125763; margin: 0 .8rem 0 0; }
 .rec:dir(rtl) glyph { margin: 0 0 0 .8rem; }
 .rec-cell { margin: 0 .45rem .2rem .45rem; }
-.rec-cell button.ledge.rec { margin: 0; padding: 0 3rem 0 .9rem; }
-.rec-cell button.ledge.rec:dir(rtl) { padding: 0 .9rem 0 3rem; }
+.rec-cell button.ledge.rec { margin: 0; padding: .5rem 3rem .5rem .9rem; }
+.rec-cell button.ledge.rec:dir(rtl) { padding: .5rem .9rem .5rem 3rem; }
 .rec-cell button.put-away { min-width: 2.2rem; min-height: 2.2rem; padding: 0; margin: 0 .4rem; background: none; box-shadow: none; color: var(--ledge-ink2); }
 .rec-cell button.put-away:hover { background: var(--subtle); color: var(--ledge-ink); }
 .rec-name { font-size: .94rem; font-weight: 600; }
@@ -690,6 +707,14 @@ button.when:checked .need-sub { color: var(--ledge-ink2); }
 button.when:checked .dot { background: #125763; }
 button.when.undone:checked .dot { background: none; box-shadow: inset 0 0 0 2px #125763; }
 button.when:checked .card-word.quiet { color: var(--ledge-ink2); }
+.when-sign { margin: 0 .65rem 0 .25rem; color: var(--ink-2); }
+.when-sign:dir(rtl) { margin: 0 .25rem 0 .65rem; }
+button.when:checked .when-sign { color: #125763; }
+.when-at { margin: 0 .4rem; }
+.when-open { padding: .2rem 1rem .8rem 1rem; }
+.when-more { margin: 0 1.6rem; }
+.when-foot { margin: .5rem 0; }
+.time-tools { margin: 0 .3rem .4rem .3rem; }
 .was { padding: .4rem 0; border-bottom: 1px solid var(--in2); }
 .was .need-title { font-size: .98rem; }
 .was-before { font-size: .86rem; color: var(--ink-2); margin: 0 0 0 1rem; }
