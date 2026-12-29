@@ -29,7 +29,7 @@ const TABS: [Tab; 5] = [
     Tab { at: "screens", name: "dev.screens", sub: "scr.sub", build: |st, _, at| screens::build(st, at) },
     Tab { at: "keyboard", name: "dev.keyboard", sub: "kb.now", build: super::keyboard::build },
     Tab { at: "mouse", name: "ev.mouse_tab", sub: "kb.now", build: super::pointer::build },
-    Tab { at: "rest", name: "ev.rest_tab", sub: "kb.now", build: super::rest::build },
+    Tab { at: "rest", name: "ev.rest_tab", sub: "kb.now", build: |st, h, at| if matches!(at, Some("sleep" | "lid" | "button")) { super::sleep::build(st, h, at) } else { super::night::build(st, h, at) } },
     Tab { at: "mine", name: "dev.mine", sub: "gr.sub", build: |st, _, _| super::gear::build(st) },
 ];
 

@@ -706,7 +706,7 @@ impl Ui {
         let table = self.table.borrow();
         let text = match table.as_ref() {
             None => tr("gl.table_d").to_string(),
-            Some(t) => format!("{} · {}", trf("gl.date", &[&widgets::date(&t.fetched.to_string())]), trn("gl.in_table", t.len(), &[])),
+            Some(t) => format!("{} · {}", trf("gl.date", &[&widgets::date_in(&t.fetched.to_string())]), trn("gl.in_table", t.len(), &[])),
         };
         r.append(&label(&text, &["basket-sub"]));
         if let Some(f) = self.fail.borrow().as_ref() {
@@ -808,7 +808,7 @@ impl Ui {
                 if let Some((n, ..)) = r.newer.filter(|n| Some(*n) != r.tier && *n != Tier::Pending).and_then(|n| medal(Some(&Rating { tier: Some(n), ..r }), false)) {
                     facts.push(trf("gl.newer", &[&n]));
                 }
-                facts.push(trf("gl.db_date", &[&widgets::date(&r.at.to_string())]));
+                facts.push(trf("gl.db_date", &[&widgets::date_in(&r.at.to_string())]));
                 b.append(&label(&facts.join(" · "), &["basket-note"]));
             }
             let h = heading(tr("gl.table"));

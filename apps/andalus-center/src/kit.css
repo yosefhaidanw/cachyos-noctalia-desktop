@@ -1,0 +1,230 @@
+/* The parts every page is made of (kit.rs). Above frame.css: these decide. Colours only from the
+   tokens; rem follows the window. */
+
+/* ---------- rows ---------- */
+krow { min-height: 2.5rem; padding: .62rem 1rem; border-radius: .45rem; color: var(--ink); }
+krow.press:hover, krow:hover > .k-face:not(:active) { transition: background-color 140ms; }
+krow.press:hover { background-color: var(--subtle); }
+krow.open.press:hover { background-color: transparent; }
+.small krow { padding: .5rem .85rem; min-height: 2.4rem; }
+.touch krow { min-height: 3rem; }
+krow.found { box-shadow: inset 0 0 0 2.5px var(--need-room); }
+.k-name { font-size: 1.05rem; font-weight: 600; }
+.k-what { font-size: .9rem; color: var(--ink-2); margin: -.06rem 0 0 0; }
+.small .k-name { font-size: 1rem; }
+.small .k-what { font-size: .88rem; }
+.k-tech { font-family: "IBM Plex Mono", monospace; font-size: .8rem; color: var(--ink-2); margin: 0 .6rem; }
+button.k-info { min-width: 1.7rem; min-height: 1.7rem; padding: 0; margin: -.35rem .15rem; border-radius: 50%; color: var(--ink-2); background: none; box-shadow: none; }
+button.k-info:hover { color: var(--act-room); background-color: var(--subtle); }
+.k-mid > *:not(:last-child) { margin: 0 .75rem 0 0; }
+.k-mid:dir(rtl) > *:not(:last-child) { margin: 0 0 0 .75rem; }
+.k-state { font-size: .92rem; font-weight: 600; }
+.k-state glyph { margin: 0 .35rem 0 0; }
+.k-state:dir(rtl) glyph { margin: 0 0 0 .35rem; }
+.k-calm { color: var(--ink-2); }
+.k-state.k-calm { font-weight: 400; }
+.k-ok { color: var(--act-room); }
+.k-what.k-ok { color: var(--ok-room); }
+.k-warn { color: var(--need-room); }
+.k-fail { color: var(--error-room); }
+.k-what.k-warn, .k-what.k-fail, .k-what.k-ok { font-weight: 600; }
+.k-value { font-size: 1.05rem; font-weight: 600; font-feature-settings: "tnum"; }
+
+/* the sign: a small niche; lit while the thing is on */
+.k-tile {
+  min-width: 2.3rem; min-height: 2.3rem; border-radius: .5rem; color: var(--act-room);
+  background: color-mix(in srgb, var(--well) 70%, transparent);
+  box-shadow: inset 0 .2rem .4rem -.12rem var(--in), inset 0 0 0 1px var(--in2), 0 1px 0 var(--rim);
+  transition: background-color 140ms, color 140ms;
+}
+.k-tile.lit, .lit > .k-tile {
+  color: var(--act-ink); background: linear-gradient(color-mix(in srgb, var(--act) 86%, white), var(--act));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 1.5px 0 var(--ledge-sh), 0 4px 8px -4px var(--ledge-sh);
+}
+.k-icon { -gtk-icon-size: 2.3rem; }
+button.k-sign-button { padding: 0; margin: 0; min-width: 0; min-height: 0; border-radius: .5rem; background: none; box-shadow: none; }
+button.k-sign-button:hover > .k-tile { filter: brightness(1.08); }
+
+/* a row that is a button itself */
+button.k-face { padding: 0; margin: 0; min-height: 0; border-radius: .45rem; background: none; box-shadow: none; }
+button.k-face:focus-visible { outline-offset: -3px; }
+.k-chev { color: var(--ink-2); transition: transform 160ms; }
+krow.open > .k-chev { transform: rotate(90deg); }
+krow.open > .k-chev:dir(rtl) { transform: rotate(-90deg); }
+.k-fold-in { padding: .3rem 0 .2rem 0; }
+krow .k-fold-in > krow { padding-left: 0; padding-right: 0; }
+krow.k-fold > .k-words > box > .k-name { font-weight: 600; }
+
+/* it waits for the review */
+krow.waits { background-color: var(--subtle); box-shadow: inset .22rem 0 0 var(--act-room); border-radius: .25rem; }
+krow.waits:dir(rtl) { box-shadow: inset -.22rem 0 0 var(--act-room); }
+
+/* ---------- switch ---------- */
+krow switch.sw, .room switch.sw {
+  background: color-mix(in srgb, var(--well) 80%, transparent);
+  box-shadow: inset 0 3px 6px -2px var(--in), inset 0 0 0 1.5px var(--ink-2), 0 1px 0 var(--rim);
+}
+krow switch.sw:checked, .room switch.sw:checked { background: var(--act); box-shadow: inset 0 2px 4px -1px rgba(0,0,0,.35), 0 1px 0 var(--rim); }
+krow switch.sw > slider { box-shadow: 0 0 0 1px rgba(43,29,18,.45), 0 1.5px 3px var(--ledge-sh); }
+
+/* ---------- tick box ---------- */
+checkbutton.k-tick { padding: .3rem; margin: -.3rem; border-radius: .6rem; }
+checkbutton.k-tick > check {
+  min-width: 1.5rem; min-height: 1.5rem; padding: 0; margin: 0; border: none; border-radius: .4rem; -gtk-icon-size: 1rem;
+  background: color-mix(in srgb, var(--well) 80%, transparent); box-shadow: inset 0 3px 5px -2px var(--in), inset 0 0 0 1.5px var(--ink-2), 0 1px 0 var(--rim);
+}
+checkbutton.k-tick > check:checked { background: var(--act); color: var(--act-ink); box-shadow: 0 1.5px 0 var(--ledge-sh); }
+.k-says > glyph { color: var(--act-room); }
+
+/* ---------- segments ---------- */
+toggle-group.k-seg {
+  padding: .22rem; border-radius: .6rem; min-height: 0; background: color-mix(in srgb, var(--well) 88%, transparent);
+  box-shadow: inset 0 .22rem .45rem -.12rem var(--in), inset 0 0 0 1px var(--in2), 0 1px 0 var(--rim);
+}
+toggle-group.k-seg > separator { opacity: 0; min-width: .12rem; margin: 0; }
+toggle-group.k-seg > toggle { min-height: 2.1rem; min-width: 2.6rem; padding: 0 1rem; margin: 0; border-radius: .42rem; background: none; box-shadow: none; color: var(--ink); font-size: .95rem; font-weight: 600; }
+toggle-group.k-seg > toggle:hover:not(:checked) { background-color: var(--subtle); }
+toggle-group.k-seg > toggle:checked {
+  color: var(--act-ink); background: linear-gradient(color-mix(in srgb, var(--act) 86%, white), var(--act));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 2px 0 var(--ledge-sh), 0 5px 9px -4px var(--ledge-sh);
+}
+toggle-group.k-seg > toggle:disabled { opacity: .45; }
+toggle-group.k-seg > toggle:focus-visible { outline: 2.5px solid var(--acc); outline-offset: 2px; }
+.small toggle-group.k-seg > toggle { padding: 0 .8rem; min-height: 2rem; }
+.k-n { min-width: 1.2rem; min-height: 1.2rem; padding: 0 .15rem; margin: 0 0 0 .5rem; border-radius: .6rem; font-size: .8rem; font-weight: 700; font-feature-settings: "tnum"; background: color-mix(in srgb, var(--ink) 16%, transparent); color: var(--ink); }
+toggle:checked .k-n { background: rgba(255,255,255,.24); color: inherit; }
+.k-n:dir(rtl) { margin: 0 .5rem 0 0; }
+
+/* ---------- radio rows ---------- */
+checkbutton.k-radio { padding: .7rem 1rem; margin: .12rem 0; border-radius: .5rem; color: var(--ink); transition: none; }
+.small checkbutton.k-radio { padding: .5rem .85rem; }
+checkbutton.k-radio:hover:not(:checked) { background-color: var(--subtle); }
+checkbutton.k-radio > radio { min-width: 1.3rem; min-height: 1.3rem; padding: 0; border: none; margin: 0 .95rem 0 0; -gtk-icon-size: 1.3rem; background: color-mix(in srgb, var(--well) 80%, transparent); box-shadow: inset 0 2px 4px -1px var(--in), inset 0 0 0 1.5px var(--ink-2); }
+checkbutton.k-radio:dir(rtl) > radio { margin: 0 0 0 .95rem; }
+checkbutton.k-radio:checked {
+  background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh);
+}
+checkbutton.k-radio:checked .k-what { color: var(--ledge-ink2); }
+checkbutton.k-radio:checked > radio { background: #125763; color: #fffaf0; box-shadow: none; }
+
+/* ---------- list ---------- */
+dropdown.k-list > button { min-height: 2.2rem; padding: 0 .9rem; border-radius: .5rem; font-size: .95rem; font-weight: 600; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 7px 12px -6px var(--ledge-sh); }
+dropdown.k-list > button:hover { background: var(--ledge0); }
+
+/* ---------- slider ---------- */
+scale.k-scale { padding: .55rem .6rem; margin: 0 -.1rem; min-height: 1.1rem; }
+scale.k-scale > trough { min-height: .5rem; border-radius: .3rem; background: color-mix(in srgb, var(--well) 88%, transparent); box-shadow: inset 0 .14rem .28rem -.05rem var(--in), inset 0 0 0 1px var(--in2), 0 1px 0 var(--rim); outline: none; }
+scale.k-scale > trough > highlight { min-height: .5rem; border-radius: .3rem; background: linear-gradient(color-mix(in srgb, var(--act) 78%, white), var(--act)); box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
+scale.k-scale > trough > slider {
+  transform: none;   min-width: 1.15rem; min-height: 1.55rem; margin: -.56rem; border: none; border-radius: .4rem; padding: 0;
+  background: linear-gradient(to right, transparent 42%, rgba(43,29,18,.42) 42%, rgba(43,29,18,.42) 47%, transparent 47%, transparent 54%, rgba(43,29,18,.42) 54%, rgba(43,29,18,.42) 59%, transparent 59%) center / 100% 42% no-repeat, linear-gradient(var(--ledge0), var(--ledge1));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 0 0 1px rgba(43,29,18,.38), 0 2px 0 1px var(--ledge-sh), 0 6px 9px -3px var(--ledge-sh);
+}
+scale.k-scale:focus-visible > trough > slider { outline: 2.5px solid var(--acc); outline-offset: 2px; }
+scale.k-scale.off > trough > highlight { background: var(--ink-2); opacity: .45; }
+scale.k-scale:disabled { opacity: .5; }
+scale.k-scale > marks { color: var(--ink-2); margin: .2rem 0 0 0; }
+scale.k-scale > marks indicator { min-width: 2px; min-height: .4rem; background-color: var(--ink-2); }
+.k-ends { font-size: .84rem; color: var(--ink-2); margin: -.1rem .2rem 0 .2rem; }
+.k-line .k-value { margin: 0 0 0 .8rem; }
+.k-line:dir(rtl) .k-value { margin: 0 .8rem 0 0; }
+
+/* ---------- buttons ---------- */
+button.k-btn, button.k-main, button.k-danger, menubutton.k-more > button { min-height: 2.6rem; padding: 0 1.3rem; border-radius: .5rem; font-size: .95rem; font-weight: 600; }
+button.k-btn, menubutton.k-more > button { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 7px 12px -6px var(--ledge-sh); }
+button.k-btn:hover, menubutton.k-more > button:hover { background: var(--ledge0); }
+button.k-btn:active, menubutton.k-more > button:active, menubutton.k-more > button:checked { box-shadow: inset 0 2px 4px var(--ledge-sh); }
+button.k-btn.small { min-height: 2.2rem; padding: 0 1rem; font-size: .92rem; }
+button.k-btn.k-square, menubutton.k-more > button { min-width: 2.2rem; min-height: 2.2rem; padding: 0; }
+button.k-main { background: linear-gradient(color-mix(in srgb, var(--act) 86%, white), var(--act)); color: var(--act-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 2px 0 var(--ledge-sh), 0 7px 12px -6px var(--ledge-sh); }
+button.k-main:hover { background: color-mix(in srgb, var(--act) 88%, var(--ink)); }
+button.k-danger { background: var(--error-color); color: var(--canvas); box-shadow: 0 2px 0 var(--ledge-sh); }
+button.k-quiet { min-height: 2.2rem; padding: 0 .75rem; border-radius: .45rem; background: none; box-shadow: none; color: var(--act); font-size: .95rem; font-weight: 600; }
+.room button.k-quiet { color: var(--act-room); }
+button.k-quiet:hover { background-color: var(--subtle); }
+.touch button.k-btn, .touch button.k-main, .touch button.k-quiet { min-height: 2.9rem; }
+.k-with-sign > glyph { margin: 0 .45rem 0 0; }
+.k-with-sign:dir(rtl) > glyph { margin: 0 0 0 .45rem; }
+.k-ends-row > *:not(:first-child) { margin: 0 0 0 .55rem; }
+.k-ends-row:dir(rtl) > *:not(:first-child) { margin: 0 .55rem 0 0; }
+.k-menu { padding: .3rem; }
+.k-menu > button { padding: .5rem .9rem; min-height: 1.5rem; border-radius: .45rem; font-weight: 400; background: none; box-shadow: none; color: var(--ink); }
+.k-menu > button:hover { background-color: var(--subtle); }
+.k-menu > button.k-takes { color: var(--error-color); }
+.k-spin { min-width: 1.4rem; min-height: 1.4rem; margin: .3rem; }
+
+/* ---------- small water ---------- */
+basin.k-water { min-width: 1.5rem; min-height: 2rem; border-radius: .3rem; }
+.k-reading { padding: .5rem 1rem; }
+.k-reading basin { min-width: 3.6rem; min-height: 3.9rem; margin: 0 1rem 0 0; }
+.k-reading:dir(rtl) basin { margin: 0 0 0 1rem; }
+.k-reading-name { font-size: .92rem; color: var(--ink-2); }
+.k-number { font-size: 1.65rem; font-weight: 600; font-feature-settings: "tnum"; line-height: .95; }
+
+/* ---------- groups ---------- */
+.room.k-room { padding: .85rem .35rem .45rem .35rem; }
+.room.k-room.bare { padding-top: .45rem; }
+.k-head { padding: 0 1rem .35rem 1rem; min-height: 1.9rem; }
+.k-h { font-size: 1.2rem; font-weight: 600; }
+.k-note { padding: 0 1rem .4rem 1rem; margin-top: -.3rem; font-size: .92rem; color: var(--ink-2); }
+.k-free { padding: .5rem 1rem; }
+.k-when { font-size: .86rem; color: var(--ink-2); }
+.k-when glyph { margin: 0 .35rem 0 0; }
+.k-when:dir(rtl) glyph { margin: 0 0 0 .35rem; }
+.k-day { padding: .9rem 1rem .35rem 1rem; font-size: .95rem; font-weight: 600; color: var(--ink-2); }
+.k-day separator { background-color: var(--in2); min-height: 1px; margin: 0 0 0 .8rem; }
+.k-day:dir(rtl) separator { margin: 0 .8rem 0 0; }
+
+/* ---------- page ---------- */
+.k-status { padding: 0 0 1rem 0; }
+.k-status .shelf-title { font-size: 2.35rem; }
+.wide .k-status .shelf-title, .widest .k-status .shelf-title { font-size: 2.7rem; }
+.small .k-status .shelf-title { font-size: 1.75rem; }
+.k-status .shelf-sub { margin: 0; }
+.small .k-status { padding-bottom: .6rem; }
+.k-status-sign { margin: 0 .7rem 0 0; }
+.k-status-sign:dir(rtl) { margin: 0 0 0 .7rem; }
+.k-status-sign.k-warn { color: var(--need); }
+.k-status-sign.k-fail { color: var(--error-color); }
+.k-status-sign.k-ok { color: var(--act); }
+.k-wide { margin-bottom: 1.2rem; }
+.k-cols { margin-bottom: 1.2rem; }
+button.k-link { padding: 0; margin: 0; min-height: 0; border-radius: .45rem; background: none; box-shadow: none; color: var(--ink); font-weight: 400; }
+button.k-link:hover { background-color: var(--subtle); }
+.k-links krow { padding-left: 1.35rem; padding-right: 1.35rem; }
+.k-links > .k-h { padding: 0 1.35rem .2rem 1.35rem; font-size: 1.05rem; }
+.k-go { min-width: 1.9rem; min-height: 1.9rem; border-radius: .45rem; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 1.5px 0 var(--ledge-sh), 0 5px 8px -4px var(--ledge-sh); }
+.k-failed .k-tile { color: var(--error-room); }
+.k-log { font-family: "IBM Plex Mono", monospace; font-size: .84rem; padding: .6rem .8rem; border-radius: .4rem; background-color: color-mix(in srgb, var(--well) 70%, transparent); }
+.k-bone-row { padding: .62rem 1rem; }
+.k-bone-row > .k-tile { margin: 0 .9rem 0 0; opacity: .6; }
+.k-bone-row:dir(rtl) > .k-tile { margin: 0 0 0 .9rem; }
+.k-bone, .k-bone-2 { min-height: .7rem; border-radius: .35rem; background-color: var(--in2); }
+.k-bone-2 { min-height: .55rem; margin: .5rem 0 0 0; opacity: .6; }
+
+/* ---------- a look ---------- */
+button.k-look { padding: .4rem; margin: 0; min-height: 0; min-width: 0; font-weight: 400; border-radius: .6rem; color: var(--ink); background: var(--tile-bg); box-shadow: inset 0 0 0 1px var(--in2), 0 1.5px 0 var(--rim); }
+button.k-look:hover { background: linear-gradient(var(--subtle), var(--subtle)), var(--tile-bg); }
+button.k-look .k-pic { border-radius: .4rem; }
+.k-look-foot { padding: .45rem .45rem .15rem .45rem; min-height: 1.5rem; }
+.k-look-foot .k-name { font-size: .98rem; }
+button.k-look.use { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 0 0 2.5px var(--act), 0 6px 14px -5px var(--ledge-sh); }
+button.k-look.use .k-state { color: #125763; }
+button.k-look.wait { box-shadow: 0 0 0 2.5px var(--act); }
+button.k-look.look { box-shadow: 0 0 0 2px var(--ink-2); }
+button.k-look:focus-visible { outline: 2.5px solid var(--acc); outline-offset: 4px; }
+
+/* ---------- a try, files ---------- */
+.k-try { padding: .6rem .7rem .6rem 1.1rem; border-radius: .55rem; color: var(--on-water); background: linear-gradient(var(--water0), var(--water1)); box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh); }
+.k-try:dir(rtl) { padding: .6rem 1.1rem .6rem .7rem; }
+.k-try-text { font-size: 1rem; font-weight: 600; margin: 0 .8rem; }
+.k-try button.k-quiet, .room .k-try button.k-quiet { color: var(--on-water); margin: 0 .5rem; }
+.k-try button.k-quiet:hover { background-color: rgba(255,255,255,.12); }
+.k-try button:focus-visible { outline-color: var(--on-water); }
+button.k-drop { padding: .5rem 0; margin: .3rem; border: 2px dashed var(--ink-2); border-radius: .6rem; background: none; box-shadow: none; font-weight: 400; color: var(--ink); }
+button.k-drop:hover { background-color: var(--subtle); }
+button.k-drop:drop(active) { border-color: var(--act-room); background-color: var(--subtle); box-shadow: none; }
+
+/* the parts in a room of the pages that have not moved yet: the room has its own edge */
+.room:not(.k-room) krow, .room:not(.k-room) checkbutton.k-radio { margin-left: -.75rem; margin-right: -.75rem; padding-left: .75rem; padding-right: .75rem; }

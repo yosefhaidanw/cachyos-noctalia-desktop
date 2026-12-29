@@ -104,7 +104,7 @@ fn once(t: &Tweak) -> bool {
     is_once(&t.id)
 }
 
-pub(super) fn is_once(id: &str) -> bool {
+pub(crate) fn is_once(id: &str) -> bool {
     matches!(id, "remove-orphans" | "launcher-cleanup" | "default-apps" | "drivers" | "hello-autostart-off")
 }
 
@@ -239,7 +239,7 @@ impl Ui {
 }
 
 /// The switch of a setting that is on: back to how it was, as far as that is known.
-fn turn_off(st: &Rc<Studio>, id: &str) {
+pub(crate) fn turn_off(st: &Rc<Studio>, id: &str) {
     let (w, id) = (Rc::downgrade(st), id.to_string());
     st.spawn(async move {
         let (run, alone) = crate::engine::bg(move || {
