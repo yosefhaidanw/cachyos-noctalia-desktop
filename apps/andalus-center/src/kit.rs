@@ -17,6 +17,7 @@ mod choose;
 mod look;
 mod page;
 mod row;
+mod sheet;
 pub mod setting;
 pub mod show;
 mod thing;
@@ -25,6 +26,7 @@ pub use choose::*;
 pub use look::*;
 pub use page::*;
 pub use row::Row;
+pub use sheet::*;
 pub use setting::{setting_choice, setting_row};
 pub use thing::*;
 

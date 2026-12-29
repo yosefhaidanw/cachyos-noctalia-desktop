@@ -228,3 +228,6 @@ button.k-drop:drop(active) { border-color: var(--act-room); background-color: va
 
 /* the parts in a room of the pages that have not moved yet: the room has its own edge */
 .room:not(.k-room) krow, .room:not(.k-room) checkbutton.k-radio { margin-left: -.75rem; margin-right: -.75rem; padding-left: .75rem; padding-right: .75rem; }
+/* a window over the page (kit/sheet.rs) */
+.k-sheet { padding: .2rem 1.2rem 1.2rem 1.2rem; }
+.k-sheet > *:not(:last-child) { margin-bottom: .9rem; }

@@ -546,7 +546,8 @@ pub fn arrive(st: &Rc<Studio>, p: &Page) {
 /// The same for a place whose id is known. False: it is not there.
 pub fn arrive_at(under: &impl IsA<gtk::Widget>, id: &str) -> bool {
     let Some(w) = named(under.upcast_ref(), &super::at_name(id)) else { return false };
-    let mut up = w.parent();
+    // (a fold that is asked for by name is opened too)
+    let mut up = Some(w.clone());
     while let Some(p) = up {
         if let Some(r) = p.downcast_ref::<Row>() {
             r.open(true);
