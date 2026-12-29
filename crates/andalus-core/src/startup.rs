@@ -83,7 +83,7 @@ impl Places {
         self.config.join("systemd/user")
     }
 
-    fn is_desktop(&self, list: &str) -> bool {
+    pub(crate) fn is_desktop(&self, list: &str) -> bool {
         list.split(';').map(str::trim).any(|d| self.desktops.iter().any(|x| x == d))
     }
 
@@ -97,7 +97,7 @@ impl Places {
     }
 
     /// Is this program here?
-    fn has(&self, program: &str) -> bool {
+    pub(crate) fn has(&self, program: &str) -> bool {
         if program.starts_with('/') {
             // (one in the person's home is where it says, on a made-up machine too)
             return self.root.join(program.trim_start_matches('/')).exists() || Path::new(program).starts_with(data::home()) && Path::new(program).exists();
@@ -112,14 +112,14 @@ impl Places {
 // ------------------------------------------------------------------------------------- the files
 
 /// The keys of a desktop file's own group; a later line wins, as everywhere.
-fn keys(text: &str) -> BTreeMap<String, String> {
+pub(crate) fn keys(text: &str) -> BTreeMap<String, String> {
     let group = text.lines().map(str::trim).skip_while(|l| *l != HEAD).skip(1).take_while(|l| !l.starts_with('['));
     group.filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once('=')).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).collect()
 }
 
 const HEAD: &str = "[Desktop Entry]";
 
-fn truthy(v: Option<&String>) -> bool {
+pub(crate) fn truthy(v: Option<&String>) -> bool {
     v.is_some_and(|v| ["true", "1", "yes", "on"].iter().any(|t| v.eq_ignore_ascii_case(t)))
 }
 
@@ -158,7 +158,7 @@ fn with_hidden(bytes: &[u8], hidden: bool) -> Result<Vec<u8>> {
 }
 
 /// The words of a command line, as far as quotes go.
-fn words(exec: &str) -> Vec<String> {
+pub(crate) fn words(exec: &str) -> Vec<String> {
     let (mut out, mut word, mut quoted, mut any) = (vec![], String::new(), None, false);
     let mut it = exec.chars();
     while let Some(c) = it.next() {
@@ -181,13 +181,13 @@ fn words(exec: &str) -> Vec<String> {
     out
 }
 
-fn base(p: &str) -> &str {
+pub(crate) fn base(p: &str) -> &str {
     p.rsplit('/').next().unwrap_or(p)
 }
 
 /// What a command line starts: the file that has to be there, and what its process will be called.
 /// (For a shell or an interpreter the name says nothing: only its unit tells whether it runs.)
-fn command(exec: &str) -> (Option<String>, Option<String>) {
+pub(crate) fn command(exec: &str) -> (Option<String>, Option<String>) {
     let w = words(exec);
     let skip = usize::from(w.first().is_some_and(|x| base(x) == "env"));
     let Some(first) = w.iter().skip(skip).find(|x| skip == 0 || !x.contains('=') && !x.starts_with('-')) else { return (None, None) };
@@ -199,7 +199,7 @@ fn command(exec: &str) -> (Option<String>, Option<String>) {
 }
 
 /// The id a Flatpak's processes run under.
-fn flatpak_id(exec: &str) -> Option<String> {
+pub(crate) fn flatpak_id(exec: &str) -> Option<String> {
     let w = words(exec);
     let run = w.iter().position(|x| base(x) == "flatpak").and_then(|i| w[i + 1..].iter().position(|x| x == "run").map(|n| i + n + 2))?;
     w[run..].iter().find(|x| !x.starts_with('-')).cloned()
@@ -311,20 +311,20 @@ pub struct Program {
     wanted: Wanted,
 }
 
-fn stem(id: &str) -> &str {
+pub(crate) fn stem(id: &str) -> &str {
     id.rsplit_once('.').map_or(id, |x| x.0)
 }
 
-fn local(k: &BTreeMap<String, String>, key: &str, lang: Lang) -> Option<String> {
+pub(crate) fn local(k: &BTreeMap<String, String>, key: &str, lang: Lang) -> Option<String> {
     let own = if lang == Lang::Ar { k.get(&format!("{key}[ar]")) } else { None };
     own.or_else(|| k.get(key)).filter(|v| !v.is_empty()).cloned()
 }
 
-fn read_keys(p: &Path) -> Option<BTreeMap<String, String>> {
+pub(crate) fn read_keys(p: &Path) -> Option<BTreeMap<String, String>> {
     std::fs::read(p).ok().map(|b| keys(&String::from_utf8_lossy(&b)))
 }
 
-fn names_in(dir: &Path, end: &str) -> Vec<String> {
+pub(crate) fn names_in(dir: &Path, end: &str) -> Vec<String> {
     let all = std::fs::read_dir(dir).into_iter().flatten().flatten();
     all.filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.ends_with(end) && !n.starts_with('.')).collect()
 }

@@ -4,6 +4,9 @@
 pub type Plural = (&'static str, [&'static str; 2], [&'static str; 6]);
 
 pub const PLURALS: &[Plural] = &[
+    // several settings at once, and the update that comes with an installation
+    ("un.several", ["1 setting changed", "{n} settings changed"], ["لم يتغيّر شيء", "تغيّر إعداد واحد", "تغيّر إعدادان", "تغيّرت {n} إعدادات", "تغيّر {n} إعدادًا", "تغيّر {n} إعداد"]),
+    ("un.up_n", ["1 update was waiting at the last check{}. New programs only fit an up-to-date system.", "{n} updates were waiting at the last check{}. New programs only fit an up-to-date system."], ["لا تحديثات تنتظر{}. البرامج الجديدة لا تناسب إلا نظامًا محدّثًا.", "كان تحديث واحد ينتظر عند آخر فحص{}. البرامج الجديدة لا تناسب إلا نظامًا محدّثًا.", "كان تحديثان ينتظران عند آخر فحص{}. البرامج الجديدة لا تناسب إلا نظامًا محدّثًا.", "كانت {n} تحديثات تنتظر عند آخر فحص{}. البرامج الجديدة لا تناسب إلا نظامًا محدّثًا.", "كان {n} تحديثًا ينتظر عند آخر فحص{}. البرامج الجديدة لا تناسب إلا نظامًا محدّثًا.", "كان {n} تحديث ينتظر عند آخر فحص{}. البرامج الجديدة لا تناسب إلا نظامًا محدّثًا."]),
     // Games: will my game run?
     ("gl.hits", ["Steam found 1 game", "Steam found {n} games, the nearest first"], ["لم يجد Steam لعبة", "وجد Steam لعبة واحدة", "وجد Steam لعبتين", "وجد Steam {n} ألعاب، الأقرب أولًا", "وجد Steam {n} لعبةً، الأقرب أولًا", "وجد Steam {n} لعبة، الأقرب أولًا"]),
     ("gl.reports", ["1 report", "{n} reports"], ["لا تقارير", "تقرير واحد", "تقريران", "{n} تقارير", "{n} تقريرًا", "{n} تقرير"]),
@@ -105,6 +108,18 @@ pub const PLURALS: &[Plural] = &[
         ["إزالة الحزم", "إزالة حزمة واحدة", "إزالة حزمتين", "إزالة {n} حزم", "إزالة {n} حزمةً", "إزالة {n} حزمة"],
     ),
     (
+        "ap.t_flatpak_out",
+        ["Remove 1 Flatpak app", "Remove {n} Flatpak apps"],
+        [
+            "إزالة تطبيقات Flatpak",
+            "إزالة تطبيق واحد من Flatpak",
+            "إزالة تطبيقين من Flatpak",
+            "إزالة {n} تطبيقات من Flatpak",
+            "إزالة {n} تطبيقًا من Flatpak",
+            "إزالة {n} تطبيق من Flatpak",
+        ],
+    ),
+    (
         "ap.t_flatpak",
         ["Install 1 Flatpak app", "Install {n} Flatpak apps"],
         [
@@ -132,7 +147,20 @@ pub const PLURALS: &[Plural] = &[
 
 /// Every counted text: this table and the ones kept with their pages.
 pub fn all() -> impl Iterator<Item = &'static Plural> {
-    PLURALS.iter().chain(super::dash6::PLURALS).chain(super::ttests::PLURALS).chain(super::redesign::PLURALS).chain(super::devices::PLURALS).chain(super::updates::PLURALS).chain(super::safety::PLURALS).chain(super::everyday::PLURALS).chain(super::fixes::PLURALS).chain(super::home7::PLURALS)
+    PLURALS
+        .iter()
+        .chain(super::dash6::PLURALS)
+        .chain(super::ttests::PLURALS)
+        .chain(super::redesign::PLURALS)
+        .chain(super::devices::PLURALS)
+        .chain(super::updates::PLURALS)
+        .chain(super::safety::PLURALS)
+        .chain(super::everyday::PLURALS)
+        .chain(super::fixes::PLURALS)
+        .chain(super::input7::PLURALS)
+        .chain(super::sound7::PLURALS)
+        .chain(super::computer7::PLURALS)
+        .chain(super::home7::PLURALS)
 }
 
 /// Which of the six Arabic forms `n` takes (CLDR plural rules for Arabic).

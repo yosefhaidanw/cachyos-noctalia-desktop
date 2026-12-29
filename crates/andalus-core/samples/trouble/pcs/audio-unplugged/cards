@@ -1,0 +1,7 @@
+Card #1
+	Name: alsa_card.pci
+	Properties:
+		device.description = "Sound card"
+	Profiles:
+		off: Off (sinks: 0)
+	Active Profile: output:hdmi-stereo

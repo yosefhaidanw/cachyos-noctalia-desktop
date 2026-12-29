@@ -168,7 +168,7 @@ fn the_desktop_goes_back() {
     same(&home, &before, "the rest is as before");
 
     // 7. somebody who has the Andalus desktop: the taskbar stays as it is, byte for byte
-    let ours = std::fs::read_to_string(data.join("../dotfiles/.config/noctalia/config.toml")).unwrap().replace("/home/akrab", home.to_str().unwrap());
+    let ours = std::fs::read_to_string(data.join("../dotfiles/.config/noctalia/config.toml")).unwrap().replace("@HOME@", home.to_str().unwrap());
     put(&at(".config/noctalia/config.toml"), &ours);
     run("r10", &["noctalia.sh"]);
     assert_eq!(text(".config/noctalia/config.toml"), ours);

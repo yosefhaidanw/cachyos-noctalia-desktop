@@ -108,7 +108,7 @@ fn once(t: &Tweak) -> bool {
     is_once(&t.id)
 }
 
-pub(super) fn is_once(id: &str) -> bool {
+pub(crate) fn is_once(id: &str) -> bool {
     matches!(id, "remove-orphans" | "launcher-cleanup" | "default-apps" | "drivers" | "hello-autostart-off")
 }
 
@@ -236,6 +236,10 @@ impl Ui {
         let (g, ids) = &self.groups[self.open.get()];
         let count = |s: Stand| ids.iter().filter(|id| stand(&st, &self.ctx, id) == s).count();
         self.head.say(&group_name(g), &sentence(count(Stand::On), ids.len() - count(Stand::Never), count(Stand::Waits)));
+        if self.todo.borrow().is_none() {
+            // (it is still being found out how many there are: the room for the link is kept)
+            self.head.link_room(&trf("tk.pick_rec", &[&ids.len()]));
+        }
         let rec = self.recommended(&st).len();
         self.head.set_link((rec > 0).then(|| trf("tk.pick_rec", &[&rec])).as_deref());
         st.show_waiting();
@@ -243,7 +247,7 @@ impl Ui {
 }
 
 /// The switch of a setting that is on: back to how it was, as far as that is known.
-fn turn_off(st: &Rc<Studio>, id: &str) {
+pub(crate) fn turn_off(st: &Rc<Studio>, id: &str) {
     let (w, id) = (Rc::downgrade(st), id.to_string());
     st.spawn(async move {
         let (run, alone) = crate::engine::bg(move || {

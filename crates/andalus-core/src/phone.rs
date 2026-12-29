@@ -94,7 +94,7 @@ impl Seen {
     }
 }
 
-fn stand_in() -> Option<PathBuf> {
+pub(crate) fn stand_in() -> Option<PathBuf> {
     std::env::var_os("ANDALUS_PHONE_ROOT").filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
@@ -133,7 +133,7 @@ fn read_from(root: &Path, routes: &str, name: impl Fn(&str) -> Option<String>) -
 
 /// Programs that are the firewall when they run, or when they are switched on: they leave nothing
 /// running, only their rules.
-fn other_wall(root: &Path) -> Option<&'static str> {
+pub(crate) fn other_wall(root: &Path) -> Option<&'static str> {
     if root.join("sys/fs/cgroup/system.slice/firewalld.service").is_dir() {
         return Some("firewalld");
     }
@@ -153,12 +153,16 @@ fn wall(root: &Path, net: Option<&Net>, ports: (u16, u16)) -> Wall {
     }
     let Ok(rules) = read("etc/ufw/user.rules") else { return Wall::Unknown };
     let Some(net) = net else { return Wall::NoNet };
-    let lets_all = read("etc/default/ufw").is_ok_and(|t| t.lines().filter_map(|l| l.trim().strip_prefix("DEFAULT_INPUT_POLICY=")).next_back().is_some_and(|v| v.trim_matches('"').eq_ignore_ascii_case("ACCEPT")));
-    judge(&rules, net, ports, lets_all)
+    judge(&rules, net, ports, lets_all(root))
+}
+
+/// ufw's own answer to what no rule speaks of is yes.
+pub(crate) fn lets_all(root: &Path) -> bool {
+    std::fs::read_to_string(root.join("etc/default/ufw")).is_ok_and(|t| t.lines().filter_map(|l| l.trim().strip_prefix("DEFAULT_INPUT_POLICY=")).next_back().is_some_and(|v| v.trim_matches('"').eq_ignore_ascii_case("ACCEPT")))
 }
 
 /// The ports of a rule: "any", "53317", "1714:1764", "80,443,6000:6010".
-fn spans(ports: &str) -> Vec<(u16, u16)> {
+pub(crate) fn spans(ports: &str) -> Vec<(u16, u16)> {
     if ports == "any" {
         return vec![(0, u16::MAX)];
     }
@@ -185,7 +189,7 @@ fn holds(outer: &str, inner: &str) -> bool {
     la <= lb && b & u32::MAX.checked_shl(32 - la).unwrap_or(0) == a
 }
 
-fn meets(a: &str, b: &str) -> bool {
+pub(crate) fn meets(a: &str, b: &str) -> bool {
     holds(a, b) || holds(b, a)
 }
 
@@ -193,28 +197,37 @@ fn anywhere(to: &str) -> bool {
     to == "any" || to == "0.0.0.0/0"
 }
 
-fn judge(rules: &str, net: &Net, want: (u16, u16), lets_all: bool) -> Wall {
-    let here = |r: &Rule| r.on.is_none_or(|d| d.split('!').next() == Some(net.device.as_str()));
-    let allows = |r: &Rule| r.action.starts_with("allow") || r.action.starts_with("limit");
+/// Do ufw's rules let this network reach these ports by this protocol? The first rule that is about
+/// them decides.
+pub(crate) fn passes(all: &[Rule], net: &Net, want: (u16, u16), proto: &str, lets_all: bool) -> bool {
     let from = |r: &Rule| if r.from == "any" { "0.0.0.0/0".to_string() } else { r.from.to_string() };
-    let all: Vec<Rule> = ufw_rules(rules).collect();
-    // for each protocol the first rule that is about these ports and this network
-    let passes = |proto: &str| {
-        for r in all.iter().filter(|r| here(r) && (r.proto == proto || r.proto == "any")) {
-            let s = spans(r.ports);
-            let whole = s.iter().any(|(a, b)| *a <= want.0 && want.1 <= *b);
-            let part = s.iter().any(|(a, b)| *a <= want.1 && want.0 <= *b);
-            if allows(r) {
-                if whole && anywhere(r.to) && holds(&from(r), &net.range) {
-                    return true;
-                }
-            } else if part && meets(&from(r), &net.range) {
-                return false;
+    for r in all.iter().filter(|r| here(r, net) && (r.proto == proto || r.proto == "any")) {
+        let s = spans(r.ports);
+        let whole = s.iter().any(|(a, b)| *a <= want.0 && want.1 <= *b);
+        let part = s.iter().any(|(a, b)| *a <= want.1 && want.0 <= *b);
+        if allows(r) {
+            if whole && anywhere(r.to) && holds(&from(r), &net.range) {
+                return true;
             }
+        } else if part && meets(&from(r), &net.range) {
+            return false;
         }
-        lets_all
-    };
-    if passes("tcp") && passes("udp") {
+    }
+    lets_all
+}
+
+/// The rule holds on the network device in use.
+pub(crate) fn here(r: &Rule, net: &Net) -> bool {
+    r.on.is_none_or(|d| d.split('!').next() == Some(net.device.as_str()))
+}
+
+pub(crate) fn allows(r: &Rule) -> bool {
+    r.action.starts_with("allow") || r.action.starts_with("limit")
+}
+
+fn judge(rules: &str, net: &Net, want: (u16, u16), lets_all: bool) -> Wall {
+    let all: Vec<Rule> = ufw_rules(rules).collect();
+    if ["tcp", "udp"].iter().all(|p| passes(&all, net, want, p, lets_all)) {
         return Wall::Open;
     }
     let old = all.iter().find(|r| allows(r) && spans(r.ports) == [want] && crate::job::private_cidr(r.from) && !meets(r.from, &net.range));

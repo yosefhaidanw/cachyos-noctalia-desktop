@@ -1,0 +1,20 @@
+Sink #1
+	State: IDLE
+	Name: alsa_output.hdmi
+	Description: Example TV
+	Mute: no
+	Ports:
+		hdmi-output-0: Port (type: Line, priority: 100, availability group: Legacy 1, not available)
+	Active Port: hdmi-output-0
+	Formats:
+		pcm
+Sink #2
+	State: IDLE
+	Name: alsa_output.analog
+	Description: Built-in Speakers
+	Mute: no
+	Ports:
+		analog-output: Port (type: Line, priority: 100, availability unknown)
+	Active Port: analog-output
+	Formats:
+		pcm

@@ -541,6 +541,18 @@ impl Pic {
     }
 }
 
+/// Every picture in `w` is drawn again.
+pub fn draw_again(w: &gtk::Widget) {
+    if w.is::<Pic>() {
+        w.queue_draw();
+    }
+    let mut c = w.first_child();
+    while let Some(x) = c {
+        draw_again(&x);
+        c = x.next_sibling();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -15,7 +15,8 @@
 //! - `@status <level> <msg-key> [arg…]`: a finding in words (`[msg.<key>]` in the manifest, `{}`
 //!   for the arguments); level is ok, info, warn, fail or done;
 //! - `@fact <msg-key> <value>`: a short fact (the driver, the sound server…);
-//! - `@offer <action>`: a fix that applies to what was found;
+//! - `@offer <action>`: a fix that applies to what was found: an action of this tool, or a step of
+//!   [`crate::symptom`] that another tool or page does;
 //! - `@item <action> <text> [detail]`: what that action would remove or install (the
 //!   confirmation lists it; for package actions the text is the package name).
 use crate::l10n::Lang;
@@ -95,6 +96,9 @@ pub struct Tool {
     pub icon: String,
     pub name: L,
     pub desc: L,
+    /// its check asks a server: it runs only when the person asks for this very check
+    #[serde(default)]
+    pub net: bool,
     #[serde(default)]
     pub action: Vec<Action>,
 }

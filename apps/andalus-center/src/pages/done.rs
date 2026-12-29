@@ -466,14 +466,19 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             }
         });
     } else {
-        st.set_next(tr("done.back"), "suggested");
+        // what this was for comes first, where the page that asked for it said so
+        let then = match st.pending.borrow().as_ref() {
+            Some(Pending::Profile { next: Some(n), .. }) if ok && r.is_some() => Some(n.clone()),
+            _ => None,
+        };
+        st.set_next(then.as_ref().map_or(tr("done.back"), |t| t.0.as_str()), "suggested");
         let w = Rc::downgrade(st);
         st.on_next(move || {
             if let Some(st) = w.upgrade() {
                 st.apply.replace(None);
                 st.pending.replace(None);
-                let p = st.center_return.borrow().clone();
-                st.go(&p);
+                let p = then.as_ref().map_or_else(|| st.center_return.borrow().clone(), |t| t.1.clone());
+                st.go_at(&p, None);
             }
         });
     }

@@ -24,15 +24,5 @@
   "DefaultBraveReferrersSetting": 2,
   "BlockThirdPartyCookies": true,
   "WebRtcIPHandling": "default_public_interface_only",
-  "BackgroundModeEnabled": false,
-  "WebAppInstallForceList": [
-    {
-      "url": "https://web.whatsapp.com/",
-      "default_launch_container": "window",
-      "create_desktop_shortcut": false
-    }
-  ],
-  "NotificationsAllowedForUrls": [
-    "https://web.whatsapp.com"
-  ]
+  "BackgroundModeEnabled": false
 }

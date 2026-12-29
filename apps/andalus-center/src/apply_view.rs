@@ -312,7 +312,7 @@ pub fn page(st: &Rc<Studio>) -> gtk::Widget {
                     Some(Pending::Profile { profile, setup, .. }) => (profile, setup),
                     _ => {
                         let p = crate::choices::profile(&st2.waiting.borrow(), &ctx);
-                        *st2.pending.borrow_mut() = Some(Pending::Profile { profile: p.clone(), setup: true, title: tr("rev.setup").into() });
+                        *st2.pending.borrow_mut() = Some(Pending::Profile { profile: p.clone(), setup: true, title: tr("rev.setup").into(), next: None });
                         (p, true)
                     }
                 };
@@ -798,7 +798,7 @@ impl ApplyView {
                 RootOp::Flatpak { apps } => apps.iter().for_each(|p| {
                     inst.entry(p.as_str()).or_insert(format!("root:{i}"));
                 }),
-                RootOp::Remove { packages } => packages.iter().for_each(|p| {
+                RootOp::Remove { packages: gone } | RootOp::RemoveNamed { packages: gone, .. } | RootOp::FlatpakRemove { apps: gone } => gone.iter().for_each(|p| {
                     rem.entry(p.as_str()).or_insert(format!("root:{i}"));
                 }),
                 _ => {}

@@ -1,0 +1,2 @@
+#!/bin/sh
+cat "$SAMPLE/kscreen" 2>/dev/null

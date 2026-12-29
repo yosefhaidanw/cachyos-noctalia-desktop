@@ -268,23 +268,23 @@ wallpaper_scheme = "muted"
 fill_mode = "center"
 
     [wallpaper.default]
-    path = "/home/akrab/Pictures/Wallpapers/Abstract/a_chair_on_a_platform_with_a_halo_above_it.jpg"
+    path = "@HOME@/Pictures/Wallpapers/Abstract/a_chair_on_a_platform_with_a_halo_above_it.jpg"
 
     [wallpaper.last]
-    path = "/home/akrab/Pictures/Wallpapers/Abstract/a_chair_on_a_platform_with_a_halo_above_it.jpg"
+    path = "@HOME@/Pictures/Wallpapers/Abstract/a_chair_on_a_platform_with_a_halo_above_it.jpg"
 
     [wallpaper.monitors.DP-3]
-    path = "/home/akrab/Pictures/Wallpapers/Abstract/a_chair_on_a_platform_with_a_halo_above_it.jpg"
+    path = "@HOME@/Pictures/Wallpapers/Abstract/a_chair_on_a_platform_with_a_halo_above_it.jpg"
 
     [[wallpaper.favorite]]
-    path = "/home/akrab/Pictures/Wallpapers/Digital/a_person_sitting_on_a_horse_next_to_a_lamp_post.png"
+    path = "@HOME@/Pictures/Wallpapers/Digital/a_person_sitting_on_a_horse_next_to_a_lamp_post.png"
 
     [[wallpaper.favorite]]
-    path = "/home/akrab/Pictures/Wallpapers/Digital/3x9iofas38aa1.webp"
+    path = "@HOME@/Pictures/Wallpapers/Digital/3x9iofas38aa1.webp"
 
     [[wallpaper.favorite]]
     palette_source = "wallpaper"
-    path = "/home/akrab/Pictures/Wallpapers/Abstract/a_chair_on_a_platform_with_a_halo_above_it.jpg"
+    path = "@HOME@/Pictures/Wallpapers/Abstract/a_chair_on_a_platform_with_a_halo_above_it.jpg"
     theme_mode = "dark"
     wallpaper_scheme = "muted"
 

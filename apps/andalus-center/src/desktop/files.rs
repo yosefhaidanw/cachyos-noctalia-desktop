@@ -129,10 +129,10 @@ impl Desk {
         }
     }
 
-    /// Thunar, set up by data/tasks/thunar-explorer.sh: the GTK theme's colours under the title bar
+    /// Thunar, set up by data/tasks/thunar-explorer.sh: the colours of what lies in front ([`Desk::front`]) under the title bar
     /// all windows have.
     fn thunar(&self, pen: &Pen, sn: &gtk::Snapshot, w: f64, h: f64) {
-        let k = self.gtk.look;
+        let k = self.front;
         let ar = is_arabic();
         let home = if ar { "المنزل" } else { "Home" };
         let top = self.titled(pen, sn, w, h, &k, home);

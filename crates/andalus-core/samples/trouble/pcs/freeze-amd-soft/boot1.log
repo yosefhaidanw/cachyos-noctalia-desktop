@@ -1,0 +1,6 @@
+1797000000|kernel|Linux version 7.4.0-1-cachyos
+1797000050|kernel|amdgpu 0000:03:00.0: amdgpu: ring gfx_0.0.0 timeout, signaled seq=131625, emitted seq=131627
+1797000050|kernel|amdgpu 0000:03:00.0: amdgpu: Ring gfx_0.0.0 reset succeeded
+1797000800|systemd[960]|Reached target Shutdown.
+1797000801|systemd-logind[820]|System is powering down.
+1797000803|systemd[1]|Unmounted /home.

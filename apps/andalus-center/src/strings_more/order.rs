@@ -47,7 +47,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("or.gaming", "Settings for games", "إعدادات للألعاب"),
     ("or.eac", "Anti-cheat", "مكافحة الغش"),
     // the computer
-    ("or.parts", "Parts", "القطع"),
+    ("or.parts", "Overview", "نظرة عامة"),
     ("or.heat", "Heat and fans", "الحرارة والمراوح"),
     ("or.space", "Storage", "التخزين"),
     ("or.speed", "Speed", "السرعة"),

@@ -29,8 +29,18 @@ pub enum RootOp {
     Install { packages: Vec<String> },
     /// `pacman -Rns` (never a protected package)
     Remove { packages: Vec<String> },
+    /// [`RootOp::Remove`] of what a question named: `packages`, and `along`, what goes with them
+    /// because nothing else needs it. Refused when more than these would go, or when something that
+    /// stays needs one of them (pacman may have changed since the question was shown).
+    RemoveNamed {
+        packages: Vec<String>,
+        #[serde(default)]
+        along: Vec<String>,
+    },
     /// system-wide Flatpak apps from Flathub
     Flatpak { apps: Vec<String> },
+    /// take system-wide Flatpak apps out. What they keep in `~/.var/app` always stays.
+    FlatpakRemove { apps: Vec<String> },
     /// `chwd --autoconfigure` (CachyOS driver profiles for the detected hardware)
     Drivers,
     /// enable/disable/mask a system unit (and start/stop it)
@@ -294,6 +304,12 @@ impl RootOp {
                 }
             }
             RootOp::Upgrade | RootOp::Drivers | RootOp::UfwEnable | RootOp::UfwDisable | RootOp::EacRemove | RootOp::EacStatus => {}
+            RootOp::RemoveNamed { packages, along } => {
+                RootOp::Remove { packages: packages.clone() }.validate(tweaks)?;
+                if !along.is_empty() {
+                    RootOp::Remove { packages: along.clone() }.validate(tweaks)?;
+                }
+            }
             RootOp::Install { packages } | RootOp::Remove { packages } => {
                 if packages.is_empty() || packages.len() > 500 {
                     return Err("package list is empty or too long".into());
@@ -307,7 +323,7 @@ impl RootOp {
                     }
                 }
             }
-            RootOp::Flatpak { apps } => {
+            RootOp::Flatpak { apps } | RootOp::FlatpakRemove { apps } => {
                 if apps.is_empty() || apps.len() > 200 {
                     return Err("flatpak list is empty or too long".into());
                 }
@@ -344,7 +360,7 @@ impl RootOp {
             RootOp::TweakFile { tweak, index } => {
                 let t = tweaks.iter().find(|t| &t.id == tweak).ok_or_else(|| format!("unknown tweak '{tweak}'"))?;
                 match t.actions.get(*index) {
-                    Some(Action::File { path, source, mode }) => {
+                    Some(Action::File { path, source, mode, .. }) => {
                         if !writable_path(path) {
                             return Err(format!("tweak '{tweak}': {path} is not in a directory the helper may write"));
                         }
@@ -456,7 +472,9 @@ impl RootOp {
             RootOp::Upgrade => t!("op_upgrade", "update the system (pacman -Syu)"),
             RootOp::Install { packages } => t!("op_install", "install packages ({}): {}", packages.len(), packages.join(" ")),
             RootOp::Remove { packages } => t!("op_remove", "remove {}", packages.join(" ")),
+            RootOp::RemoveNamed { packages, along } => t!("op_remove", "remove {}", packages.iter().chain(along).map(String::as_str).collect::<Vec<_>>().join(" ")),
             RootOp::Flatpak { apps } => t!("op_flatpak", "flatpak install {}", apps.join(" ")),
+            RootOp::FlatpakRemove { apps } => t!("op_flatpak_remove", "flatpak uninstall {}", apps.join(" ")),
             RootOp::Drivers => t!("drivers", "drivers: chwd --autoconfigure"),
             RootOp::Service { unit, state } => match state {
                 UnitState::Enabled => t!("op_svc_enabled", "{}: enabled", unit.to_lowercase()),
@@ -521,6 +539,36 @@ impl Job {
     }
 }
 
+/// What a removal would take, from what `pacman -Rs --print --print-format %n` said (its output, or
+/// why it refused). `Err`: it is not done. `named`: what the person was shown, when it was named.
+pub fn removal_ok(printed: std::result::Result<&str, &str>, named: Option<&[&str]>, login: Option<&str>) -> Result<Vec<String>> {
+    let set: Vec<String> = match printed {
+        Ok(t) => t.split_whitespace().map(str::to_string).collect(),
+        Err(why) => {
+            // ":: removing gst-libs breaks dependency 'gst-libs' required by showtime"
+            let by: std::collections::BTreeSet<&str> = why.lines().filter(|l| l.contains("breaks dependency")).filter_map(|l| l.rsplit_once(" required by ")).map(|(_, p)| p.trim()).collect();
+            return Err(if by.is_empty() {
+                format!("pacman refuses: {}", why.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("; "))
+            } else {
+                format!("still needed by {}: refused", by.into_iter().collect::<Vec<_>>().join(", "))
+            });
+        }
+    };
+    if set.is_empty() {
+        return Err("pacman does not say what this would remove: refused".into());
+    }
+    if let Some(p) = set.iter().find(|p| protected(p) || login == Some(p.as_str())) {
+        return Err(format!("removing these would also remove the protected package '{p}': refused"));
+    }
+    if let Some(n) = named {
+        let more: Vec<&str> = set.iter().map(String::as_str).filter(|p| !n.contains(p)).collect();
+        if !more.is_empty() {
+            return Err(format!("this would also remove {}, which was not named: refused", more.join(", ")));
+        }
+    }
+    Ok(set)
+}
+
 /// What the helper skips after a failure, op by op (pure, so it is tested here):
 ///
 /// - after a failed `pacman -Syu`: installs and drivers (that would be a partial upgrade);
@@ -538,7 +586,7 @@ impl Guard {
     pub fn skip(&self, op: &RootOp) -> Option<&'static str> {
         match op {
             RootOp::Install { .. } | RootOp::Drivers if self.upgrade_failed => Some("skipped: the system update before it failed"),
-            RootOp::Remove { .. } if self.upgrade_failed || self.install_failed => {
+            RootOp::Remove { .. } | RootOp::RemoveNamed { .. } | RootOp::FlatpakRemove { .. } if self.upgrade_failed || self.install_failed => {
                 Some("skipped: an installation before it failed, so nothing is removed (the apps it would replace may be missing)")
             }
             _ => None,
@@ -790,5 +838,35 @@ mod tests {
         assert!(Job { run: "1".into(), ops: vec![snap(), RootOp::Upgrade, RootOp::Install { packages: vec!["vlc".into()] }] }.validate(&[]).is_ok());
         assert!(RootOp::Remove { packages: vec!["lvm2".into()] }.validate(&[]).is_err());
         assert!(serde_json::from_str::<Job>(r#"{"run":"1","ops":[{"op":"ufw_disable"}]}"#).is_ok_and(|j| j.validate(&[]).is_ok()));
+    }
+
+    #[test]
+    fn removals_name_what_they_take() {
+        let v = |t: &str| serde_json::from_str::<RootOp>(t).unwrap().validate(&[]);
+        assert!(v(r#"{"op":"remove_named","packages":["vlc"],"along":["libdvbpsi"]}"#).is_ok());
+        assert!(v(r#"{"op":"remove_named","packages":["vlc"]}"#).is_ok());
+        for bad in [r#""packages":[]"#, r#""packages":["-x"]"#, r#""packages":["vlc"],"along":["glibc"]"#, r#""packages":["vlc"],"along":["../x"]"#] {
+            assert!(v(&format!(r#"{{"op":"remove_named",{bad}}}"#)).is_err(), "{bad}");
+        }
+        assert!(v(r#"{"op":"flatpak_remove","apps":["org.gnome.Loupe"]}"#).is_ok());
+        for bad in ["--all", "--delete-data", "org.gnome", "org.gnome.Loupe/x86_64", "org.x.*", ""] {
+            assert!(RootOp::FlatpakRemove { apps: vec![bad.into()] }.validate(&[]).is_err(), "{bad:?}");
+        }
+        assert!(RootOp::FlatpakRemove { apps: vec![] }.validate(&[]).is_err());
+
+        let ok = |t, n: Option<&[&str]>| removal_ok(Ok(t), n, Some("my-login"));
+        assert_eq!(ok("vlc\nlibdvbpsi\n", Some(&["vlc", "libdvbpsi"])).unwrap(), ["vlc", "libdvbpsi"]);
+        assert_eq!(ok("vlc\nlibdvbpsi\n", None).unwrap().len(), 2, "only a question names them");
+        assert!(ok("vlc\nlibdvbpsi\n", Some(&["vlc"])).unwrap_err().contains("also remove libdvbpsi"));
+        assert!(ok("vlc\nmesa\n", Some(&["vlc", "mesa"])).unwrap_err().contains("'mesa'"));
+        assert!(ok("vlc\nmy-login\n", None).unwrap_err().contains("'my-login'"));
+        assert!(ok("", None).is_err(), "no answer is no leave");
+        let e = removal_ok(Err("error: failed to prepare transaction (could not satisfy dependencies)\n:: removing a breaks dependency 'a' required by c\n:: removing a breaks dependency 'a>=2' required by b\n"), None, None).unwrap_err();
+        assert_eq!(e, "still needed by b, c: refused");
+        assert!(removal_ok(Err("error: could not open database\n"), None, None).unwrap_err().contains("could not open"));
+        // like any removal, not after a failed installation
+        let mut g = Guard::default();
+        g.done(&RootOp::Install { packages: vec!["x".into()] }, false);
+        assert!(g.skip(&RootOp::FlatpakRemove { apps: vec!["a.b.c".into()] }).is_some() && g.skip(&RootOp::RemoveNamed { packages: vec!["x".into()], along: vec![] }).is_some());
     }
 }
