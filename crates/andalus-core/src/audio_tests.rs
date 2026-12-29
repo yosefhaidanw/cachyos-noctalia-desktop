@@ -232,7 +232,7 @@ fn against_pipewire() {
         now()
     };
     let (tx, heard) = std::sync::mpsc::channel();
-    let _watch = Watch::start(move || drop(tx.send(()))).unwrap();
+    let _watch = Watch::start(move || tx.send(()).unwrap_or_default()).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(500));
     let a = now();
     assert_eq!((a.output.as_str(), a.outputs.len(), a.programs.len()), ("a", 2, 1));
