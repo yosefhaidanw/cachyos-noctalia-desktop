@@ -17,6 +17,7 @@ S="$F/dotfiles"
 # the checksum of what this task wrote (names: gtk-3.0/gtk.css, …).
 ASTATE="${XDG_STATE_HOME:-$HOME/.local/state}/andalus"
 STATE="$ASTATE/gtk-theme"
+NOTED="$ASTATE/gtk-theme.backups"
 sum_of() { [ -f "$1" ] && sha256sum < "$1" | cut -d' ' -f1; }
 ours() { [ -f "$STATE/files/$1" ] && [ "$(sum_of "$CFG/$1")" = "$(cat "$STATE/files/$1")" ]; }
 took() {  # took <file>: before it is written; the copy from before the first apply stays the one
@@ -53,6 +54,8 @@ if [ "$UNDO" = 1 ]; then
     done
   done
   rm -rf "$STATE/files" "$STATE/before"
+  # (the copies in ~/Backups of what is back in its place)
+  backup_forget "$NOTED"
   exit 0
 fi
 
@@ -105,5 +108,5 @@ for v in gtk-3.0 gtk-4.0; do
   done < <(sed -n -E "s/^@import[[:space:]]+(url\()?['\"]([^'\"]+)['\"]\)?;.*/\2/p" "$S/.config/$v/gtk.css")
 done
 
-[ "$CHECK" = 1 ] || backup_note
+[ "$CHECK" = 1 ] || { backup_remember "$NOTED"; backup_note; }
 finish

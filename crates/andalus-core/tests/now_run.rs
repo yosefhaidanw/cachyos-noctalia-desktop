@@ -45,6 +45,10 @@ fn files(home: &Path) -> BTreeMap<String, String> {
         for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
             let p = e.path();
             let name = p.strip_prefix(home).unwrap().display().to_string();
+            // (the lists of what the launchers say, which every program that installs one makes anew)
+            if [".local/share/applications/mimeinfo.cache", ".local/share/applications/intent.cache"].contains(&name.as_str()) {
+                continue;
+            }
             if [".local/state/andalus", ".local/share/flatpak", ".cache", "Backups"].contains(&name.as_str()) {
                 continue;
             }
@@ -169,6 +173,9 @@ fn at_once_and_back() {
                 andalus_core::settings::gsettings_set(s, k, &v).unwrap();
             }
         }
+    }
+    for t in ["klassy", "klassy-dark"] {
+        put(&home.join(format!(".local/share/icons/{t}/index.theme")), "[Icon Theme]\nName=x\nInherits=Win11\nDirectories=apps/16,apps/32\n\n[apps/16]\nSize=16\nType=Fixed\n\n[apps/32]\nSize=32\nType=Fixed\n");
     }
     let before = files(&home);
     let one = |id: &str| all.iter().find(|t| t.id == id).unwrap_or_else(|| panic!("{id}"));

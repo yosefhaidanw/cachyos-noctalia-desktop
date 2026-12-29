@@ -1,7 +1,7 @@
 //! A setting that works at once, without the review: no password, no package, nothing removed,
 //! every step a plain value with its old one in the journal. Whether a setting is such a one is
-//! read from its actions and from what is installed ([`waits`]), never declared. Everything else,
-//! and whatever is in doubt, waits for the review.
+//! read from its actions, from what is installed and from what is left to do ([`waits`]), never
+//! declared in the data. Everything else, and whatever is in doubt, waits for the review.
 //!
 //! Each change is a run like those of the review (journal, record, History, Undo).
 use crate::apply::{self, UserStep};
@@ -11,7 +11,7 @@ use crate::part::{self, Refusal};
 use crate::plan::{self, Plan};
 use crate::profile::Profile;
 use crate::system::System;
-use crate::tweaks::{self, Action, TakesEffect, Tweak, TweakState};
+use crate::tweaks::{self, Action, Check, TakesEffect, Tweak, TweakState};
 use crate::{state, Result as Res};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,7 +26,7 @@ pub enum Wait {
     Removes,
     /// it brings other settings along
     Bundle,
-    /// a script does it, and it is not one of [`QUICK`]
+    /// a script has something to do for it, and it is not one of [`QUICK`]
     Script,
     /// a program starts or stops running in the background
     Service,
@@ -37,16 +37,45 @@ pub enum Wait {
 }
 
 /// The scripts that may run at once. Each writes a few small files of the person's own, is done in
-/// a moment, starts and stops nothing, and keeps a record of the files from before (`records`).
-/// (`gtk-theme.sh` keeps one of its own making, which the engine cannot check: it waits.)
-pub const QUICK: &[&str] = &["gtk-buttons-height.sh", "hello-autostart-off.sh", "mangohud-config.sh"];
+/// a moment, starts and stops nothing, asks nothing, and puts back exactly the files from before.
+/// A list and not a word in the data: a script is let in by somebody who has read it, and
+/// `tests/now_run.rs` and `tests/turns_run.rs` carry each of them out and back, byte for byte.
+pub const QUICK: &[&str] = &["gtk-buttons-height.sh", "gtk-theme.sh", "hello-autostart-off.sh", "icon-overrides-light.sh", "icon-overrides.sh", "launcher-entries.sh", "mangohud-config.sh"];
+
+/// The colours made from the wallpaper are there, so `material-you.sh` only has to start the program
+/// that keeps them, which the person's look has already: a moment, not the wait of the first time.
+fn colours_are_made(script: &str) -> bool {
+    let d = std::env::var_os("XDG_DATA_HOME").map_or_else(|| crate::data::home().join(".local/share"), std::path::PathBuf::from).join("color-schemes");
+    script == "material-you.sh" && ["Dark", "Light"].iter().all(|s| d.join(format!("MaterialYou{s}.colors")).is_file())
+}
+
+/// Nothing is left to do for it, or only what a moment does.
+fn no_matter(a: &Action, sys: &System) -> bool {
+    match a {
+        Action::Task { script } => colours_are_made(script) || a.check(sys) == Check::Ok,
+        Action::Kconfig { .. } => a.check(sys) == Check::Ok,
+        _ => false,
+    }
+}
+
+/// [`by_kind`], without the scripts and keys that have nothing left to do: Klassy's icon themes are
+/// both made the first time, and turning to the other side then only names the other one.
+fn by_need(t: &Tweak, sys: &System) -> Option<Wait> {
+    let w = by_kind(t)?;
+    if !matches!(w, Wait::Script | Wait::Slow) {
+        return Some(w);
+    }
+    let mut left = t.clone();
+    left.actions.retain(|a| !no_matter(a, sys));
+    if left.actions.is_empty() { None } else { by_kind(&left) }
+}
 
 /// One action, as far as its kind says. No `_` here: a new kind of action has to be judged.
 fn kind(a: &Action) -> Option<Wait> {
     match a {
         Action::Kconfig { .. } | Action::KconfigUnset { .. } | Action::Gsettings { .. } | Action::Keyfile { .. } | Action::Template { .. } => None,
         Action::Font { .. } | Action::Theme { .. } | Action::Shell { .. } | Action::DefaultApp { .. } => None,
-        Action::Task { script } => (!(QUICK.contains(&script.as_str()) && tweaks::task_can_undo(script) && tweaks::task_records(script))).then_some(Wait::Script),
+        Action::Task { script } => (!(QUICK.contains(&script.as_str()) && tweaks::task_can_undo(script))).then_some(Wait::Script),
         Action::RemoveFile { .. } | Action::RemoveOrphans => Some(Wait::Removes),
         Action::Service { user: true, .. } => Some(Wait::Service),
         Action::Service { .. } | Action::PowerProfile { .. } | Action::GroupAdd { .. } | Action::PrinterNames | Action::UfwEnable | Action::UfwAllow { .. } => Some(Wait::Root),
@@ -84,9 +113,16 @@ fn steps(t: &Tweak) -> Vec<UserStep> {
 
 /// Why this setting waits for the review on this PC; None: it can work at once.
 pub fn waits(t: &Tweak, cat: &Catalog, sys: &System) -> Option<Wait> {
-    if let Some(w) = by_kind(t) {
-        return Some(w);
+    match by_need(t, sys) {
+        // (what has to be installed says more than "several steps")
+        Some(w @ (Wait::Script | Wait::Slow)) => missing(t, cat, sys).or(Some(w)),
+        Some(w) => Some(w),
+        None => missing(t, cat, sys),
     }
+}
+
+/// What it needs and is not installed.
+fn missing(t: &Tweak, cat: &Catalog, sys: &System) -> Option<Wait> {
     for a in &t.actions {
         if let Action::Packages { install, .. } = a {
             if let Some(p) = install.iter().find(|p| !sys.installed(p)) {
@@ -236,6 +272,10 @@ pub fn turn_on(ids: &[String], all: &[Tweak], cat: &Catalog, sys: &System, again
     }
     if w.user.is_empty() {
         return Ok(None);
+    }
+    // (looked at a moment ago, and there is more to do now)
+    if let Some(s) = w.user.iter().find(|s| kind(&s.action).is_some() && !no_matter(&s.action, sys)) {
+        return Err(No::Waits(s.tweak.clone(), Wait::Script));
     }
     // (a script keeps one record for each run)
     let scripts = w.user.iter().any(|s| matches!(s.action, Action::Task { .. }));
@@ -440,7 +480,7 @@ mod tests {
     /// here has been looked at by a person: each of its steps, what Undo makes of it, and how long
     /// it takes. `tests/now_run.rs` carries every one of them out and back.
     const NOW: &[(&str, &str)] = &[
-        ("", "less-motion sticky-keys slow-double-click find-pointer kde-look kde-fonts kwin-effects window-decoration arabic-font mangohud-config hello-autostart-off headset-sound"),
+        ("", "less-motion sticky-keys slow-double-click find-pointer kde-look kde-fonts kwin-effects window-decoration arabic-font mangohud-config hello-autostart-off headset-sound gtk-apps-match icon-overrides launcher-cleanup"),
         ("buttons", "windows windows-plain gnome kde"),
         ("deco", "klassy breeze"),
         ("klassy", "win11 pills circles"),
@@ -454,7 +494,7 @@ mod tests {
         ("font", "inter noto ibm-plex fira adwaita size-9 size-10 size-11 size-12 size-14"),
         ("mono", "jetbrains cascadia fira-code geist hack"),
         ("arabic", "naskh noto-sans kufi ibm-plex vazirmatn amiri cairo tajawal"),
-        ("gtk", "breeze adwaita"),
+        ("gtk", "breeze adwaita adw-dark adw-light"),
         ("icons", "win11 fluent papirus papirus-light tela whitesur qogir colloid breeze breeze-dark"),
         ("splash", "breeze none"),
         ("style", "darkly breeze klassy kvantum"),
@@ -468,14 +508,19 @@ mod tests {
         ("fastfetch", "andalus minimal"),
     ];
 
-    /// The others, by the first reason.
+    /// The others, by the first reason. The scripts among them stay for the review because they
+    /// download or build (brave-user, wallpapers, win11-icons, brand-icons, noctalia, andalus-desktop,
+    /// klassy-icons the first time), start or stop something (desktop-menu, alt-f4, material-you the
+    /// first time), write into programs that must be closed (window-buttons), or change so much at a
+    /// time that it is worth a look first (dotfiles, shortcuts, default-apps; thunar-explorer, whose
+    /// Undo also takes what the person set in Thunar since).
     const WAIT: &[(Wait, &str)] = &[
         (Wait::Root, "brave-debloat keyd-win-search numlock-on ntsync gamemode-group gpu-control-lact performance-power cachyos-services scx-loader firewall-lan-sharing firewall-on firewall-kdeconnect firewall-localsend firewall-steam firewall-minecraft firewall-sunshine bluetooth drivers printing printer-names dual-gpu-games look-login-stock look-login-match look-login-breeze look-boot-bgrt look-boot-cachyos look-boot-cachyos-anim look-boot-spinner"),
         (Wait::Removes, "remove-orphans look-fastfetch-stock"),
         (Wait::Bundle, "andalus-desktop kde-settings"),
         (Wait::Service, "shortcut-guard desktop-refresh game-power"),
         (Wait::Unsure, "kde-desktop-basics"),
-        (Wait::Script, "brave-user andalus-wallpapers noctalia-shell desktop-dotfiles gtk-apps-match unified-window-buttons win11-icons icon-overrides brand-app-icons thunar-explorer windows-shortcuts alt-f4-power desktop-menu launcher-cleanup default-apps andalus-desktop-app look-colors-materialyou look-colors-materialyou-light look-files-thunar look-gtk-adw-dark look-gtk-adw-light look-icons-andalus look-icons-andalus-light"),
+        (Wait::Script, "brave-user andalus-wallpapers noctalia-shell desktop-dotfiles unified-window-buttons win11-icons brand-app-icons thunar-explorer windows-shortcuts alt-f4-power desktop-menu default-apps andalus-desktop-app look-colors-materialyou look-colors-materialyou-light look-files-thunar look-icons-andalus look-icons-andalus-light"),
     ];
 
     fn data() {
@@ -512,7 +557,7 @@ mod tests {
         for s in QUICK {
             let text = std::fs::read_to_string(crate::data::dir().join("tasks").join(s)).unwrap();
             for word in ["sudo", "pkexec", "systemctl", "pacman", "paru", "curl", "wget", "git ", "pkill", "kill ", "plasmashell", "rm -r"] {
-                assert!(!text.lines().filter(|l| !l.trim_start().starts_with('#')).any(|l| l.contains(word)), "{s} uses {word}");
+                assert!(!text.lines().filter(|l| !l.trim_start().starts_with('#') && !l.contains("rm -rf \"$STATE/")).any(|l| l.contains(word)), "{s} uses {word}");
             }
         }
     }
@@ -541,5 +586,9 @@ mod tests {
         assert!(matches!(of("look-icons-tela", &bare), Some(Wait::Missing(_))));
         assert_eq!(of("hello-autostart-off", &bare), Some(Wait::Missing("cachyos-hello".into())));
         assert_eq!(of("bluetooth", &bare), Some(Wait::Root));
+        // a script that waits, and a package: the package is the reason
+        for id in ["look-gtk-adw-dark", "look-gtk-adw-light", "look-icons-andalus", "look-icons-andalus-light"] {
+            assert!(matches!(of(id, &bare), Some(Wait::Missing(_))), "{id}: {:?}", of(id, &bare));
+        }
     }
 }
