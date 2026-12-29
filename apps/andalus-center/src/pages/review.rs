@@ -213,7 +213,7 @@ fn chips(title: &str, desc: &str, items: &[String], kind: &str) -> gtk::Box {
 
 /// The confirm dialog's content: the icons of the apps to install, then one line each for what is
 /// installed, removed (by name) and set, and the password.
-fn confirm_summary(ctx: &Ctx, apps: &[&(String, String, bool)], removing: &str, n_settings: usize, pw: Option<&str>) -> gtk::Box {
+fn confirm_summary(ctx: &Ctx, apps: &[&(String, String, bool)], removing: &str, n_settings: usize, update: bool, pw: Option<&str>) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 10);
     b.add_css_class("chg-confirm");
     if !apps.is_empty() {
@@ -249,6 +249,9 @@ fn confirm_summary(ctx: &Ctx, apps: &[&(String, String, bool)], removing: &str, 
         h.append(&l);
         h
     };
+    if update {
+        b.append(&line("studio-view-refresh-symbolic", tr("un.up_c"), ""));
+    }
     if !apps.is_empty() {
         b.append(&line("studio-folder-download-symbolic", &trf("a6.c_install", &[&apps.len()]), ""));
     }
@@ -385,7 +388,7 @@ fn without(p: &Profile, i: &Item, look: &[String]) -> Option<Profile> {
 
 /// A card's cross: the review once more, without it; what waits forgets it as well.
 fn can_leave(st: &Rc<Studio>, card: &changes::Card, name: &str, i: Item, look: &[String]) {
-    let Some(Pending::Profile { profile, setup, title }) = st.pending.borrow().clone() else { return };
+    let Some(Pending::Profile { profile, setup, title, next }) = st.pending.borrow().clone() else { return };
     let Some(p) = without(&profile, &i, look) else { return };
     let w = Rc::downgrade(st);
     card.leave_out(name, move || {
@@ -422,7 +425,7 @@ fn can_leave(st: &Rc<Studio>, card: &changes::Card, name: &str, i: Item, look: &
                 }
             }
         }
-        st.review(p.clone(), title.clone());
+        st.review_then(p.clone(), title.clone(), next.clone());
     });
 }
 
@@ -568,6 +571,41 @@ fn technical(ctx: &Ctx, plan: &Plan) -> gtk::Expander {
     exp
 }
 
+/// The run starts with a full system update (`apply::prepare` puts it there).
+fn updates(plan: &Plan) -> bool {
+    !plan.pacman.is_empty() || !plan.aur.is_empty() || plan.has_drivers()
+}
+
+/// Every installation brings the whole system up to date first: said plainly, with how much that is
+/// as far as the last check knows.
+fn update_first(st: &Rc<Studio>) -> gtk::Box {
+    use andalus_core::updates::{Need, Source};
+    let l = line("studio-view-refresh-symbolic", "", tr("un.up_t"), tr("un.up_d"));
+    let Some(d) = l.last_child().and_then(|v| v.last_child()).and_downcast::<gtk::Label>() else { return l };
+    let d = d.downgrade();
+    st.spawn(async move {
+        let p = engine::bg(super::updates::known).await;
+        let Some(d) = d.upgrade().filter(|_| p.saved.asked > 0 && !p.unread) else { return };
+        let n = p.count(Source::Repo);
+        let mut t = if n == 0 {
+            tr("un.up_none").to_string()
+        } else {
+            let size = p.size.filter(|s| *s > 0).map(|s| format!(" ({})", trf("upd.size", &[&super::updates::amount(s)]))).unwrap_or_default();
+            crate::i18n::trn("un.up_n", n, &[&size])
+        };
+        let need = p.list.iter().filter(|w| w.from == Source::Repo).map(|w| w.need).max().unwrap_or(Need::Nothing);
+        if let Some(k) = match need {
+            Need::Restart => Some("un.up_restart"),
+            Need::SignOut => Some("un.up_out"),
+            Need::Nothing => None,
+        } {
+            t = format!("{t} {}", tr(k));
+        }
+        d.set_label(&t);
+    });
+    l
+}
+
 /// The room: what to know before it starts, the AUR choice, and Apply.
 fn before(st: &Rc<Studio>, ctx: &Rc<Ctx>, r: &gtk::Box, plan: &Plan) {
     r.append(&super::home::heading(tr("rev.before")));
@@ -600,8 +638,8 @@ fn before(st: &Rc<Studio>, ctx: &Rc<Ctx>, r: &gtk::Box, plan: &Plan) {
     };
     say();
     r.append(&pw);
-    if !plan.pacman.is_empty() || !plan.aur.is_empty() || plan.has_drivers() {
-        r.append(&line("studio-view-refresh-symbolic", "", tr("rev.update_first"), ""));
+    if updates(plan) {
+        r.append(&update_first(st));
     }
     if changes::settings_count(plan) > 0 {
         r.append(&line("studio-edit-undo-symbolic", "", tr("a6.c_body"), ""));
@@ -668,6 +706,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, c: &gtk::B
     let w = Rc::downgrade(st);
     let needs_root = plan.needs_root();
     let n_aur = plan.aur.len();
+    let update = updates(plan);
     let n_settings = changes::settings_count(plan);
     let removing = if plan.remove.is_empty() { String::new() } else { trf("rev.confirm_remove", &[&removed_names(ctx, plan)]) };
     let apps: Vec<(String, String, bool)> = plan.apps.iter().map(|a| (a.id.clone(), ctx.cat.app(&a.id).map(crate::i18n::app_name).unwrap_or_else(|| a.name.clone()), a.via == "aur")).collect();
@@ -679,7 +718,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, c: &gtk::B
         let pw = if n_aur > 0 && !skip_aur { tr("rev.confirm_pw_aur") } else { tr("rev.confirm_pw") };
         let apps: Vec<&(String, String, bool)> = apps.iter().filter(|a| !(skip_aur && a.2)).collect();
         let d = adw::AlertDialog::new(Some(tr("rev.confirm")), Some(tr("a6.c_body")));
-        d.set_extra_child(Some(&confirm_summary(&ctx2, &apps, &removing, n_settings, needs_root.then_some(pw))));
+        d.set_extra_child(Some(&confirm_summary(&ctx2, &apps, &removing, n_settings, update, needs_root.then_some(pw))));
         d.add_response("cancel", tr("common.cancel"));
         d.add_response("apply", tr("rev.apply"));
         d.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
@@ -721,7 +760,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     st.fill_when_ready(&body, move |st, ctx, body| {
         if st.mode.get() == Mode::Wizard {
             let p = crate::choices::profile(&st.waiting.borrow(), ctx);
-            *st.pending.borrow_mut() = Some(Pending::Profile { profile: p, setup: true, title: tr("rev.setup").into() });
+            *st.pending.borrow_mut() = Some(Pending::Profile { profile: p, setup: true, title: tr("rev.setup").into(), next: None });
         }
         let pending = st.pending.borrow().clone();
         let Some(Pending::Profile { profile, .. }) = pending else {

@@ -934,6 +934,8 @@ pub fn notify_after_undo(entries: &[Entry]) -> Vec<String> {
             // the colours from before were not the wallpaper's: KDE Material You Colors (started by
             // the run) would put its own scheme back over them
             "theme" if e.key == "colors" && !e.before.as_deref().is_some_and(|b| b.starts_with("MaterialYou")) => vec!["material-you-stop"],
+            // (and they were: choosing fixed colours had stopped it)
+            "theme" if e.key == "colors" => vec!["material-you-start"],
             _ => vec![],
         };
         k.extend(v.into_iter().map(str::to_string));

@@ -312,7 +312,7 @@ pub fn page(st: &Rc<Studio>) -> gtk::Widget {
                     Some(Pending::Profile { profile, setup, .. }) => (profile, setup),
                     _ => {
                         let p = crate::choices::profile(&st2.waiting.borrow(), &ctx);
-                        *st2.pending.borrow_mut() = Some(Pending::Profile { profile: p.clone(), setup: true, title: tr("rev.setup").into() });
+                        *st2.pending.borrow_mut() = Some(Pending::Profile { profile: p.clone(), setup: true, title: tr("rev.setup").into(), next: None });
                         (p, true)
                     }
                 };

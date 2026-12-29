@@ -23,6 +23,7 @@ fn thing(name: String) -> Thing {
 }
 
 /// The names and the records, read once. Not on the UI thread.
+#[derive(Default)]
 pub struct Names {
     cat: Option<Catalog>,
     tweaks: Vec<Tweak>,
@@ -102,6 +103,10 @@ impl Names {
             v.extend(list("/plan/apps").iter().map(|a| thing(trf("fx.app_in", &[&self.app(&text(a, "id"), &text(a, "name"))]))));
             v.extend(list("/plan/remove").iter().map(|p| thing(trf("fx.app_out", &[&crate::widgets::ltr(&text(p, "package"))]))));
             v.extend(list("/plan/defaults").iter().map(|d| thing(trf("fx.app_default", &[&self.app(&text(d, "app"), &text(d, "name"))]))));
+            // (turned off by itself: not a setting that this run turned on)
+            if let Some(id) = r.get("off").and_then(|x| x.as_str()) {
+                v.push(thing(trf("un.turned_off", &[&self.setting(id, id)])));
+            }
             if let Some(page) = by(r.get("by").and_then(|b| b.as_str()).unwrap_or("")).filter(|_| v.is_empty()) {
                 v.push(thing(page.into()));
             }

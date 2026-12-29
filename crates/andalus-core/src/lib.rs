@@ -24,6 +24,7 @@ pub mod datacheck;
 pub mod eac;
 pub mod gamedb;
 pub mod gear;
+pub mod goes;
 pub mod guard;
 pub mod guide;
 pub mod hardware;
@@ -47,8 +48,10 @@ pub mod plan;
 pub mod pointer;
 pub mod profile;
 pub mod report;
+pub mod named;
 pub mod news;
 pub mod nightlight;
+pub mod now;
 pub mod roles;
 #[doc(hidden)]
 pub mod scratch;

@@ -528,7 +528,7 @@ pub fn apply_theme(kind: &str, name: Option<&str>, size: Option<u32>) -> Result<
 
 /// Notifications a change can ask for, run once each after all the user steps of a run (and of
 /// an undo), in this order.
-pub const NOTIFY: &[&str] = &["fonts", "klassy", "klassy-colors", "font-changed", "kwin", "menus", "material-you-stop", "keyboard", "keylight", "sticky-keys", "motion", "double-click", "pointer", "night-times", "night-light", "power"];
+pub const NOTIFY: &[&str] = &["fonts", "klassy", "klassy-colors", "font-changed", "kwin", "menus", "material-you-stop", "material-you-start", "keyboard", "keylight", "sticky-keys", "motion", "double-click", "pointer", "night-times", "night-light", "power"];
 
 /// The notifications a KDE key implies: KWin reloads for kwinrc and Klassy, Klassy regenerates its
 /// icon themes for [SystemIconGeneration]. None for the widget style: KDE's "style changed" signal
@@ -679,6 +679,19 @@ pub fn notify(kind: &str) -> Result<()> {
             } else {
                 Ok(())
             }
+        }
+        // an undo brought the wallpaper's colours back: the program that makes them runs again (not
+        // where its autostart entry says that it should not)
+        "material-you-start" => {
+            const PROG: &str = "^([^ ]*python[0-9.]* )?[^ ]*/kde-material-you-colors( |$)";
+            let wanted = kread_opt("kdeglobals", "General", "ColorScheme").is_some_and(|s| s.starts_with("MaterialYou"));
+            let entry = std::fs::read_to_string(crate::data::home().join(".config/autostart/kde-material-you-colors.desktop")).unwrap_or_default();
+            let hidden = entry.lines().any(|l| l.split_once('=').is_some_and(|(k, v)| k.trim() == "Hidden" && v.trim() == "true"));
+            let me = std::fs::metadata("/proc/self").map(|m| std::os::unix::fs::MetadataExt::uid(&m)).unwrap_or_default().to_string();
+            if !wanted || entry.is_empty() || hidden || !crate::system::have("kde-material-you-colors") || crate::system::output("pgrep", &["-u", &me, "-f", PROG], 3).is_some() {
+                return Ok(());
+            }
+            quiet("setsid", &["-f", "kde-material-you-colors"])
         }
         // KWin watches both files through KConfig's own signal (6.8.4: it takes languages, options and
         // repeat at once); older ones listen to the keyboard page's "read it again"
