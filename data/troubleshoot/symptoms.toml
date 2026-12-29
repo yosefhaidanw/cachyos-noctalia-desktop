@@ -255,7 +255,7 @@ near = ["black-flicker", "boot-menu", "no-wake"]
 id = "boot-menu"
 thing = "boot"
 name = { en = "Windows is missing from the boot menu", ar = "ويندوز غير موجود في قائمة الإقلاع" }
-say = ["windows opens", "windows itself", "windows instead", "windows boot", "windows gone", "menu gone", "windows menu", "boot menu gone", "windows menu dead", "windows boot gone menu"]
+say = ["menu dead boot", "windows opens", "windows itself", "windows instead", "windows boot", "windows gone", "menu gone", "windows menu", "boot menu gone", "windows menu dead", "windows boot gone menu"]
 look = ["boot"]
 steps = ["firmware-menu", "boot-menu-again"]
 near = ["no-start"]

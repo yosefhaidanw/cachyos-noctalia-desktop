@@ -37,7 +37,7 @@ ar = ["~بطيي", "بطي", "بطء", "بطييه", "ثقيل", "ثقيله", "
 [meaning.long]          # how long one waits; "takes 5 minutes" is found by itself, and is slow as well
 fault = true
 en = ["ages", "takes long", "so long", "too long", "long time", "takes forever", "eternity"]
-ar = ["وقت طويل", "وقت كبير", "~طول", "طويل", "طويله", "دهر", "سنه"]
+ar = ["وقت طويل", "وقت كبير", "يطول", "تطول", "بيطول", "بتطول", "مطول", "مطوله", "طولت", "يطولون", "طول كثير", "طول كتير", "طول وقت", "طويل", "طويله", "دهر", "سنه"]
 
 [meaning.cut]           # it comes and goes
 fault = true
@@ -253,6 +253,7 @@ en = ["when i turn it off", "when i shut it down", "when i switch it off", "when
 ar = ["لما اطفيه", "لمن اطفيه", "وقت الاطفاء", "عند الاطفاء", "لما بطفيه", "عند ايقاف", "لما اقفله", "لما بقفله", "وقت اطفيه", "اجي اطفيه", "اجي اقفله"]
 
 [meaning.program]
+thing = true
 en = ["app", "apps", "program*", "application*", "software", "firefox", "chrome", "discord", "browser", "gui"]
 ar = ["برنامج", "برامج", "تطبيق", "تطبيقات", "متصفح", "فايرفوكس", "ديسكورد", "كروم", "ابليكيشن"]
 
@@ -298,13 +299,15 @@ ar = ["حار", "حاره", "حراره", "~سخن", "سخونه", "سخان", "
 thing = true
 weight = 2.5
 en = ["boot*", "startup", "grub", "limine", "emergency", "login", "logo", "splash", "unbootable", "turn on", "turn it on", "switch it on", "power it on", "switch on", "power on", "power button", "press the button", "straight into", "straight to", "directly into", "start up"]
-ar = ["~قلع", "اقلاع", "بوت", "~شعل", "طواري", "شعار", "لوجو", "اشغله", "لما اشغل", "اول ما اشغل", "على طول"]
+ar = ["~قلع", "اقلاع", "بوت", "~شعل", "طواري", "شعار", "لوجو", "اشغله", "لما اشغل", "اول ما اشغل"]
 
 [meaning.menu]
+thing = true
 en = ["menu", "grub", "limine", "dual"]
 ar = ["قايمه", "منيو"]
 
 [meaning.windows]
+thing = true
 en = ["windows"]
 ar = ["ويندوز", "وندوز", "ويندز"]
 
