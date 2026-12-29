@@ -149,11 +149,19 @@ pub struct View {
     /// the PC's own housekeeping, and programs that only have a passing UDP port open
     pub quiet: Vec<Door>,
     pub lets: Vec<Let>,
+    /// how far each program that has a setting may be reached from, whether it runs or not; empty: no
+    /// verdict
+    pub stands: Vec<(Known, Reach)>,
     /// Docker opens ports here: they go past ufw
     pub docker: bool,
 }
 
 impl View {
+    /// How far this program may be reached from, whether it runs now or not.
+    pub fn stands(&self, k: Known) -> Option<&Reach> {
+        self.stands.iter().find(|s| s.0 == k).map(|s| &s.1)
+    }
+
     /// The game a friend may want to join, if one waits: its port, and whether that port stays.
     pub fn game(&self) -> Option<(u16, bool)> {
         let port = |d: &Door| d.ports.iter().find(|p| p.tcp).map(|p| p.port);
@@ -332,6 +340,12 @@ fn view(root: &Path, net: Option<Net>, ss: &str) -> View {
     let (r4, r6) = (r4.unwrap_or_default(), r6.unwrap_or_default());
     let rules = (guard == Guard::On).then(|| Rules { v4: ufw_rules(&r4).collect(), v6: ufw_rules(&r6).collect(), all: phone::lets_all(root) });
 
+    // (the port that is hardest to reach decides: a program that is let in by half does not work)
+    let stands = rules.iter().flat_map(|r| {
+        let least = |k: Known| k.ports().iter().map(|(port, _, tcp)| r.reach(net.as_ref(), &Socket { port: *port, tcp: *tcp, v4: true, v6: true, group: String::new() })).min();
+        Known::ALL.into_iter().filter_map(move |k| Some((k, least(k)?))).collect::<Vec<_>>()
+    });
+    let stands = stands.collect();
     let mut found: BTreeMap<(String, Option<Known>, bool), Door> = BTreeMap::new();
     for s in ss.lines().filter_map(|l| socket(l, net.as_ref())) {
         let (id, system) = who(&s.group);
@@ -352,7 +366,7 @@ fn view(root: &Path, net: Option<Net>, ss: &str) -> View {
     let docker = found.values().any(|d| d.id == "docker");
     let (quiet, doors) = found.into_values().partition(house);
     let lets = rules.iter().flat_map(|r| r.v4.iter().chain(&r.v6)).filter(|r| phone::allows(r)).map(|r| Let { ports: r.ports.into(), proto: r.proto.into(), from: r.from.into(), world: public(r.from) }).collect();
-    View { guard, net, doors, quiet, lets, docker }
+    View { guard, net, doors, quiet, lets, stands, docker }
 }
 
 #[cfg(test)]
@@ -436,6 +450,18 @@ mod tests {
         assert_eq!(of(&[home], &[six], "*:22"), Reach::World);
         assert_eq!(of(&[home], &[six], "0.0.0.0:22"), Reach::Home);
         assert_eq!(of(&[], &["allow tcp 22 ::/0 any fe80::/10 in"], "*:22"), Reach::Closed);
+    }
+
+    #[test]
+    fn a_program_that_does_not_run_has_a_verdict_too() {
+        let of = |r4: &[&str], k| look(r4, &[], "").stands(k).cloned();
+        let any = |from: &str| [format!("allow tcp 53317 0.0.0.0/0 any {from} in"), format!("allow udp 53317 0.0.0.0/0 any {from} in")];
+        let (home, old) = (any("192.168.1.0/24"), any("10.0.0.0/24"));
+        assert_eq!(of(&[], Known::LocalSend), Some(Reach::Closed));
+        assert_eq!(of(&[&home[0], &home[1]], Known::LocalSend), Some(Reach::Home));
+        assert_eq!(of(&[&home[0]], Known::LocalSend), Some(Reach::Closed), "by half is not in");
+        assert_eq!(of(&[&old[0], &old[1]], Known::LocalSend), Some(Reach::Elsewhere("10.0.0.0/24".into())), "it was another network");
+        assert_eq!(of(&[&home[0], &home[1]], Known::Steam), Some(Reach::Closed));
     }
 
     #[test]

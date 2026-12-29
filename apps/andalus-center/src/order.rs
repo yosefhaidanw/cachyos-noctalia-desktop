@@ -235,6 +235,8 @@ pub fn lead(page: &str, at: Option<String>) -> (String, Option<String>) {
                 // its own card is there
                 "tweaks" => (page.into(), at),
                 "center-look" => (p.page.into(), Some(if folded { p.id } else { a }.to_string())),
+                // (a setting named after its part has a row there)
+                THING if a.strip_prefix(p.at).is_some_and(|r| r.starts_with('-')) => (THING.into(), at),
                 // the page is opened at the part, and the part is all there is
                 p2 => (p2.into(), Some(p.at.to_string()).filter(|a| !a.is_empty())),
             };

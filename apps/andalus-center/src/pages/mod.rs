@@ -16,6 +16,7 @@ pub mod lately;
 pub mod done;
 pub mod eac;
 pub mod eac_run;
+pub mod firewall;
 pub mod games;
 pub mod gear;
 pub mod home;
@@ -28,6 +29,7 @@ pub mod library;
 pub mod night;
 pub mod machine;
 mod lab;
+pub mod net;
 mod packs;
 #[allow(dead_code)] // (for the pages of Devices that are being built anew)
 pub mod night_day;
