@@ -247,7 +247,7 @@ fn power_keys(s: &Scene) {
     s.line("M121 58a8 8 0 1 1-6-12 7 7 0 0 0 6 12Z", 2.2, crate::theme::look().of(INK));
     s.dot(160.0, 54.0, 17.0, k.soft);
     s.line("M167 50a8 8 0 1 0 1 6M168 44v7h-7", 2.2, crate::theme::look().of(INK));
-    s.dot(204.0, 54.0, 17.0, "#9e3a1c");
+    s.dot(204.0, 54.0, 17.0, crate::theme::look().of(["#9e3a1c", "#9e3a1c", "#d8222a"]));
     s.line("M199 49a8 8 0 1 0 10 0M204 44v9", 2.4, "#ffffff");
     s.line("M106 86h20M150 86h20M194 86h20", 4.0, k.line);
     s.key(86.0, 122.0, 58.0, 42.0, "Alt", true);

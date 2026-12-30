@@ -121,6 +121,7 @@ mod imp {
         pub(super) way: Cell<Option<[Look; 2]>>,
         pub(super) still: Cell<bool>,
         pub(super) tone: Cell<Tone>,
+        pub(super) fell: Cell<Option<(f64, f64)>>,
         pub(super) beds: Cell<[Bed; 2]>,
         pub(super) dip: Cell<Glide>,
         pub(super) reach: Cell<Glide>,
@@ -205,10 +206,10 @@ impl Sky {
         o
     }
 
-    fn relight(&self, old: Option<gsk::RenderNode>, looks: [Look; 2]) {
+    fn relight(&self, old: Option<gsk::RenderNode>, looks: [Look; 2], begin: Option<Vec<gtk::gdk::RGBA>>) {
         let native = self.native();
         let scale = native.as_ref().and_then(|n| n.surface()).map_or(1.0, |s| s.scale());
-        self.imp().relight.replace(Some(Relight::new(old, looks, native.and_then(|n| n.renderer()), scale as f32)));
+        self.imp().relight.replace(Some(Relight::new(old, looks, begin, native.and_then(|n| n.renderer()), scale as f32)));
     }
 
     /// The look changes now: to be called while the window still has the colours before.
@@ -225,6 +226,8 @@ impl Sky {
         // (what was drawn last, not drawn anew: that cannot be done while something is being laid out)
         let shown = i.shown.borrow().clone().filter(|_| i.course.get().is_some() && back.is_none());
         let third = shown.is_some();
+        let l = sunset::now();
+        let mix = i.relight.borrow().as_ref().filter(|_| third).map(|r| r.palette(l.night.unwrap_or(1.0 - to), l.tone));
         let Some(old) = shown.or_else(|| i.drawn.borrow().clone()) else { return self.end() };
         // on its way back already: from where it is, as fast as it goes. To a third look: from what is
         // seen at this moment, whatever it is a mixture of
@@ -232,12 +235,13 @@ impl Sky {
         if back.is_none() {
             let begin = if third { sunset::seen() } else { Bed::of(was) };
             i.beds.set(if to > 0.5 { [begin, Bed::of(new)] } else { [Bed::of(new), begin] });
-            i.tone.set(Tone::between(was, new));
+            i.tone.set(if third { Tone::None } else { Tone::between(was, new) });
+            i.fell.set(third.then(|| (l.low() - l.dip, from)));
         }
         i.way.set((!third).then_some([was, new]));
         i.still.set(!moves(self));
-        self.relight(Some(old), [was, new]);
-        let long = (if i.tone.get() == Tone::Embers { NEAR } else { LONG }) * (if i.still.get() { STILL } else { 1.0 });
+        self.relight(Some(old), [was, new], mix);
+        let long = (if was.dark() && new.dark() { NEAR } else { LONG }) * (if i.still.get() { STILL } else { 1.0 });
         i.course.set(Some(Course::new(from, speed, to, long)));
         i.frames.set((0, 0.0));
         self.show_light();
@@ -275,7 +279,7 @@ impl Sky {
         // (what was on the page before the colours changed is not on this one)
         let there = i.relight.borrow_mut().as_mut().map(Relight::forget).is_some();
         if !there {
-            self.relight(None, [theme::look(); 2]);
+            self.relight(None, [theme::look(); 2], None);
         }
         self.show_light();
         self.begin();
@@ -347,7 +351,7 @@ impl Sky {
 
     fn show_light(&self) {
         let i = self.imp();
-        sunset::set(Light { night: i.course.get().map(|c| c.at().clamp(0.0, 1.0)), still: i.still.get(), tone: i.tone.get(), beds: i.beds.get(), dip: i.dip.get().at, reach: i.reach.get().at, court: i.court.get().at });
+        sunset::set(Light { night: i.course.get().map(|c| c.at().clamp(0.0, 1.0)), still: i.still.get(), tone: i.tone.get(), fell: i.fell.get(), beds: i.beds.get(), dip: i.dip.get().at, reach: i.reach.get().at, court: i.court.get().at });
     }
 
     fn draw_again(&self) {

@@ -692,7 +692,7 @@ button.pick:checked { background: linear-gradient(var(--ledge0), var(--ledge1));
 .little > box { min-height: 5.6rem; }
 .little > .day { background: linear-gradient(120deg, #fff3da 45%, #dcc1a6 60%); }
 .little > .night { background: linear-gradient(120deg, #33446b 45%, #131c30 60%); }
-.little > .ember { background: linear-gradient(120deg, #4a1216 45%, #0a0a0c 46%); }
+.little > .ember { background: linear-gradient(120deg, #3a0e12 34%, #0a0a0c 35%); }
 .little-room { margin: 1.2rem 1rem 2.4rem 1rem; border-radius: .25rem; }
 .day > .little-room { background: #c9a98f; }
 .night > .little-room { background: #2a1d12; }

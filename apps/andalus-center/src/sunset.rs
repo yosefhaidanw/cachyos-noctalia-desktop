@@ -16,6 +16,8 @@ pub enum Tone {
     Fire,
     /// between night and embers: a little red
     Embers,
+    /// from the middle of another way: it was warm enough already
+    None,
 }
 
 impl Tone {
@@ -55,6 +57,8 @@ pub struct Light {
     /// the colours change in their place: no light and no shadow moves
     pub still: bool,
     pub tone: Tone,
+    /// it began in the middle of another way: how low the light was then, and at which end this way began
+    pub fell: Option<(f64, f64)>,
     /// the floor by "day" and by "night" (the lighter look and the darker one)
     pub beds: [Bed; 2],
     /// how much lower (or higher: below 0) the sun stands for a moment, because the page changed
@@ -88,7 +92,8 @@ pub fn set(l: Light) {
 
 impl Light {
     fn sunk(self) -> f64 {
-        self.night.filter(|_| !self.still).map_or(0.0, sunk)
+        let p = self.night.filter(|_| !self.still);
+        p.map_or(0.0, |p| self.fell.map_or_else(|| sunk(p), |(low, from)| low * (1.0 - rise(0.0, 0.8, (p - from).abs()))))
     }
 
     /// How low the sun (or the moon) stands: 0 as the page is drawn, 1 as low as it gets.
@@ -180,6 +185,9 @@ fn crossed(p: f64) -> f64 {
 
 /// What the low sun, and then the dusk, lay over a colour (OKLab's a and b).
 fn glow(p: f64, tone: Tone) -> [f64; 2] {
+    if tone == Tone::None {
+        return [0.0; 2];
+    }
     if tone == Tone::Embers {
         let red = hump(0.0, 0.5, 1.0, p);
         return [0.026 * red, 0.012 * red];
@@ -239,7 +247,11 @@ pub fn lit(floor: [&RGBA; 2], light: [&RGBA; 2], p: f64, tone: Tone) -> [f64; 3]
     let (sun, moon) = (1.0 - rise(0.18, 0.60, p), rise(0.56, 1.0, p));
     let warm = hump(0.0, 0.40, 0.70, p);
     let add = |i: usize| (ld[i] - fd[i]) * sun + (ln[i] - fn_[i]) * moon;
-    let w = if tone == Tone::Embers { [0.010, 0.020, 0.010] } else { [0.035, 0.030, 0.050] };
+    let w = match tone {
+        Tone::None => [0.0; 3],
+        Tone::Embers => [0.010, 0.020, 0.010],
+        _ => [0.035, 0.030, 0.050],
+    };
     rgb(std::array::from_fn(|i| f[i] + add(i) + w[i] * warm))
 }
 
@@ -367,6 +379,15 @@ mod tests {
             let l = Light { night: Some(p), still: true, ..Light::default() };
             assert_eq!(l.low(), 0.0);
             assert_eq!(cast(l, false).shadow(0.0, 9.0, 16.0), (0.0, 9.0, 16.0, 1.0));
+        }
+    }
+
+    #[test]
+    fn from_the_middle_of_another_way_the_light_only_goes_back() {
+        for from in [0.0, 1.0] {
+            let at = |t: f64| Light { night: Some((from - t).abs()), fell: Some((0.7, from)), ..Light::default() }.low();
+            assert!((at(0.0) - 0.7).abs() < 1e-9 && at(1.0) == 0.0);
+            assert!((1..=20).all(|i| at(f64::from(i) / 20.0) <= at(f64::from(i - 1) / 20.0)));
         }
     }
 

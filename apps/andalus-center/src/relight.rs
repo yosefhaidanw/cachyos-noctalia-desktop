@@ -116,6 +116,8 @@ pub struct Relight {
     old: Was,
     /// the new look is the darker one ("the night" below, whichever two they are)
     dark: bool,
+    /// every colour of the house as it was and as it is (true: of letters)
+    pairs: Vec<(bool, RGBA, RGBA)>,
     known: HashMap<(usize, usize), Known>,
     round: u32,
     colours: Vec<(Way, RGBA, RGBA)>,
@@ -183,11 +185,16 @@ fn is_surface(n: &RenderNode) -> bool {
 
 impl Relight {
     /// `old`: the window as it was before the colours changed, if they do; `looks`: from which to which.
-    pub fn new(old: Option<RenderNode>, looks: [Look; 2], renderer: Option<gsk::Renderer>, scale: f32) -> Relight {
-        let names = if old.is_some() { crate::theme::pairs(looks[0], looks[1]).into_iter().map(|(ink, was, is)| ((ink, bits(&is)), was)).collect() } else { HashMap::new() };
+    /// `begin`: the colours of the first one as they are seen, if it is not whole (see `palette`).
+    pub fn new(old: Option<RenderNode>, looks: [Look; 2], begin: Option<Vec<RGBA>>, renderer: Option<gsk::Renderer>, scale: f32) -> Relight {
+        let mut pairs = if old.is_some() { crate::theme::pairs(looks[0], looks[1]) } else { vec![] };
+        if let Some(b) = begin {
+            pairs.iter_mut().zip(b).for_each(|(p, b)| p.1 = b);
+        }
+        let names = pairs.iter().map(|(ink, was, is)| ((*ink, bits(is)), *was)).collect();
         let old = old.map_or(Was::Same, Was::Node);
         let dark = looks[1] > looks[0];
-        Relight { renderer, old, dark, known: HashMap::new(), round: 0, colours: vec![], places: HashMap::new(), now: vec![], names, before: HashMap::new(), scale, steady: false, p: 0.0, pictures: HashMap::new(), may: 0, waits: false, first: HashMap::new() }
+        Relight { renderer, old, dark, pairs, known: HashMap::new(), round: 0, colours: vec![], places: HashMap::new(), now: vec![], names, before: HashMap::new(), scale, steady: false, p: 0.0, pictures: HashMap::new(), may: 0, waits: false, first: HashMap::new() }
     }
 
     /// Another page has come: what is there now was not there before.
@@ -201,6 +208,14 @@ impl Relight {
                 }
             }
         }
+    }
+
+    /// The colours of the house at this moment of the way.
+    pub fn palette(&self, p: f64, tone: Tone) -> Vec<RGBA> {
+        self.pairs.iter().map(|(ink, was, is)| {
+            let (day, night) = if self.dark { (was, is) } else { (is, was) };
+            sunset::colour(if *ink { Way::Ink } else { Way::Surface }, day, night, p, tone)
+        }).collect()
     }
 
     pub fn changes(&self) -> bool {
@@ -753,7 +768,7 @@ mod tests {
     #[test]
     fn a_picture_painted_again_on_the_way_does_not_go_back() {
         let (old, day, again) = (painted(20), painted(230), painted(231));
-        let mut r = Relight::new(Some(old.clone()), [Look::Night, Look::Day], None, 1.0);
+        let mut r = Relight::new(Some(old.clone()), [Look::Night, Look::Day], None, None, 1.0);
         let at = |p: f64| Moment { p, tone: Tone::Sun, cast: sunset::cast(sunset::now(), false) };
         r.draw(&old, at(1.0));
         assert!(night(&r.draw(&day, at(0.8))) > 0.99, "it starts where it comes");

@@ -49,8 +49,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
 /// Light, dark, ember or like the system; and the language.
 fn looks(st: &Rc<Studio>, status: &Rc<kit::Status>) -> kit::Group {
     let g = kit::group(tr("fs.looks"), "");
-    let f = kit::looks(24.0, 6.5);
-    f.set_columns(24.0, 6.5, Some(4));
+    let f = kit::looks(24.0, 9.0);
+    f.set_columns(24.0, 9.0, Some(2));
     f.set_widget_name(&kit::at_name("colors"));
     let now = studio::appearance_name(&st.settings.borrow().appearance);
     let cards: Rc<Vec<(&'static str, kit::LookCard)>> = Rc::new([("light", &["day"][..], "menu.light"), ("dark", &["night"][..], "menu.dark"), ("ember", &["ember"][..], "menu.ember"), ("system", &["day", "night"][..], "fs.system")].into_iter().map(|(id, parts, name)| (id, kit::look_card(&little(parts), tr(name)))).collect());
