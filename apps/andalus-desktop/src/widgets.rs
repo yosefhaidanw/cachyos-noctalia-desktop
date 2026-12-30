@@ -489,7 +489,7 @@ pub fn tones(accent: [f64; 3]) -> [[f64; 3]; 3] {
 
 /// … as they can be read on this widget.
 fn tones_on(th: &Theme) -> [[f64; 3]; 3] {
-    tones(th.accent).map(|c| th.fit(c))
+    tones(th.accent).map(|c| th.tone(c))
 }
 
 pub fn point(x: f64, y: f64) -> graphene::Point {
@@ -509,8 +509,8 @@ const WARM: [f64; 3] = [0.98, 0.74, 0.40];
 /// Warm from 80 °C, hot from 90 °C (what current processors and cards run at).
 fn heat(th: &Theme, t: f64, usual: [f64; 3]) -> [f64; 3] {
     match t {
-        t if t >= 90.0 => th.fit(HOT),
-        t if t >= 80.0 => th.fit(WARM),
+        t if t >= 90.0 => th.tone(HOT),
+        t if t >= 80.0 => th.tone(WARM),
         _ => usual,
     }
 }
@@ -1197,7 +1197,7 @@ fn measure(stat: &str, ar: bool, d: &Data, th: &Theme, c: [f64; 3]) -> (&'static
         "gpu_temp" => (t("GPU °C", "حرارة الكرت"), st.gpu_temp.map(hot)),
         "disk" => (t("DISK", "القرص"), d.disks.first().filter(|x| x.total > 0).map(|x| {
             let v = x.used as f64 / x.total as f64;
-            (v, format!("{:.0}%", v * 100.0), if v > 0.9 { th.fit(HOT) } else { c })
+            (v, format!("{:.0}%", v * 100.0), if v > 0.9 { th.tone(HOT) } else { c })
         })),
         _ => (t("CPU", "المعالج"), (d.n > 0).then(|| part(st.cpu))),
     }
@@ -1341,13 +1341,24 @@ fn note(p: &mut Painter, i: &Item, text: &str, c: [f64; 3], [x, y, w, h]: [f64; 
     let l = p.w.create_pango_layout(Some(text));
     let mut fd = p.own.over(font);
     // (hand-written letters are small for their size)
-    fd.set_absolute_size(px * if i.get("style") == "hand" && p.own.family.is_empty() { 1.35 } else { 1.0 } * pango::SCALE as f64);
+    let full = px * if i.get("style") == "hand" && p.own.family.is_empty() { 1.35 } else { 1.0 };
+    fd.set_absolute_size(full * pango::SCALE as f64);
     l.set_font_description(Some(&fd));
     l.set_width(((w - 2.0 * pad).max(1.0) as i32) * pango::SCALE);
     l.set_height(((h - 2.0 * pad).max(1.0) as i32) * pango::SCALE);
     l.set_wrap(pango::WrapMode::WordChar);
     l.set_ellipsize(pango::EllipsizeMode::End);
     l.set_auto_dir(true);
+    // (they come in turn, long and short: a long one is made smaller before it is cut)
+    if i.kind == "andalus:words" {
+        for k in [0.9, 0.8, 0.7, 0.6, 0.5] {
+            if !l.is_ellipsized() {
+                break;
+            }
+            fd.set_absolute_size(full * k * pango::SCALE as f64);
+            l.set_font_description(Some(&fd));
+        }
+    }
     // ("your words" stand in the middle, one of them at a time)
     let center = i.get("align") == "center" || i.kind == "andalus:words";
     l.set_alignment(if center { pango::Alignment::Center } else if i.get("align") == "end" { pango::Alignment::Right } else { pango::Alignment::Left });
@@ -1547,8 +1558,8 @@ fn battery_card(p: &mut Painter, i: &Item, th: &Theme, c: [f64; 3], d: &Data, [x
     };
     let on_mains = b.state != State::Discharging;
     let tone = match b.level {
-        l if l <= 0.15 && !on_mains => th.fit(HOT),
-        l if l <= 0.30 && !on_mains => th.fit(WARM),
+        l if l <= 0.15 && !on_mains => th.tone(HOT),
+        l if l <= 0.30 && !on_mains => th.tone(WARM),
         _ => c,
     };
     let room = gw - 11.0 * s;
@@ -2084,7 +2095,7 @@ fn glance(p: &mut Painter, i: &Item, th: &Theme, d: &Data, lit: &Lit, [x, y, w, 
         let free = if ar { format!("المتاح \u{2066}{free}\u{2069} من \u{2066}{all}\u{2069}") } else { format!("{free} free of {all}") };
         p.text(name, sans, 16.0, 0.0, at(0.0, iw * 0.45), cy + 8.0 * s, iw * 0.45 / s, start, rgba(fg, 0.96), false);
         p.text(&free, sans, 14.0, 0.0, at(iw * 0.45, iw * 0.55), cy + 10.0 * s, iw * 0.55 / s, end, rgba(fg, 0.72), true);
-        meter(p, 0.0, cy + 36.0 * s, iw, v, if v > 0.9 { th.fit(HOT) } else { third });
+        meter(p, 0.0, cy + 36.0 * s, iw, v, if v > 0.9 { th.tone(HOT) } else { third });
         cy += row_h;
     }
     if others == 0 {
@@ -2143,7 +2154,7 @@ fn glance(p: &mut Painter, i: &Item, th: &Theme, d: &Data, lit: &Lit, [x, y, w, 
             _ => t("plugged in", "موصولة بالكهرباء").into(),
         };
         let value = if words.is_empty() { format!("{:.0}%", b.level * 100.0) } else { format!("{:.0}%  ·  {words}", b.level * 100.0) };
-        let c = if b.level <= 0.15 && b.state == State::Discharging { th.fit(HOT) } else { up };
+        let c = if b.level <= 0.15 && b.state == State::Discharging { th.tone(HOT) } else { up };
         row(p, cy, t("Battery", "البطارية"), &value, b.level, c);
     }
     hits

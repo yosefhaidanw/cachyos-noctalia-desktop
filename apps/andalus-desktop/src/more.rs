@@ -470,13 +470,15 @@ pub fn launch(p: &mut Painter, icons: &mut HashMap<String, Option<gdk::Paintable
     if want.is_empty() {
         // what it is for, until some are chosen
         let n = 4;
-        let q = q.min((w - 30.0 * s) / n as f64 - 14.0 * s).min(h * 0.45);
+        // (the line under them has its place, whatever the size)
+        let q = q.min((w - 30.0 * s) / n as f64 - 14.0 * s).min(h - 56.0 * s).max(8.0 * s);
+        let top = y + (h - q - 32.0 * s) / 2.0;
         let step = q + 18.0 * s;
         let from = x + (w - step * n as f64) / 2.0 + 9.0 * s;
         for k in 0..n {
-            p.snap.append_border(&p.rrect(from + step * k as f64, y + h * 0.18, q, q, q * 0.26), &[(2.0 * s) as f32; 4], &[rgba(ink, 0.40); 4]);
+            p.snap.append_border(&p.rrect(from + step * k as f64, top, q, q, q * 0.26), &[(2.0 * s) as f32; 4], &[rgba(ink, 0.40); 4]);
         }
-        p.text(p.tr("Choose your apps in its options", "اختر تطبيقاتك من خياراته"), SANS, 15.0, 0.0, x + 10.0 * s, y + h * 0.18 + q + 10.0 * s, w / s - 20.0, 1, rgba(ink, 0.80), false);
+        p.text(p.tr("Choose your apps in its options", "اختر تطبيقاتك من خياراته"), SANS, 15.0, 0.0, x + 10.0 * s, top + q + 10.0 * s, w / s - 20.0, 1, rgba(ink, 0.80), false);
         return vec![];
     }
     let known = installed(&want, p.w);

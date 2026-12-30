@@ -172,16 +172,32 @@ pub fn inset([x, y, w, h]: [f64; 4], m: f64) -> [f64; 4] {
     [x + m, y + m, (w - 2.0 * m).max(1.0), (h - 2.0 * m).max(1.0)]
 }
 
+/// Dark or light, for all that is written on this.
+fn ink_on(g: [f64; 3]) -> [f64; 3] {
+    let best = |of: [[f64; 3]; 2]| if contrast(of[0], g) > contrast(of[1], g) { of[0] } else { of[1] };
+    let soft = best([DARK, LIGHT]);
+    // (on a middling colour only black or white itself is enough)
+    if contrast(soft, g) >= 4.5 { soft } else { best([[0.0; 3], [1.0; 3]]) }
+}
+
 impl Theme {
     /// A colour nobody chose, on this widget's ground: itself, or as much darker or lighter as it takes.
     pub fn fit(&self, c: [f64; 3]) -> [f64; 3] {
         let Some(g) = self.ground else { return c };
-        if contrast(c, g.c) >= if g.new { 4.5 } else if g.bare { 1.5 } else { 2.0 } {
+        if contrast(c, g.c) >= if g.new { 4.5 } else { 2.0 } {
             return c;
         }
         let (h, s, l) = hsl(c);
-        let to = if contrast(DARK, g.c) > contrast([1.0; 3], g.c) { 0.0 } else { 1.0 };
+        let to = if lum(ink_on(g.c)) < 0.2 { 0.0 } else { 1.0 };
         (1..=20).map(|k| crate::visual::hsl_to_rgb(h, s, l + (to - l) * k as f64 / 20.0)).find(|c| contrast(*c, g.c) >= if g.new { 4.5 } else { 3.0 }).unwrap_or([to; 3])
+    }
+
+    /// The same for a line of a chart or a large number, one of several told apart by their colours: it stays
+    /// a colour, also where only black or white would be as clear as small words have to be.
+    pub fn tone(&self, c: [f64; 3]) -> [f64; 3] {
+        let f = self.fit(c);
+        let ((h, s, _), l) = (hsl(c), hsl(f).2);
+        if self.ground.is_some() && !(0.16..=0.86).contains(&l) { crate::visual::hsl_to_rgb(h, s, l.clamp(0.16, 0.86)) } else { f }
     }
 
     /// The words' colour: the one that was chosen, or `usual` if it can be read here.
@@ -194,10 +210,7 @@ impl Theme {
         if is >= if g.new { 7.0 } else if g.bare { 1.7 } else { 2.2 } {
             return usual;
         }
-        let best = |of: [[f64; 3]; 2]| if contrast(of[0], g.c) > contrast(of[1], g.c) { of[0] } else { of[1] };
-        let soft = best([DARK, LIGHT]);
-        // (on a middling colour only black or white itself is enough)
-        let c = if contrast(soft, g.c) >= 4.5 { soft } else { best([[0.0; 3], [1.0; 3]]) };
+        let c = ink_on(g.c);
         if contrast(c, g.c) > is { c } else { usual }
     }
 
@@ -366,6 +379,8 @@ pub fn of(i: &Item, th: &Theme, under: Option<[f64; 3]>) -> Look {
         "strong" => Shade::Strong,
         // the wallpaper shows through, or the words lie on it alone and had to change
         _ if back.as_ref().is_some_and(|b| new && b.alpha < 0.45) => Shade::Soft,
+        // (on a light background a dark one only makes the words muddy)
+        _ if new && ground.is_some_and(|g| contrast(DARK, g) > contrast(LIGHT, g)) => Shade::No,
         _ if back.is_none() && !words && t.ink.is_none() && ground.is_some_and(|g| contrast(LIGHT, g) < 1.7) => Shade::Soft,
         _ => Shade::Usual,
     };
@@ -544,7 +559,8 @@ mod tests {
                             let words = if is_words(&i) { l.color } else { l.th.fg };
                             let Some(g) = l.th.ground.filter(|_| l.back.is_some()) else { continue };
                             let at_least = if g.new { 4.4 } else { 2.0 };
-                            for (what, c) in [("words", words), ("colour", l.color), ("tone", l.th.fit([0.9, 0.5, 0.7]))] {
+                            for (what, c) in [("words", words), ("colour", l.color), ("tone", l.th.tone([0.9, 0.5, 0.7]))] {
+                                let at_least = if what == "tone" { f64::min(at_least, 2.9) } else { at_least };
                                 assert!(contrast(c, g.c) >= at_least, "{} {card} {strength} on {wall:?}: {what} {:.2}", d.id, contrast(c, g.c));
                             }
                         }

@@ -473,7 +473,7 @@ pub(crate) fn storage_card(p: &mut Painter, disks: &[sysstat::Disk], net: &sysst
         let bw = w - 2.0 * pad;
         let bh = 6.0 * s;
         p.fill(&p.rrect(x + pad, by, bw, bh, bh / 2.0), rgba(fg, 0.13));
-        let col = if f > 0.9 { th.fit([0.96, 0.58, 0.46]) } else { th.accent };
+        let col = if f > 0.9 { th.tone([0.96, 0.58, 0.46]) } else { th.accent };
         let fw = (bw * f.clamp(0.0, 1.0)).max(bh);
         p.fill(&p.rrect(if p.flip { x + pad + bw - fw } else { x + pad }, by, fw, bh, bh / 2.0), rgba(col, 0.95));
     }

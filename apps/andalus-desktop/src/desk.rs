@@ -568,10 +568,10 @@ fn sheet(card: &str) -> Vec<Item> {
     let mut out: Vec<Item> = vec![];
     let (mut x, mut y, mut row) = (40.0, 40.0, 0.0f64);
     for d in crate::widgets::DEFS {
-        let k = if d.id == "top" { 0.72 } else if d.size.0 > 1000.0 { 0.42 } else { 0.56 };
+        let k = if d.id == "top" { 0.58 } else if d.size.0 > 1000.0 { 0.4 } else { 0.5 };
         let (w, h) = (d.size.0 * k, d.size.1 * k);
         if x + w > 2520.0 {
-            (x, y, row) = (40.0, y + row + 30.0, 0.0);
+            (x, y, row) = (40.0, y + row + 24.0, 0.0);
         }
         let mut i = d.item(d.id.into(), x + w / 2.0, y + h / 2.0);
         (i.w, i.h) = (w, h);
