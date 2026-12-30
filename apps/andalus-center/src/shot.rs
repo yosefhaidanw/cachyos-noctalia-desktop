@@ -268,7 +268,7 @@ pub fn walk(st: &Rc<Studio>) {
                             return glib::ControlFlow::Break;
                         }
                         left.set(left.get() - 1);
-                        crate::studio::apply_appearance(if adw::StyleManager::default().is_dark() { "light" } else { "dark" });
+                        crate::studio::apply_appearance(if crate::theme::look().dark() { "light" } else { "dark" });
                         glib::ControlFlow::Continue
                     });
                     glib::ControlFlow::Break

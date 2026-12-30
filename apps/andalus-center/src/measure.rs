@@ -132,15 +132,15 @@ mod imp {
                 let stone = gsk::RoundedRect::from_rect(rect(cx - r, row / 2.0 - r, 2.0 * r, 2.0 * r), r);
                 sn.append_outset_shadow(&stone, &theme::rgba(k.ledge_sh), 0.0, 1.5 * u, 0.0, 3.5 * u);
                 sn.push_rounded_clip(&stone);
-                let stops = [gsk::ColorStop::new(0.0, theme::rgba(k.ledge0)), gsk::ColorStop::new(1.0, theme::rgba(k.ledge1))];
+                let stops = [gsk::ColorStop::new(0.0, theme::rgba(k.knob0)), gsk::ColorStop::new(1.0, theme::rgba(k.knob1))];
                 sn.append_linear_gradient(stone.bounds(), &graphene::Point::new(0.0, row / 2.0 - r), &graphene::Point::new(0.0, row / 2.0 + r), &stops);
                 sn.pop();
-                sn.append_border(&stone, &[(2.0 * u).round(); 4], &[theme::rgba(theme::LEDGE_INK); 4]);
+                sn.append_border(&stone, &[(2.0 * u).round(); 4], &[theme::rgba(k.knob_ink); 4]);
                 // a grain in its middle: which spot is meant
                 let d = 1.9 * u;
                 let dot = gsk::RoundedRect::from_rect(rect(cx - d, row / 2.0 - d, 2.0 * d, 2.0 * d), d);
                 sn.push_rounded_clip(&dot);
-                sn.append_color(&theme::rgba(theme::LEDGE_INK), dot.bounds());
+                sn.append_color(&theme::rgba(k.knob_ink), dot.bounds());
                 sn.pop();
             }
         }
@@ -216,7 +216,7 @@ mod imp {
                 return;
             }
             let y = |p: f64| top + h * (1.0 - p as f32);
-            let groove = gsk::RoundedRect::from_rect(rect(0.0, top, w, h), 0.4 * 16.0 * u);
+            let groove = gsk::RoundedRect::from_rect(rect(0.0, top, w, h), 0.4 * 16.0 * u * theme::look().corner() as f32);
             sn.push_rounded_clip(&groove);
             let edges = [0.0, HIGH, LIMIT, 1.0];
             for (i, c) in k.heat.iter().enumerate() {
@@ -313,7 +313,7 @@ mod imp {
             let (y, bar) = (up, h - 2.0 * up);
             let ink = theme::rgba(k.ink);
             let line = (1.6 * u).round().max(1.0);
-            let round = 0.45 * 16.0 * u;
+            let round = 0.45 * 16.0 * u * theme::look().corner() as f32;
             let groove = gsk::RoundedRect::from_rect(rect(0.0, y, w, bar), round);
             sn.push_rounded_clip(&groove);
             sn.append_color(&theme::rgba(k.well), &rect(0.0, y, w, bar));

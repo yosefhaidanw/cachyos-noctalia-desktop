@@ -12,8 +12,8 @@ use std::collections::HashMap;
 /// The height a font's sample is drawn for.
 const SAMPLE_H: f64 = 92.0;
 
-const INK: &str = "#2b1d12";
-const PAPER: &str = "#fffaf1";
+const INK: [&str; 3] = ["#2b1d12", "#2b1d12", "#131316"];
+const PAPER: [&str; 3] = ["#fffaf1", "#fffaf1", "#e6e2e2"];
 
 /// The icons of a theme.
 pub enum Icons {
@@ -101,7 +101,7 @@ pub fn font(lc: &LookCtx, family: &str, sample: &str) -> Pic {
             let (x, y, pw, ph) = (12.0, 11.0, w - 24.0, h - 22.0);
             let cr: cairo::Context = sn.append_cairo(&graphene::Rect::new(0.0, 0.0, w as f32, h as f32));
             preview::rounded(&cr, x, y, pw, ph, 6.0);
-            let c = crate::theme::rgba(PAPER);
+            let c = crate::theme::rgba(crate::theme::look().of(PAPER));
             cr.set_source_rgb(c.red().into(), c.green().into(), c.blue().into());
             let _ = cr.fill();
             drop(cr);
@@ -123,7 +123,7 @@ pub fn font(lc: &LookCtx, family: &str, sample: &str) -> Pic {
                 let k = ((pw - 14.0) / f64::from(lw)).min((ph - 6.0) / f64::from(lh)).min(1.25);
                 sn.translate(&graphene::Point::new((x + (pw - f64::from(lw) * k) / 2.0) as f32, (y + (ph - f64::from(lh) * k) / 2.0) as f32));
                 sn.scale(k as f32, k as f32);
-                sn.append_layout(&l, &crate::theme::rgba(INK));
+                sn.append_layout(&l, &crate::theme::rgba(crate::theme::look().of(INK)));
             }
             sn.restore();
         }),
@@ -165,13 +165,13 @@ pub fn option(lc: &LookCtx, t: &Tweak, tweaks: &[Tweak]) -> Pic {
                     let (lw, lh) = l.pixel_size();
                     let cr = sn.append_cairo(&graphene::Rect::new(0.0, 0.0, w as f32, h as f32));
                     preview::rounded(&cr, 12.0, 11.0, w - 24.0, h - 22.0, 6.0);
-                    let c = crate::theme::rgba(PAPER);
+                    let c = crate::theme::rgba(crate::theme::look().of(PAPER));
                     cr.set_source_rgb(c.red().into(), c.green().into(), c.blue().into());
                     let _ = cr.fill();
                     drop(cr);
                     sn.save();
                     sn.translate(&graphene::Point::new(((w - f64::from(lw)) / 2.0) as f32, ((h - f64::from(lh)) / 2.0) as f32));
-                    sn.append_layout(&l, &crate::theme::rgba(INK));
+                    sn.append_layout(&l, &crate::theme::rgba(crate::theme::look().of(INK)));
                     sn.restore();
                 }),
                 SAMPLE_H,

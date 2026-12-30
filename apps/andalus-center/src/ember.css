@@ -1,0 +1,26 @@
+/* What only the embers have (theme.rs, Look::Ember): the same rooms and ledges, but told apart by thin
+   lines and small steps of grey instead of soft shadows. Everything else comes from the tokens. */
+
+/* a room is a plate with a hairline */
+.room, .room:dir(rtl), .boxed-list.ts-card { box-shadow: inset 0 0 0 1px var(--in2); }
+tile, button.k-look, button.way { box-shadow: inset 0 0 0 1px var(--in2); }
+
+/* the rail: the place one is in has the red line */
+rail, rail:dir(ltr), rail:dir(rtl) { background: var(--rail); }
+rail:dir(ltr) { box-shadow: inset -1px 0 0 var(--in2); }
+rail:dir(rtl) { box-shadow: inset 1px 0 0 var(--in2); }
+.rail-row.current { background: var(--card-bg-color); box-shadow: inset 3px 0 0 var(--act); }
+.rail-row.current:dir(rtl) { box-shadow: inset -3px 0 0 var(--act); }
+.rail-row.current glyph { color: var(--act); }
+
+/* carved places: a line around them, no light inside */
+.find-button { box-shadow: inset 0 0 0 1px var(--in2); }
+
+/* what is active has no grey edge */
+.court .things button.suggested-action, .tour-nav button.suggested-action { box-shadow: var(--act-edge); }
+
+/* what leads somewhere is white, and glows under the pointer */
+.more-link:hover, .room button.flat.more-link:hover, button.k-quiet:hover, .room button.k-quiet:hover { color: var(--act); }
+
+/* the number of a step or a part counts, it is not active */
+.nth { background: var(--ledge0); color: var(--ink); box-shadow: inset 0 0 0 1px #77757b; }

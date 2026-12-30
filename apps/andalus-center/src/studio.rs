@@ -722,6 +722,7 @@ impl Studio {
         let look = gio::Menu::new();
         look.append(Some(tr("menu.light")), Some("win.appearance::light"));
         look.append(Some(tr("menu.dark")), Some("win.appearance::dark"));
+        look.append(Some(tr("menu.ember")), Some("win.appearance::ember"));
         look.append(Some(tr("menu.system")), Some("win.appearance::system"));
         m.append_section(Some(tr("menu.appearance")), &look);
         let nav = gio::Menu::new();
@@ -934,9 +935,9 @@ impl Studio {
         main.append(&content);
         let sky = crate::sky::Sky::new(&ground, &root);
         let w = sky.downgrade();
-        theme::before_turn(move |dark| {
+        theme::before_turn(move |look| {
             if let Some(sky) = w.upgrade() {
-                sky.turn(dark);
+                sky.turn(look);
             }
         });
         Shell { ground, sky, toast, stack, leaf, up, strip, wrong, bar, sill, back, next, counter, drop, steps, later, answers, rail }
@@ -2021,21 +2022,23 @@ fn crisp_text(s: &gtk::Settings) {
     }
 }
 
-/// "light", "dark" or "system" (also when nothing was chosen yet).
+/// "light", "dark", "ember" or "system" (also when nothing was chosen yet).
 pub fn appearance_name(v: &str) -> &'static str {
     match v {
         "dark" => "dark",
         "light" => "light",
+        "ember" => "ember",
         _ => "system",
     }
 }
 
-/// Light, dark, or whatever the system prefers.
+/// Light, dark, by embers, or whatever the system prefers.
 pub fn apply_appearance(v: &str) {
-    adw::StyleManager::default().set_color_scheme(match appearance_name(v) {
-        "dark" => adw::ColorScheme::ForceDark,
-        "light" => adw::ColorScheme::ForceLight,
-        _ => adw::ColorScheme::Default,
+    theme::choose(match appearance_name(v) {
+        "dark" => Some(theme::Look::Night),
+        "light" => Some(theme::Look::Day),
+        "ember" => Some(theme::Look::Ember),
+        _ => None,
     });
 }
 
@@ -2090,7 +2093,7 @@ pub fn activate(app: &adw::Application, args: Args) {
         return;
     }
     // Appearance (Settings, saved in studio.json): like the system unless chosen otherwise.
-    // ANDALUS_CENTER_SCHEME=light|dark|system overrides it for one run (screenshots, tests).
+    // ANDALUS_CENTER_SCHEME=light|dark|ember|system overrides it for one run (screenshots, tests).
     let look = std::env::var("ANDALUS_CENTER_SCHEME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| Settings::load().appearance);
     apply_appearance(&look);
     theme::start();

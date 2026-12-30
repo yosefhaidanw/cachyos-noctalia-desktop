@@ -3,7 +3,7 @@
 //! as the page, by night a lamp is lit beside them. They are made for a wide, low picture (three to
 //! one) and fill whatever width they get; what matters stays whole in the middle.
 use crate::pic::Pic;
-use crate::theme::rgba;
+use crate::theme;
 use adw::prelude::*;
 use gtk::{gdk, graphene, gsk};
 
@@ -31,7 +31,7 @@ pub fn pic(app: &str) -> Option<Pic> {
         _ => return None,
     };
     let paint = move |sn: &gtk::Snapshot, _: &gtk::Widget, w: f64, h: f64| {
-        let dark = adw::StyleManager::default().is_dark();
+        let dark = theme::look().dark();
         // (a narrow picture shows all of it, smaller, and more wall above)
         let by = (w / CORE).min(h / HIGH).min(1.0);
         sn.save();
@@ -41,6 +41,11 @@ pub fn pic(app: &str) -> Option<Pic> {
         sn.restore();
     };
     Some(Pic::free(Box::new(paint), HIGH))
+}
+
+/// (a third look sees every colour of these scenes its own way)
+fn rgba(c: &str) -> gdk::RGBA {
+    theme::seen(theme::rgba(c))
 }
 
 fn pt(x: f64, y: f64) -> graphene::Point {

@@ -3,18 +3,23 @@
 //! [`Sky`] holds the whole window. At rest it only shows it. While the light moves it draws what the
 //! window shows at that moment of the light (`relight`), and the floor paints its beam where it is
 //! then (`court`). The window itself has its new look from the first frame on, is laid out once, and
-//! can be used all the time. Nothing runs when it is over, and where the desktop asks for no
-//! animations, no graphics card draws, or it was not smooth, the look simply changes.
+//! can be used all the time. Nothing runs when it is over. Where the desktop asks for no animations
+//! the light stays where it is and only the colours fade; where no graphics card draws, or it was not
+//! smooth, the look simply changes.
 use crate::court::Ground;
 use crate::relight::{Moment, Relight};
-use crate::sunset::{self, Light};
+use crate::sunset::{self, Bed, Light, Tone};
+use crate::theme::{self, Look};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{glib, gsk};
 use std::cell::{Cell, RefCell};
 
-/// The whole way from the day to the night (s).
+/// The whole way from the day to the night (s), and between two dark looks.
 const LONG: f64 = 1.6;
+const NEAR: f64 = 1.1;
+/// Where nothing travels there is nothing to follow: it takes this part of the time.
+const STILL: f64 = 0.65;
 /// How soon the light is on its place when it glides (1/s; it is there after about 6 / this).
 const GLIDE: f64 = 8.0;
 /// A frame that took longer than this moves the light no farther (s): it does not jump over what held
@@ -30,12 +35,23 @@ thread_local! {
 
 /// Movements that are only for the eye: the desktop wants them, and a graphics card draws them.
 pub fn moves(w: &impl IsA<gtk::Widget>) -> bool {
+    gtk::Settings::default().is_some_and(|s| s.is_gtk_enable_animations()) && fades(w)
+}
+
+/// For the checks: the look simply changes from now on, or not any more.
+pub fn set_slow(on: bool) {
+    SLOW.set(on);
+}
+
+/// Colours can change little by little: a graphics card draws, and it was smooth until now. (This is
+/// no movement: nothing leaves its place. So it does not ask whether the desktop has animations.)
+pub fn fades(w: &impl IsA<gtk::Widget>) -> bool {
     static CARD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let card = *CARD.get_or_init(|| {
         let node = std::fs::read_dir("/dev/dri").is_ok_and(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("renderD")));
         node && std::env::var_os("LIBGL_ALWAYS_SOFTWARE").is_none_or(|v| v == "0" || v == "false")
     });
-    card && !SLOW.get() && gtk::Settings::default().is_some_and(|s| s.is_gtk_enable_animations()) && w.native().and_then(|n| n.renderer()).is_some_and(|r| r.type_().name() != "GskCairoRenderer")
+    card && !SLOW.get() && w.native().and_then(|n| n.renderer()).is_some_and(|r| r.type_().name() != "GskCairoRenderer")
 }
 
 /// Something that glides to 0, and can be pushed on the way.
@@ -69,12 +85,13 @@ struct Course {
 }
 
 impl Course {
-    fn new(from: f64, speed: f64, to: f64) -> Course {
+    /// `long`: what the whole way would take.
+    fn new(from: f64, speed: f64, to: f64, long: f64) -> Course {
         let far = (to - from).abs();
         // (it is on its way at once: who pressed sees it)
-        let speed = if speed == 0.0 { 0.45 * (to - from).signum() / LONG } else { speed };
+        let speed = if speed == 0.0 { 0.45 * (to - from).signum() / long } else { speed };
         // turned back: what it still goes on takes its time as well
-        Course { from, speed, to, long: LONG * (far.sqrt() * 0.75 + 0.25 * far).max(0.2), past: 0.0 }
+        Course { from, speed, to, long: long * (far.sqrt() * 0.75 + 0.25 * far).max(0.2), past: 0.0 }
     }
 
     fn at(&self) -> f64 {
@@ -100,11 +117,18 @@ mod imp {
     pub struct Sky {
         pub(super) relight: RefCell<Option<Relight>>,
         pub(super) course: Cell<Option<Course>>,
+        /// from which look to which, unless it began in the middle of another way
+        pub(super) way: Cell<Option<[Look; 2]>>,
+        pub(super) still: Cell<bool>,
+        pub(super) tone: Cell<Tone>,
+        pub(super) beds: Cell<[Bed; 2]>,
         pub(super) dip: Cell<Glide>,
         pub(super) reach: Cell<Glide>,
         pub(super) court: Cell<Glide>,
         /// the content as it was drawn last (in its own colours)
         pub(super) drawn: RefCell<Option<gsk::RenderNode>>,
+        /// and as it was seen, while that is something else
+        pub(super) shown: RefCell<Option<gsk::RenderNode>>,
         /// what has to be drawn otherwise than it is
         pub(super) on: Cell<bool>,
         pub(super) tick: RefCell<Option<gtk::TickCallbackId>>,
@@ -158,9 +182,11 @@ mod imp {
             let mut relight = self.relight.borrow_mut();
             let Some(r) = relight.as_mut().filter(|_| self.on.get()) else { return sn.append_node(live) };
             let l = sunset::now();
-            let p = l.night.unwrap_or_else(|| f64::from(u8::from(adw::StyleManager::default().is_dark())));
+            let p = l.night.unwrap_or_else(|| f64::from(u8::from(theme::look().dark())));
             let cast = sunset::cast(l, o.direction() == gtk::TextDirection::Rtl);
-            sn.append_node(r.draw(&live, Moment { p, cast }));
+            let seen = r.draw(&live, Moment { p, tone: l.tone, cast });
+            self.shown.replace(l.night.is_some().then(|| seen.clone()));
+            sn.append_node(seen);
         }
     }
 }
@@ -179,27 +205,40 @@ impl Sky {
         o
     }
 
-    fn relight(&self, old: Option<gsk::RenderNode>, dark: bool) {
+    fn relight(&self, old: Option<gsk::RenderNode>, looks: [Look; 2]) {
         let native = self.native();
         let scale = native.as_ref().and_then(|n| n.surface()).map_or(1.0, |s| s.scale());
-        self.imp().relight.replace(Some(Relight::new(old, dark, native.and_then(|n| n.renderer()), scale as f32)));
+        self.imp().relight.replace(Some(Relight::new(old, looks, native.and_then(|n| n.renderer()), scale as f32)));
     }
 
-    /// Day and night change now (true: to the night): to be called while the window still has the
-    /// colours before.
-    pub fn turn(&self, dark: bool) {
+    /// The look changes now: to be called while the window still has the colours before.
+    pub fn turn(&self, new: Look) {
         let i = self.imp();
-        if !moves(self) {
+        if !fades(self) || !self.is_mapped() {
             self.end();
             return;
         }
-        let to = f64::from(u8::from(dark));
-        // on its way already: from where it is, as fast as it goes
-        let (from, speed) = i.course.get().map_or((1.0 - to, 0.0), |c| (c.at(), c.speed_now()));
+        let was = theme::look();
+        // the darker of the two is at 1
+        let to = f64::from(u8::from(new > was));
+        let back = i.course.get().filter(|_| i.way.get() == Some([new, was]));
         // (what was drawn last, not drawn anew: that cannot be done while something is being laid out)
-        let Some(old) = i.drawn.borrow().clone().filter(|_| self.is_mapped()) else { return self.end() };
-        self.relight(Some(old), dark);
-        i.course.set(Some(Course::new(from, speed, to)));
+        let shown = i.shown.borrow().clone().filter(|_| i.course.get().is_some() && back.is_none());
+        let third = shown.is_some();
+        let Some(old) = shown.or_else(|| i.drawn.borrow().clone()) else { return self.end() };
+        // on its way back already: from where it is, as fast as it goes. To a third look: from what is
+        // seen at this moment, whatever it is a mixture of
+        let (from, speed) = back.map_or((1.0 - to, 0.0), |c| (c.at(), c.speed_now()));
+        if back.is_none() {
+            let begin = if third { sunset::seen() } else { Bed::of(was) };
+            i.beds.set(if to > 0.5 { [begin, Bed::of(new)] } else { [Bed::of(new), begin] });
+            i.tone.set(Tone::between(was, new));
+        }
+        i.way.set((!third).then_some([was, new]));
+        i.still.set(!moves(self));
+        self.relight(Some(old), [was, new]);
+        let long = (if i.tone.get() == Tone::Embers { NEAR } else { LONG }) * (if i.still.get() { STILL } else { 1.0 });
+        i.course.set(Some(Course::new(from, speed, to, long)));
         i.frames.set((0, 0.0));
         self.show_light();
         self.begin();
@@ -236,7 +275,7 @@ impl Sky {
         // (what was on the page before the colours changed is not on this one)
         let there = i.relight.borrow_mut().as_mut().map(Relight::forget).is_some();
         if !there {
-            self.relight(None, adw::StyleManager::default().is_dark());
+            self.relight(None, [theme::look(); 2]);
         }
         self.show_light();
         self.begin();
@@ -308,7 +347,7 @@ impl Sky {
 
     fn show_light(&self) {
         let i = self.imp();
-        sunset::set(Light { night: i.course.get().map(|c| c.at().clamp(0.0, 1.0)), dip: i.dip.get().at, reach: i.reach.get().at, court: i.court.get().at });
+        sunset::set(Light { night: i.course.get().map(|c| c.at().clamp(0.0, 1.0)), still: i.still.get(), tone: i.tone.get(), beds: i.beds.get(), dip: i.dip.get().at, reach: i.reach.get().at, court: i.court.get().at });
     }
 
     fn draw_again(&self) {
@@ -324,6 +363,8 @@ impl Sky {
             t.remove();
         }
         i.course.set(None);
+        i.way.set(None);
+        i.shown.take();
         for g in [&i.dip, &i.reach, &i.court] {
             g.set(Glide::default());
         }
@@ -350,7 +391,7 @@ mod tests {
 
     #[test]
     fn the_way_is_smooth_and_can_be_turned_back() {
-        let mut c = Course::new(0.0, 0.0, 1.0);
+        let mut c = Course::new(0.0, 0.0, 1.0, LONG);
         let dt = 1.0 / 60.0;
         let mut was = c.at();
         let mut turned = false;
@@ -364,7 +405,7 @@ mod tests {
             if !turned && v > 0.4 {
                 turned = true;
                 let (at, speed) = (c.at(), c.speed_now());
-                c = Course::new(at, speed, 0.0);
+                c = Course::new(at, speed, 0.0, LONG);
                 assert!((c.at() - at).abs() < 1e-9 && (c.speed_now() - speed).abs() < 1e-9);
             }
             assert!((-0.02..=1.02).contains(&v));

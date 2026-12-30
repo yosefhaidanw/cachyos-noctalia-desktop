@@ -9,13 +9,13 @@ krow.h7-found .k-what.k-fail { color: var(--need-room); }
 krow.h7-large { min-height: 4.5rem; padding-top: .2rem; padding-bottom: .2rem; }
 .h7-far > trough, .h7-far > trough > progress { min-height: .5rem; border-radius: .25rem; }
 .h7-far > trough { background: color-mix(in srgb, var(--well) 88%, transparent); box-shadow: inset 0 .14rem .28rem -.05rem var(--in), inset 0 0 0 1px var(--in2); }
-.h7-far > trough > progress { background: var(--act); }
+.h7-far > trough > progress { background: var(--act-fill); }
 
 /* a visit: the step, and beside it what was looked at */
 .h7-side { border-spacing: 1.1rem; }
 .room.k-room.h7-step { padding: .9rem .6rem 1rem .6rem; }
 .h7-step > box > .k-free > box { min-height: 8.6rem; }
-.h7-over { font-size: .92rem; font-weight: 600; color: var(--act-room); margin-bottom: .2rem; }
+.h7-over { font-size: .92rem; font-weight: 600; color: var(--sign-room); margin-bottom: .2rem; }
 .h7-step-t { font-size: 1.55rem; font-weight: 600; }
 .small .h7-step-t { font-size: 1.35rem; }
 .h7-why { font-size: 1.05rem; color: var(--ink-2); margin-top: .25rem; }
@@ -29,7 +29,7 @@ krow.h7-large { min-height: 4.5rem; padding-top: .2rem; padding-bottom: .2rem; }
 .h7-program { margin: .6rem -1rem 0 -1rem; }
 .h7-sheet { border-spacing: .55rem; margin-top: .7rem; }
 .h7-sheet > box { border-spacing: .7rem; }
-.h7-n { font-weight: 700; color: var(--act-room); min-width: 1.2rem; font-feature-settings: "tnum"; }
+.h7-n { font-weight: 700; color: var(--sign-room); min-width: 1.2rem; font-feature-settings: "tnum"; }
 krow.h7-fact { min-height: 1.9rem; padding-top: .35rem; padding-bottom: .35rem; }
 krow.h7-fact .k-name { font-size: .98rem; font-weight: 400; }
 krow.h7-fact .k-tile { min-width: 1.8rem; min-height: 1.8rem; }
@@ -38,7 +38,7 @@ krow.h7-wrong .k-tile { color: var(--need-room); }
 
 /* the report */
 .h7-words { padding: .7rem .9rem; border-radius: .5rem; font-size: 1.05rem; min-height: 4.6rem; background: color-mix(in srgb, var(--well) 80%, transparent); box-shadow: inset 0 3px 6px -2px var(--in), inset 0 0 0 1.5px var(--ink-2); }
-.h7-words:focus-within { outline: 2.5px solid var(--acc); outline-offset: 2px; }
+.h7-words:focus-within { outline: 2.5px solid var(--focus); outline-offset: 2px; }
 .h7-words textview, .h7-words textview > text { background: none; color: var(--ink); }
 
 /* the map */

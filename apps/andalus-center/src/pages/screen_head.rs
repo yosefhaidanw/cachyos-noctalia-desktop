@@ -80,7 +80,7 @@ fn paint(sn: &gtk::Snapshot, of: &gtk::Widget, l: &Look, w: f64, h: f64) {
     let (pw, ph) = l.fit((w - 2.0 * edge - 2.0, h - foot - 2.0 * edge - 2.0));
     let (x, y) = ((w - pw) / 2.0, h - foot - edge - ph);
     // (by night the room is as dark as a case: it catches some light there)
-    let (case, foot_c, base, mid) = if adw::StyleManager::default().is_dark() { ("#6d777c", "#565f64", "#8a9499", w / 2.0) } else { ("#2a2f33", "#4b5155", "#6b7074", w / 2.0) };
+    let (case, foot_c, base, mid) = crate::theme::look().of([("#2a2f33", "#4b5155", "#6b7074", w / 2.0), ("#6d777c", "#565f64", "#8a9499", w / 2.0), ("#77757b", "#5b595e", "#a5a1a2", w / 2.0)]);
     if l.panel {
         let bw = pw * 1.16;
         s.fill(&format!("M{} {}h{}l{} {}h{}Z", mid - pw / 2.0 - edge, h - foot, pw + 2.0 * edge, (bw - pw) / 2.0 - edge, 5.5 * u, -bw), base);

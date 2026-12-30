@@ -2,7 +2,7 @@
 .ph-hero { padding: .6rem .2rem .8rem .2rem; }
 .ph-battery { font-weight: 600; }
 .ph-battery.ph-low { color: var(--need); }
-.ph-battery.ph-well { color: var(--act); }
+.ph-battery.ph-well { color: var(--good); }
 button.ph-send { font-size: 1.12rem; padding: .85rem 1.6rem; }
 .ph-two { margin: .5rem 0 0 0; }
 .ph-drop:drop(active) { box-shadow: inset 0 0 0 3px var(--act); }

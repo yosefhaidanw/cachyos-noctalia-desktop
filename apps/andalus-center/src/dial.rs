@@ -125,7 +125,7 @@ mod imp {
                 let end = if full { w - gap } else { x };
                 let f = gsk::RoundedRect::from_rect(rect(gap, y + gap, (end - gap).max(deep - 2.0 * gap), deep - 2.0 * gap), deep / 2.0 - gap);
                 sn.push_rounded_clip(&f);
-                sn.append_color(&theme::rgba(k.act), &rect(0.0, y, w, deep));
+                sn.append_color(&theme::rgba(k.act_fill), &rect(0.0, y, w, deep));
                 sn.pop();
             }
             // the stone: raised like everything that can be pressed, a little lower while it is held
@@ -133,11 +133,11 @@ mod imp {
             let s = gsk::RoundedRect::from_rect(rect(x - stone / 2.0, (h - stone) / 2.0 + low, stone, stone), stone / 2.0);
             sn.append_outset_shadow(&s, &theme::rgba(k.ledge_sh), 0.0, 0.12 * r - low, 0.02 * r, 0.3 * r);
             sn.push_rounded_clip(&s);
-            let stops = [gsk::ColorStop::new(0.0, theme::rgba(k.ledge0)), gsk::ColorStop::new(1.0, theme::rgba(k.ledge1))];
+            let stops = [gsk::ColorStop::new(0.0, theme::rgba(k.knob0)), gsk::ColorStop::new(1.0, theme::rgba(k.knob1))];
             sn.append_linear_gradient(&rect(x - stone / 2.0, 0.0, stone, h + 1.0), &graphene::Point::new(0.0, 0.0), &graphene::Point::new(0.0, h), &stops);
             sn.pop();
             // inlaid in it, the star of eight points: two squares, one turned
-            let ink = if self.muted.get() { theme::rgba(theme::LEDGE_INK2).with_alpha(0.45) } else { theme::rgba(theme::colors(false).act) };
+            let ink = if self.muted.get() { theme::rgba(k.knob_ink2).with_alpha(0.45) } else { theme::rgba(k.ledge_act) };
             let star = gsk::PathBuilder::new();
             for i in 0..16 {
                 let a = std::f32::consts::PI * i as f32 / 8.0;

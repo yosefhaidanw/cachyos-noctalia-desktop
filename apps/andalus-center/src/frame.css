@@ -30,19 +30,19 @@ window.background, dialog.background { background-color: var(--canvas); color: v
 }
 .room:dir(rtl) { box-shadow: inset 0 1rem 1.5rem -.75rem var(--in), inset .9rem 0 1.4rem -.9rem var(--in), inset 0 0 0 1px var(--in2), 0 1.5px 0 var(--rim); }
 .room { --warning-color: var(--need-room); --error-color: var(--error-room); --success-color: var(--ok-room); }
-.room button.flat.more-link { color: var(--act-room); }
+.room button.flat.more-link { color: var(--link-room); }
 .room-h { font-size: 1rem; font-weight: 600; }
 .thing-sub { font-size: .875rem; color: var(--ink-2); }
 
 button.ledge, .court .things button {
   border-radius: .5rem; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh);
+  box-shadow: var(--ledge-edge), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh);
 }
 button.ledge, .court .things button { min-height: 2.6rem; padding: 0 1.35rem; font-size: .94rem; font-weight: 600; }
 button.ledge:hover, .court .things button:hover { background: var(--ledge0); }
 button.ledge:active, .court .things button:active { box-shadow: inset 0 2px 4px var(--ledge-sh); }
-.court .things button.suggested-action { background: var(--act); color: var(--act-ink); }
-.court .things button.suggested-action:hover { background: color-mix(in srgb, var(--act) 88%, var(--ink)); }
+.court .things button.suggested-action { background: var(--act-fill); color: var(--act-ink); }
+.court .things button.suggested-action:hover { background: var(--act-hover); }
 
 basin {
   min-height: 3rem; border-radius: .3rem; background-color: color-mix(in srgb, var(--well) 60%, transparent);
@@ -67,8 +67,8 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .court .home-title:dir(rtl) { line-height: .98; }
 .small .court .home-title { font-size: 2.1rem; }
 .court .answer { margin-top: 1rem; }
-.court .answer button { min-height: 2.8rem; padding: 0 1.8rem; border-radius: .5rem; font-weight: 600; background: var(--act); color: var(--act-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh); }
-.court .answer button:hover { background: color-mix(in srgb, var(--act) 88%, var(--ink)); }
+.court .answer button { min-height: 2.8rem; padding: 0 1.8rem; border-radius: .5rem; font-weight: 600; background: var(--act-fill); color: var(--act-ink); box-shadow: var(--act-edge2), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh); }
+.court .answer button:hover { background: var(--act-hover); }
 
 .now { padding: 0 1.75rem; }
 .now-top { min-height: 3.1rem; margin: 0 0 .6rem 0; }
@@ -100,7 +100,7 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .hand flowboxchild { padding: 0; margin: 0; background: none; }
 .hand-door { min-height: 2.6rem; padding: 0 .6rem; margin: 0 -.6rem; background: none; box-shadow: none; border-radius: .45rem; color: var(--ink); font-weight: 400; }
 .hand-door:hover { background-color: var(--subtle); }
-.hand-door glyph { color: var(--act-room); margin: 0 .9rem 0 0; }
+.hand-door glyph { color: var(--sign-room); margin: 0 .9rem 0 0; }
 .hand-door:dir(rtl) glyph { margin: 0 0 0 .9rem; }
 .small .hand-door { margin: 0; }
 .hand > box { margin: 0 0 .3rem 0; }
@@ -117,19 +117,19 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .small .hand-state:dir(rtl) { margin: 0 .6rem 0 0; }
 .hand-choose { padding: 0 1.2rem .6rem 1.2rem; }
 .hand-end { padding: .6rem 1.2rem 1.1rem 1.2rem; }
-.court .answer button.hush { margin: 0 .6rem; padding: 0 1rem; background: none; box-shadow: none; color: var(--act); }
+.court .answer button.hush { margin: 0 .6rem; padding: 0 1rem; background: none; box-shadow: none; color: var(--link); }
 .court .answer button.hush:hover { background: var(--subtle); }
 .begin button.put-away { min-width: 2.2rem; min-height: 2.2rem; padding: 0; margin: -.4rem -.6rem; background: none; box-shadow: none; color: var(--ink-2); }
 .begin button.put-away:hover { background: var(--subtle); color: var(--ink); }
 .small .begin button.put-away { margin: 0; }
 .small .begin-lines { padding: 0 2.4rem 0 0; }
 .small .begin-lines:dir(rtl) { padding: 0 0 0 2.4rem; }
-.rec-does { font-size: .82rem; font-weight: 600; color: #125763; }
+.rec-does { font-size: .82rem; font-weight: 600; color: var(--ledge-sign); }
 .court .home-title.second { font-size: 1.6rem; margin-top: .6rem; }
 .court .home-sub { font-size: 1.125rem; color: var(--ink-2); margin: .3rem 0 0 0; }
 .things { margin-top: 1.1rem; }
 .thing { padding: .4rem 0; }
-.thing > glyph { color: var(--act); margin-right: 1rem; }
+.thing > glyph { color: var(--sign); margin-right: 1rem; }
 .thing:dir(rtl) > glyph { margin-right: 0; margin-left: 1rem; }
 .thing-title { font-size: 1.125rem; }
 .court .things button { min-width: 6.2rem; margin: 0 0 0 1rem; }
@@ -139,7 +139,7 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .small .thing-title { font-size: 1rem; }
 .small .court .things button { min-height: 2.3rem; }
 .court .more-link { margin: .5rem -.7rem 0 -.7rem; }
-.more-link { color: var(--act); font-weight: 600; font-size: .94rem; padding: 0 .7rem; min-height: 2.2rem; border-radius: .45rem; }
+.more-link { color: var(--link); font-weight: 600; font-size: .94rem; padding: 0 .7rem; min-height: 2.2rem; border-radius: .45rem; }
 .more-link:hover { background-color: var(--subtle); }
 .small water { min-height: 6.6rem; }
 .small .pg { padding-top: .4rem; padding-bottom: 1rem; }
@@ -157,7 +157,7 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .change button.ledge { min-height: 2.3rem; padding: 0 1rem; }
 .room stage { margin: 0 -1.3rem -1.15rem -1.3rem; min-width: 4rem; min-height: 3rem; }
 button.ledge.rec { min-height: 3.6rem; margin: 0 .45rem .2rem .45rem; padding: 0 .9rem; font-weight: 400; }
-.rec glyph { color: #125763; margin: 0 .8rem 0 0; }
+.rec glyph { color: var(--ledge-sign); margin: 0 .8rem 0 0; }
 .rec:dir(rtl) glyph { margin: 0 0 0 .8rem; }
 .rec-cell { margin: 0 -.6rem .2rem .45rem; }
 .rec-cell:dir(rtl) { margin: 0 .45rem .2rem -.6rem; }
@@ -200,7 +200,7 @@ rail:dir(ltr) { background: linear-gradient(to left, var(--in2), transparent .5r
   background: linear-gradient(var(--room0), var(--room1)); color: var(--ink); font-weight: 600;
   box-shadow: inset 0 .3rem .7rem -.2rem var(--in), inset 0 0 0 1px var(--in2), 0 1px 0 var(--rim);
 }
-.rail-row:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.rail-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .rail-badge {
   min-width: 1.15rem; min-height: 1.15rem; border-radius: .6rem; padding: 0; margin: .15rem 0 0 2.4rem;
   background-color: var(--need); color: var(--need-ink); font-weight: 600; font-size: .75rem;
@@ -219,12 +219,12 @@ rail:dir(ltr) { background: linear-gradient(to left, var(--in2), transparent .5r
 .find-entry { min-height: 48px; border-radius: 24px; padding: 0 16px; font-size: 12pt; background-color: var(--well); box-shadow: none; outline: none; }
 button.dialog-close { min-width: 2.4rem; min-height: 2.4rem; padding: 0; color: var(--ink-2); }
 button.dialog-close:hover { color: var(--ink); }
-.find-entry:focus-within { outline: 2px solid var(--acc); outline-offset: -2px; }
+.find-entry:focus-within { outline: 2px solid var(--focus); outline-offset: -2px; }
 .find-list { background: none; }
 .find-list > row { min-height: 40px; padding: 0 14px; border-radius: 14px; color: var(--ink); }
 .find-list > row:selected { background-color: var(--subtle); color: var(--ink); }
 .find-place { padding: .8rem .85rem .25rem .85rem; color: var(--ink-2); font-size: .85rem; font-weight: 600; }
-.find-place glyph { color: var(--acc); }
+.find-place glyph { color: var(--sign); }
 .find-title { font-weight: 500; }
 .find-sign { color: var(--ink-2); }
 .find-sign .monogram, .find-sign .font-bubble { font-size: 9pt; border-radius: 6px; }
@@ -241,7 +241,7 @@ button.dialog-close:hover { color: var(--ink); }
 .boxed-list > row:last-child { border-bottom: none; }
 /* one list in parts (column::split) */
 .boxed-list > row.activatable:hover { background-color: var(--subtle); border-radius: 14px; }
-.boxed-list > row:focus-visible { outline: 2.5px solid var(--acc); outline-offset: -2px; border-radius: 14px; }
+.boxed-list > row:focus-visible { outline: 2.5px solid var(--focus); outline-offset: -2px; border-radius: 14px; }
 row > .header > .title > .title, row label.title { font-weight: 600; }
 row label.subtitle { color: var(--ink-2); opacity: 1; font-size: var(--fs-meta); }
 preferencesgroup > box > .header h2, preferencesgroup .heading { font-size: var(--fs-title); font-weight: 600; }
@@ -256,25 +256,25 @@ preferencesgroup .body { color: var(--ink-2); opacity: 1; }
 
 /* buttons: round ends; one filled one at most */
 button.nav-button, button.pill, button.text-button:not(.flat):not(.rail-row):not(.find-button) { border-radius: .5rem; padding: 0 18px; min-height: 40px; font-weight: 600; }
-.boxed-list button.text-button:not(.flat):not(.ledge):not(.suggested-action):not(.destructive-action), .room button.text-button:not(.flat):not(.ledge):not(.basket-go):not(.suggested-action):not(.destructive-action) { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 2px 0 var(--ledge-sh); }
+.boxed-list button.text-button:not(.flat):not(.ledge):not(.suggested-action):not(.destructive-action), .room button.text-button:not(.flat):not(.ledge):not(.basket-go):not(.suggested-action):not(.destructive-action) { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: var(--ledge-low); }
 .boxed-list button.text-button:not(.flat):not(.ledge):not(.suggested-action):not(.destructive-action):hover, .room button.text-button:not(.flat):not(.ledge):not(.basket-go):not(.suggested-action):not(.destructive-action):hover { background: var(--ledge0); }
 button.suggested-action, button.image-text-button { border-radius: .5rem; min-height: 38px; padding: 0 18px; }
-button.suggested-action { background-color: var(--acc); color: var(--acc-ink); box-shadow: none; }
+button.suggested-action { background-color: var(--act-fill); color: var(--acc-ink); box-shadow: none; }
 button.destructive-action { background-color: var(--error-color); color: var(--canvas); }
 switch { background-color: var(--track); }
-switch:checked { background-color: var(--acc); }
+switch:checked { background-color: var(--act-fill); }
 switch:checked > slider { background-color: var(--acc-ink); }
-checkbutton check:checked, checkbutton radio:checked { background-color: var(--acc); color: var(--acc-ink); }
-button:focus-visible, switch:focus-visible, checkbutton:focus-visible { outline: 2.5px solid var(--acc); outline-offset: 2px; }
+checkbutton check:checked, checkbutton radio:checked { background-color: var(--act-fill); color: var(--acc-ink); }
+button:focus-visible, switch:focus-visible, checkbutton:focus-visible { outline: 2.5px solid var(--focus); outline-offset: 2px; }
 progressbar > trough, levelbar > trough { background-color: var(--track); }
-progressbar > trough > progress, levelbar > trough > block.filled { background-color: var(--acc); }
+progressbar > trough > progress, levelbar > trough > block.filled { background-color: var(--act-fill); }
 .actionbar-bottom { background: none; padding: 12px 24px; }
 .log-view, .log-view text { background-color: var(--well); }
 popover > contents { border-radius: 18px; }
-statuspage image.icon { color: var(--acc); opacity: .7; }
+statuspage image.icon { color: var(--sign); opacity: .7; }
 
 entry { border-radius: 21px; min-height: 40px; padding: 0 14px; background-color: var(--well); }
-entry:focus-within { outline: 2px solid var(--acc); outline-offset: -2px; }
+entry:focus-within { outline: 2px solid var(--focus); outline-offset: -2px; }
 
 .need-title { font-weight: 600; font-size: 12.25pt; }
 .need-sub { color: var(--ink-2); font-size: 10.5pt; }
@@ -297,10 +297,10 @@ entry:focus-within { outline: 2px solid var(--acc); outline-offset: -2px; }
 .doors > .door:not(:first-child) { margin-top: .7rem; }
 button.door { padding: .55rem 1.1rem; font-weight: 400; color: var(--ink); min-height: 0; }
 button.door:not(.ledge):hover, button.door.lit { background: linear-gradient(var(--subtle), var(--subtle)), var(--room); }
-.door-head > glyph { color: var(--act); margin: 0 .55rem 0 0; }
+.door-head > glyph { color: var(--sign); margin: 0 .55rem 0 0; }
 .door-head:dir(rtl) > glyph { margin: 0 0 0 .55rem; }
 .door-head > glyph:last-child { color: var(--ink-2); margin: 0 .3rem; }
-.chip-n { min-width: 1.5rem; min-height: 1.5rem; border-radius: .75rem; margin: 0 .55rem 0 0; background-color: var(--act); color: var(--act-ink); font-size: .85rem; font-weight: 700; }
+.chip-n { min-width: 1.5rem; min-height: 1.5rem; border-radius: .75rem; margin: 0 .55rem 0 0; background-color: var(--act-fill); color: var(--act-ink); font-size: .85rem; font-weight: 700; }
 .chip-n:dir(rtl) { margin: 0 0 0 .55rem; }
 .chip-n.hot { background-color: var(--need); color: var(--need-ink); }
 .door-n { font-size: 2.1rem; font-weight: 600; font-feature-settings: "tnum"; }
@@ -333,7 +333,7 @@ button.door.low { padding: .5rem .9rem; }
 levelbar.heat trough, levelbar.use trough { min-height: 8px; border-radius: 4px; background-color: var(--track); padding: 0; }
 levelbar.heat block, levelbar.use block { min-height: 8px; border-radius: 4px; border: none; }
 levelbar.heat block.filled { background-color: var(--hot); }
-levelbar.use block.filled { background-color: var(--acc); }
+levelbar.use block.filled { background-color: var(--act-fill); }
 levelbar.heat block.empty, levelbar.use block.empty { background: none; }
 .ground-now { background-color: var(--ground); }
 
@@ -341,7 +341,7 @@ levelbar.heat block.empty, levelbar.use block.empty { background: none; }
 .way-row {
   padding: .5rem .9rem; margin: .5rem 0 0 0; border-radius: .5rem; min-height: 2.6rem; font-weight: 400;
   background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh);
+  box-shadow: var(--ledge-edge), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh);
 }
 .way-row:hover { background: var(--ledge0); }
 .way-row .need-title { font-size: 1rem; }
@@ -387,11 +387,11 @@ tile.found { box-shadow: 0 0 0 3px var(--need); }
 button.card-face { padding: 0; margin: 0; min-height: 0; min-width: 0; border: none; background: none; box-shadow: none; border-radius: .5rem .5rem 0 0; font-weight: 400; color: var(--ink); }
 button.card-face:hover { background-color: var(--subtle); }
 button.card-face:focus-visible { outline: none; }
-tile.ring { outline: 2.5px solid var(--acc); outline-offset: -2.5px; }
+tile.ring { outline: 2.5px solid var(--focus); outline-offset: -2.5px; }
 .card-name { font-size: .94rem; font-weight: 600; padding: .45rem .75rem 0 .75rem; }
 .card-line { font-size: .88rem; color: var(--ink-2); padding: .1rem .75rem 0 .75rem; }
 .card-foot { padding: .1rem .75rem .5rem .75rem; min-height: 1.6rem; }
-.card-foot glyph { color: var(--act); margin: 0 .35rem 0 0; }
+.card-foot glyph { color: var(--sign); margin: 0 .35rem 0 0; }
 .card-foot:dir(rtl) glyph { margin: 0 0 0 .35rem; }
 .card-foot glyph:last-child { margin: 0; }
 .card-word { font-size: .84rem; font-weight: 600; }
@@ -413,8 +413,8 @@ switch.sw {
   min-width: 2.9rem; min-height: 1.55rem; padding: 0; border-radius: .4rem; background: var(--room0);
   box-shadow: inset 0 3px 6px -2px var(--in), inset 0 0 0 1px var(--in2), 0 1px 0 var(--rim);
 }
-switch.sw > slider { min-width: 1.15rem; min-height: 1.15rem; margin: .2rem; border-radius: .25rem; background: linear-gradient(var(--ledge0), var(--ledge1)); box-shadow: 0 1px 2px var(--ledge-sh); }
-switch.sw:checked { background: var(--act); }
+switch.sw > slider { min-width: 1.15rem; min-height: 1.15rem; margin: .2rem; border-radius: .25rem; background: linear-gradient(var(--knob0), var(--knob1)); box-shadow: 0 1px 2px var(--ledge-sh); }
+switch.sw:checked { background: var(--act-fill); }
 switch.sw.waits { background: none; box-shadow: inset 0 0 0 2px var(--act); }
 switch.sw.waits > slider { box-shadow: 0 0 0 1.5px var(--act); }
 .small switch.sw { min-width: 2.5rem; min-height: 1.4rem; }
@@ -425,13 +425,13 @@ switch.sw.waits > slider { box-shadow: 0 0 0 1.5px var(--act); }
 .actionbar-bottom.waits {
   margin: 0 1.75rem 1.1rem 1.75rem; padding: .55rem 1.2rem; border-radius: .5rem; min-height: 2.6rem;
   background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh);
+  box-shadow: var(--ledge-edge), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh);
 }
 .waits .step-counter { margin: 0; color: var(--ledge-ink2); font-size: .94rem; }
 .waits button.more-link { color: var(--ledge-ink); }
-.waits button.nav-button { background: #125763; color: #fffaf0; min-height: 2.3rem; }
-.waits button.nav-button:hover { background: #0e4853; }
-.waits button:focus-visible { outline-color: #125763; }
+.waits button.nav-button { background: var(--ledge-act); color: var(--ledge-act-ink); min-height: 2.3rem; }
+.waits button.nav-button:hover { background: var(--ledge-act-hover); }
+.waits button:focus-visible { outline-color: var(--ledge-word); }
 
 /* (the frame of a chosen card lies outside of it: room for it where the shelf is cut off) */
 scrolledwindow.shelf-in { margin: 0 -.2rem; }
@@ -439,12 +439,12 @@ scrolledwindow.shelf-in > viewport > shelf { margin: 0; }
 .look-court { padding: 0 .2rem; }
 
 /* the look */
-.card-sign { color: var(--act-ink); background: var(--act); border-radius: 50%; padding: .2rem; box-shadow: 0 0 0 1.5px var(--room1); }
+.card-sign { color: var(--act-ink); background: var(--act-fill); border-radius: 50%; padding: .2rem; box-shadow: 0 0 0 1.5px var(--room1); }
 tile.now { padding: 0; box-shadow: inset 0 0 0 1.5px var(--act), 0 1.5px 0 var(--rim); }
 tile.now.picked { box-shadow: 0 0 0 2px var(--act); }
 tile.tried { box-shadow: 0 0 0 2px var(--ink-2); }
 /* (how a look stands: under its name, or on the picture where a card is narrow) */
-.card-state { color: var(--act-ink); background: var(--act); border-radius: .8rem; padding: .1rem .5rem .15rem .5rem; box-shadow: 0 0 0 1.5px var(--room1); font-size: .78rem; font-weight: 600; }
+.card-state { color: var(--act-ink); background: var(--act-fill); border-radius: .8rem; padding: .1rem .5rem .15rem .5rem; box-shadow: 0 0 0 1.5px var(--room1); font-size: .78rem; font-weight: 600; }
 .card-stand { margin: -.35rem .7rem .35rem .7rem; font-size: .8rem; font-weight: 600; color: var(--act-room); }
 .card-stand glyph { margin: 0 .3rem 0 0; }
 .card-stand:dir(rtl) glyph { margin: 0 0 0 .3rem; }
@@ -481,7 +481,7 @@ tile.tried { box-shadow: 0 0 0 2px var(--ink-2); }
 .app-row { border-bottom: 1px solid var(--in2); padding: .15rem 0; }
 .app-row.found { box-shadow: 0 0 0 2.5px var(--need); border-radius: .4rem; }
 button.ledge.app-add { min-width: 2.35rem; min-height: 2.35rem; padding: 0; margin: 0 .35rem; }
-button.ledge.app-add.on { background: var(--act); color: var(--act-ink); box-shadow: 0 2px 0 var(--ledge-sh); }
+button.ledge.app-add.on { background: var(--act-fill); color: var(--act-ink); box-shadow: 0 2px 0 var(--ledge-sh); }
 button.app-add glyph { margin: 0; }
 button.more-link.on { color: var(--need); }
 .room button.flat.more-link.on { color: var(--need-room); }
@@ -490,8 +490,8 @@ button.ledge.door { padding: .4rem .9rem; font-weight: 400; min-height: 3rem; }
 .door .need-title, .set .need-title { font-size: 1.02rem; color: var(--ledge-ink); }
 .door .need-sub, .set .need-sub { font-size: .86rem; color: var(--ledge-ink2); }
 .basket-sub { font-size: .92rem; color: var(--ink-2); margin: .1rem 0 .7rem 0; }
-button.basket-go { background: var(--act); color: var(--act-ink); min-height: 2.7rem; border-radius: .45rem; font-weight: 600; margin: .5rem 0 .2rem 0; box-shadow: 0 2px 0 var(--ledge-sh); }
-button.basket-go:hover { background: color-mix(in srgb, var(--act) 88%, var(--ink)); }
+button.basket-go { background: var(--act-fill); color: var(--act-ink); min-height: 2.7rem; border-radius: .45rem; font-weight: 600; margin: .5rem 0 .2rem 0; box-shadow: 0 2px 0 var(--ledge-sh); }
+button.basket-go:hover { background: var(--act-hover); }
 button.ledge.set { padding: .7rem 1rem; margin: 0 0 .75rem 0; font-weight: 400; }
 shelf button.ledge.set { margin: 0; }
 .about-names { margin: 0 1rem; }
@@ -513,7 +513,7 @@ shelf button.ledge.set { margin: 0; }
 .key-row:dir(rtl) .caps { margin: 0 .6rem 0 0; }
 .cap {
   min-width: 1.1rem; min-height: 1.4rem; padding: 0 .42rem; margin: 0 0 2px .25rem; border-radius: .3rem; font-size: .78rem; font-weight: 600;
-  background: linear-gradient(var(--ledge0), var(--ledge1)); color: #2b1d12; box-shadow: 0 2px 0 var(--ledge-sh), inset 0 1px 0 rgba(255,255,255,.4);
+  background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: var(--ledge-low), inset 0 1px 0 rgba(255,255,255,.4);
 }
 .small .keys { padding: .45rem 1rem .5rem 1rem; }
 .small .key-cols > *:not(:last-child) { margin: 0 1rem 0 0; }
@@ -537,7 +537,7 @@ button.kb-colour:checked { background: none; box-shadow: 0 0 0 2.5px var(--act);
 .about-it { padding: 1.3rem 1.5rem 1.2rem 1.5rem; }
 .about-pic { border-radius: .4rem; }
 .about-title { font-size: 1.5rem; font-weight: 600; margin: .8rem 0 0 0; }
-.about-rec { color: var(--act); font-weight: 600; font-size: .92rem; }
+.about-rec { color: var(--sign); font-weight: 600; font-size: .92rem; }
 .about-it .tw-details { margin-top: .5rem; }
 .about-end { margin-top: 1.1rem; }
 
@@ -551,7 +551,7 @@ button.kb-colour:checked { background: none; box-shadow: 0 0 0 2.5px var(--act);
 .prop-box .line-box { margin: .35rem 0 0 0; padding: .5rem .5rem .5rem 1rem; min-height: 2.6rem; }
 .prop-box .lo-cmd { font-size: 1rem; }
 .prop-box .line-box button { margin: 0 0 0 .8rem; }
-.nth { min-width: 1.45rem; min-height: 1.45rem; border-radius: .73rem; background: var(--act); color: var(--act-ink); font-size: .82rem; font-weight: 700; }
+.nth { min-width: 1.45rem; min-height: 1.45rem; border-radius: .73rem; background: var(--act-fill); color: var(--act-ink); font-size: .82rem; font-weight: 700; }
 .line-step { margin: 0 .5rem; font-size: .94rem; color: var(--ink-2); }
 .opt { min-height: 2.7rem; padding: .2rem 0; border-bottom: 1px solid var(--in2); }
 .opt-name { font-size: 1rem; font-weight: 600; }
@@ -562,7 +562,7 @@ button.kb-colour:checked { background: none; box-shadow: 0 0 0 2.5px var(--act);
 .small .opt { min-height: 2.6rem; padding: .15rem 0; }
 .small .opt-name { font-size: .92rem; }
 .small .opt-what { font-size: .8rem; }
-.opt dropdown > button { min-height: 2.1rem; border-radius: .4rem; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 2px 0 var(--ledge-sh); }
+.opt dropdown > button { min-height: 2.1rem; border-radius: .4rem; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: var(--ledge-low); }
 button.room-end { margin: 1rem 0 .2rem 0; }
 
 /* ---------- troubleshoot ---------- */
@@ -589,16 +589,16 @@ togglebutton.when, button.when {
 }
 button.when:dir(rtl) { padding: .3rem .4rem .3rem .9rem; }
 button.when:hover { background: var(--subtle); }
-button.when:checked { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh); }
+button.when:checked { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: var(--ledge-edge), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh); }
 button.when:checked .need-sub { color: var(--ledge-ink2); }
 .when .need-title { font-size: 1.05rem; }
 .when .need-sub { font-size: .88rem; }
 .when.undone .need-title { font-weight: 400; }
 button.when:checked .card-word.quiet { color: var(--ledge-ink2); }
-.when-sign { margin: 0 .75rem 0 .2rem; color: var(--act); }
+.when-sign { margin: 0 .75rem 0 .2rem; color: var(--sign); }
 .when.undone .when-sign { opacity: .55; }
 .when-sign:dir(rtl) { margin: 0 .2rem 0 .75rem; }
-button.when:checked .when-sign { color: #125763; }
+button.when:checked .when-sign { color: var(--ledge-sign); }
 .when-at { margin: 0 .9rem; }
 .when-open { padding: .2rem 1rem .8rem 1rem; }
 .when-foot { margin: .5rem 0; }
@@ -656,7 +656,7 @@ basin.through { min-height: 2.4rem; margin: .8rem 0 1rem 0; }
 togglebutton.answer, button.answer {
   border-radius: .6rem; min-height: 5.4rem; padding: .7rem 1.2rem; font-weight: 400;
   background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh);
+  box-shadow: var(--ledge-edge), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh);
 }
 button.answer:hover { background: var(--ledge0); }
 button.answer:checked { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 0 0 3px var(--act), 0 9px 16px -6px var(--ledge-sh); }
@@ -682,7 +682,7 @@ label.ask-next { margin: .4rem 0 .7rem 0; }
 button.pick {
   border-radius: .6rem; padding: .5rem; font-weight: 400;
   background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh);
+  box-shadow: var(--ledge-edge), 0 2px 0 var(--ledge-sh);
 }
 button.pick:hover { background: var(--ledge0); }
 button.pick:checked { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 0 0 3px var(--act); }
@@ -692,9 +692,11 @@ button.pick:checked { background: linear-gradient(var(--ledge0), var(--ledge1));
 .little > box { min-height: 5.6rem; }
 .little > .day { background: linear-gradient(120deg, #fff3da 45%, #dcc1a6 60%); }
 .little > .night { background: linear-gradient(120deg, #33446b 45%, #131c30 60%); }
+.little > .ember { background: linear-gradient(120deg, #4a1216 45%, #0a0a0c 46%); }
 .little-room { margin: 1.2rem 1rem 2.4rem 1rem; border-radius: .25rem; }
 .day > .little-room { background: #c9a98f; }
 .night > .little-room { background: #2a1d12; }
+.ember > .little-room { background: #1b1b1e; border-bottom: 2px solid #d8222a; }
 .know glyph { margin: .05rem .8rem 0 0; color: var(--ink-2); }
 .know:dir(rtl) glyph { margin: .05rem 0 0 .8rem; }
 .about-logo { margin: 0 .9rem .4rem 0; }

@@ -43,6 +43,7 @@ struct Stone {
 
 const DAY: Stone = Stone { top: "#f0dfca", foot: "#d9c2a9", edge: "#a58569", deep: "#8f7259", wall: "#c5aa91", glint: "rgba(255, 252, 244, 0.95)", beam: [0.42, 0.17], net: 0.42 };
 const NIGHT: Stone = Stone { top: "#37475f", foot: "#232f44", edge: "#0b111b", deep: "#0a0f18", wall: "#1b2536", glint: "rgba(176, 202, 240, 0.34)", beam: [0.10, 0.09], net: 0.26 };
+const EMBER: Stone = Stone { top: "#242428", foot: "#17171a", edge: "#000000", deep: "#050506", wall: "#101012", glint: "rgba(255, 255, 255, 0.20)", beam: [0.035, 0.03], net: 0.10 };
 
 /// What a basin says.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -223,7 +224,7 @@ pub struct Fill {
 }
 
 fn stone() -> &'static Stone {
-    if adw::StyleManager::default().is_dark() { &NIGHT } else { &DAY }
+    theme::look().of([&DAY, &NIGHT, &EMBER])
 }
 
 /// A raised stone; its front edge is within `r`, the lowest [`FRONT`] rem.
@@ -235,8 +236,8 @@ fn stone() -> &'static Stone {
 pub fn slab(sn: &gtk::Snapshot, b: &graphene::Rect, beam: &Beam) {
     let (r, k) = (unit(), stone());
     let front = FRONT * r;
-    let body = gsk::RoundedRect::from_rect(rect(b.x(), b.y(), b.width(), b.height() - front), 0.7 * r);
-    let edge = gsk::RoundedRect::from_rect(rect(b.x(), b.y() + front * 0.6, b.width(), b.height() - front), 0.7 * r);
+    let body = gsk::RoundedRect::from_rect(rect(b.x(), b.y(), b.width(), b.height() - front), 0.7 * r * theme::look().corner() as f32);
+    let edge = gsk::RoundedRect::from_rect(rect(b.x(), b.y() + front * 0.6, b.width(), b.height() - front), 0.7 * r * theme::look().corner() as f32);
     sn.append_outset_shadow(&edge, &theme::rgba(theme::now().dim), 0.0, 0.45 * r, -0.25 * r, 1.3 * r);
     sn.push_rounded_clip(&edge);
     sn.append_color(&theme::rgba(k.edge), edge.bounds());
@@ -304,7 +305,7 @@ pub fn graph(sn: &gtk::Snapshot, b: &graphene::Rect, lines: &[Wave], span: f64, 
 /// The hollow in the stone, with what `inside` draws between its wall and its shade.
 fn carved(sn: &gtk::Snapshot, b: &graphene::Rect, hover: bool, beam: &Beam, inside: impl FnOnce(&gtk::Snapshot)) {
     let (r, t, k) = (unit(), theme::now(), stone());
-    let round = gsk::RoundedRect::from_rect(*b, 0.34 * r);
+    let round = gsk::RoundedRect::from_rect(*b, 0.34 * r * theme::look().corner() as f32);
     // its lower edge catches the light
     sn.append_outset_shadow(&round, &theme::rgba(k.glint), 0.0, (0.1 * r).max(1.0), 0.0, 0.0);
     sn.push_rounded_clip(&round);

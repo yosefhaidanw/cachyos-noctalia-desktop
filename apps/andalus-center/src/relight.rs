@@ -5,7 +5,8 @@
 //! (`sunset`) and each soft shadow bent as the light stands. No stylesheet is worked out again, nothing
 //! is laid out, and at no moment do two pictures lie over each other: letters are drawn once, in one
 //! colour. What the page does meanwhile (a new reading, a button pressed) is in the next moment.
-use crate::sunset::{self, Cast, Way};
+use crate::sunset::{self, Cast, Tone, Way};
+use crate::theme::Look;
 use gtk::gdk::RGBA;
 use gtk::glib::translate::ToGlibPtr;
 use gtk::prelude::*;
@@ -42,6 +43,8 @@ struct Line {
 
 struct Soft {
     outline: RoundedRect,
+    /// its place in the old look, where it was another one
+    was: Option<(RoundedRect, [f32; 4])>,
     color: C,
     dx: f32,
     dy: f32,
@@ -55,7 +58,8 @@ enum Op {
     Keep(RenderNode),
     Group(Vec<Rc<Op>>),
     Clip(Rc<Op>, graphene::Rect),
-    Round(Rc<Op>, RoundedRect),
+    /// (as it is, and as it was where the corners were others)
+    Round(Rc<Op>, RoundedRect, Option<RoundedRect>),
     Move(Rc<Op>, gsk::Transform),
     /// (by day, by night)
     Fade(Rc<Op>, f32, f32),
@@ -63,7 +67,7 @@ enum Op {
     Line(graphene::Rect, Line),
     Glow(graphene::Rect, graphene::Point, [f32; 4], Vec<(f32, C)>),
     Shadow(Soft),
-    Border(RoundedRect, [f32; 4], [C; 4]),
+    Border(RoundedRect, Option<RoundedRect>, [f32; 4], [C; 4]),
     Text(pango::Font, pango::GlyphString, C, graphene::Point),
     Fill(Rc<Op>, gsk::Path, gsk::FillRule),
     Stroke(Rc<Op>, gsk::Path, gsk::Stroke),
@@ -92,6 +96,7 @@ enum Was {
 pub struct Moment {
     /// how far the night is (0..1)
     pub p: f64,
+    pub tone: Tone,
     pub cast: Cast,
 }
 
@@ -109,7 +114,7 @@ pub struct Relight {
     renderer: Option<gsk::Renderer>,
     /// the window in its old look (none: only the light moves)
     old: Was,
-    /// the new look is the night
+    /// the new look is the darker one ("the night" below, whichever two they are)
     dark: bool,
     known: HashMap<(usize, usize), Known>,
     round: u32,
@@ -148,6 +153,20 @@ fn near(a: &graphene::Rect, b: &graphene::Rect) -> bool {
     [(a.x(), b.x()), (a.y(), b.y()), (a.width(), b.width()), (a.height(), b.height())].iter().all(|(a, b)| (a - b).abs() < 1.0)
 }
 
+/// The same outline with other corners, `t` of the way from `a` to `b`.
+fn between(a: &RoundedRect, b: &RoundedRect, t: f32) -> RoundedRect {
+    let m = |x: f32, y: f32| x + (y - x) * t;
+    let (ca, cb) = (a.corner(), b.corner());
+    let c = |i: usize| graphene::Size::new(m(ca[i].width(), cb[i].width()), m(ca[i].height(), cb[i].height()));
+    RoundedRect::new(*b.bounds(), c(0), c(1), c(2), c(3))
+}
+
+/// What it was, where only the corners were others.
+fn other(new: &RoundedRect, old: Option<RoundedRect>) -> Option<RoundedRect> {
+    let same = |a: &RoundedRect, b: &RoundedRect| a.corner().iter().zip(b.corner()).all(|(a, b)| (a.width() - b.width()).abs() < 0.05 && (a.height() - b.height()).abs() < 0.05);
+    old.filter(|o| near(o.bounds(), new.bounds()) && !same(o, new))
+}
+
 fn light(c: &RGBA) -> f64 {
     sunset::lab(c)[0]
 }
@@ -163,10 +182,11 @@ fn is_surface(n: &RenderNode) -> bool {
 }
 
 impl Relight {
-    /// `old`: the window as it was before the colours changed, if they do.
-    pub fn new(old: Option<RenderNode>, dark: bool, renderer: Option<gsk::Renderer>, scale: f32) -> Relight {
-        let names = if old.is_some() { crate::theme::pairs().into_iter().map(|(ink, d, n)| if dark { ((ink, bits(&n)), d) } else { ((ink, bits(&d)), n) }).collect() } else { HashMap::new() };
+    /// `old`: the window as it was before the colours changed, if they do; `looks`: from which to which.
+    pub fn new(old: Option<RenderNode>, looks: [Look; 2], renderer: Option<gsk::Renderer>, scale: f32) -> Relight {
+        let names = if old.is_some() { crate::theme::pairs(looks[0], looks[1]).into_iter().map(|(ink, was, is)| ((ink, bits(&is)), was)).collect() } else { HashMap::new() };
         let old = old.map_or(Was::Same, Was::Node);
+        let dark = looks[1] > looks[0];
         Relight { renderer, old, dark, known: HashMap::new(), round: 0, colours: vec![], places: HashMap::new(), now: vec![], names, before: HashMap::new(), scale, steady: false, p: 0.0, pictures: HashMap::new(), may: 0, waits: false, first: HashMap::new() }
     }
 
@@ -197,7 +217,7 @@ impl Relight {
         let clip = live.bounds();
         let op = self.read(live, &was, Some(clip));
         self.now.clear();
-        self.now.extend(self.colours.iter().map(|(w, d, n)| sunset::colour(*w, d, n, m.p)));
+        self.now.extend(self.colours.iter().map(|(w, d, n)| sunset::colour(*w, d, n, m.p, m.tone)));
         if self.waits {
             self.known.clear();
         } else {
@@ -325,6 +345,8 @@ impl Relight {
         // what it was, if it was something of this kind; a list with one thing in it is that thing
         let old = match was {
             Was::Node(o) if o.node_type() == kind => Some(o.clone()),
+            // (it was on its way already, from a third look: two pictures over each other)
+            Was::Node(o) if o.node_type() == Kind::CrossFadeNode && matches!(kind, Kind::TextureNode | Kind::TextureScaleNode | Kind::CairoNode) => Some(o.clone()),
             Was::Node(o) if kind == Kind::ContainerNode => Some(gsk::ContainerNode::new(std::slice::from_ref(o)).upcast()),
             Was::Node(o) if o.node_type() == Kind::ContainerNode => {
                 as_::<gsk::ContainerNode>(o).and_then(|c| (0..c.n_children()).map(|i| c.child(i)).find(|x| x.node_type() == kind && near(&x.bounds(), &live.bounds())))
@@ -386,7 +408,7 @@ impl Relight {
             }
             Kind::RoundedClipNode => {
                 let (n, o) = pair!(gsk::RoundedClipNode);
-                around!(self.below(n.child(), o.map(gsk::RoundedClipNode::child), was, clip), |c| Op::Round(c, n.clip()))
+                around!(self.below(n.child(), o.map(gsk::RoundedClipNode::child), was, clip), |c| Op::Round(c, n.clip(), other(&n.clip(), o.map(gsk::RoundedClipNode::clip))))
             }
             Kind::OpacityNode => {
                 let (n, o) = pair!(gsk::OpacityNode);
@@ -436,7 +458,9 @@ impl Relight {
                     return Op::Keep(live.clone());
                 }
                 let color = self.colour(Way::Plain, n.color(), o.map(gsk::InsetShadowNode::color), was);
-                Op::Shadow(Soft { outline: n.outline(), color, dx: n.dx(), dy: n.dy(), spread: n.spread(), blur: n.blur_radius(), inside: true })
+                let new = [n.dx(), n.dy(), n.spread(), n.blur_radius()];
+                let was = o.map(|o| (o.outline(), [o.dx(), o.dy(), o.spread(), o.blur_radius()])).filter(|(r, w)| near(r.bounds(), n.outline().bounds()) && (*w != new || other(&n.outline(), Some(*r)).is_some()));
+                Op::Shadow(Soft { outline: n.outline(), was, color, dx: n.dx(), dy: n.dy(), spread: n.spread(), blur: n.blur_radius(), inside: true })
             }
             Kind::OutsetShadowNode => {
                 let (n, o) = pair!(gsk::OutsetShadowNode);
@@ -444,7 +468,9 @@ impl Relight {
                     return Op::Keep(live.clone());
                 }
                 let color = self.colour(Way::Plain, n.color(), o.map(gsk::OutsetShadowNode::color), was);
-                Op::Shadow(Soft { outline: n.outline(), color, dx: n.dx(), dy: n.dy(), spread: n.spread(), blur: n.blur_radius(), inside: false })
+                let new = [n.dx(), n.dy(), n.spread(), n.blur_radius()];
+                let was = o.map(|o| (o.outline(), [o.dx(), o.dy(), o.spread(), o.blur_radius()])).filter(|(r, w)| near(r.bounds(), n.outline().bounds()) && (*w != new || other(&n.outline(), Some(*r)).is_some()));
+                Op::Shadow(Soft { outline: n.outline(), was, color, dx: n.dx(), dy: n.dy(), spread: n.spread(), blur: n.blur_radius(), inside: false })
             }
             // (everything below has nothing that the light's place changes)
             _ if still => Op::Keep(live.clone()),
@@ -479,7 +505,7 @@ impl Relight {
             Kind::BorderNode => {
                 let (n, o) = pair!(gsk::BorderNode);
                 let c = std::array::from_fn(|i| self.colour(Way::Plain, n.colors()[i], o.map(|o| o.colors()[i]), was));
-                Op::Border(n.outline(), *n.widths(), c)
+                Op::Border(n.outline(), other(&n.outline(), o.map(gsk::BorderNode::outline)), *n.widths(), c)
             }
             Kind::TextNode => {
                 let (n, o) = pair!(gsk::TextNode);
@@ -593,6 +619,8 @@ impl Relight {
         let c = |i: &C| &self.now[*i];
         let stops = |l: &[(f32, C)]| l.iter().map(|(x, i)| gsk::ColorStop::new(*x, *c(i))).collect::<Vec<_>>();
         let only = |o: &Rc<Op>| self.make(o, m);
+        // how much of the new look is there
+        let there = sunset::fallen(if self.dark { m.p } else { 1.0 - m.p }) as f32;
         Some(match op {
             Op::Nothing => return None,
             Op::Keep(n) => n.clone(),
@@ -601,7 +629,7 @@ impl Relight {
                 gsk::ContainerNode::new(&l).upcast()
             }
             Op::Clip(o, r) => gsk::ClipNode::new(only(o)?, r).upcast(),
-            Op::Round(o, r) => gsk::RoundedClipNode::new(only(o)?, r).upcast(),
+            Op::Round(o, r, was) => gsk::RoundedClipNode::new(only(o)?, &was.as_ref().map_or(*r, |w| between(w, r, there))).upcast(),
             Op::Move(o, t) => gsk::TransformNode::new(only(o)?, t).upcast(),
             Op::Fade(o, day, night) => gsk::OpacityNode::new(only(o)?, day + (night - day) * sunset::fallen(m.p) as f32).upcast(),
             Op::Flat(r, i) => gsk::ColorNode::new(c(i), r).upcast(),
@@ -612,16 +640,23 @@ impl Relight {
             }
             Op::Glow(r, at, [h, v, a, b], l) => gsk::RadialGradientNode::new(r, at, *h, *v, *a, *b, &stops(l)).upcast(),
             Op::Shadow(s) => {
-                let (dx, dy, blur, strong) = m.cast.shadow(s.dx, s.dy, s.blur);
+                let mut at = [s.dx, s.dy, s.spread, s.blur];
+                let mut outline = s.outline;
+                if let Some((o, was)) = &s.was {
+                    at = std::array::from_fn(|i| was[i] + (at[i] - was[i]) * there);
+                    outline = between(o, &s.outline, there);
+                }
+                let [dx, dy, spread, blur] = at;
+                let (dx, dy, blur, strong) = m.cast.shadow(dx, dy, blur);
                 let c = c(&s.color);
                 let c = c.with_alpha(c.alpha() * strong);
                 if s.inside {
-                    gsk::InsetShadowNode::new(&s.outline, &c, dx, dy, s.spread, blur).upcast()
+                    gsk::InsetShadowNode::new(&outline, &c, dx, dy, spread, blur).upcast()
                 } else {
-                    gsk::OutsetShadowNode::new(&s.outline, &c, dx, dy, s.spread, blur).upcast()
+                    gsk::OutsetShadowNode::new(&outline, &c, dx, dy, spread, blur).upcast()
                 }
             }
-            Op::Border(o, w, l) => gsk::BorderNode::new(o, w, &std::array::from_fn(|i| *c(&l[i]))).upcast(),
+            Op::Border(o, was, w, l) => gsk::BorderNode::new(&was.as_ref().map_or(*o, |p| between(p, o, there)), w, &std::array::from_fn(|i| *c(&l[i]))).upcast(),
             Op::Text(f, g, i, at) => gsk::TextNode::new(f, g, c(i), at)?.upcast(),
             Op::Fill(o, p, r) => shaped(&only(o)?, |s| s.push_fill(p, *r))?,
             Op::Stroke(o, p, l) => shaped(&only(o)?, |s| s.push_stroke(p, l))?,
@@ -718,8 +753,8 @@ mod tests {
     #[test]
     fn a_picture_painted_again_on_the_way_does_not_go_back() {
         let (old, day, again) = (painted(20), painted(230), painted(231));
-        let mut r = Relight::new(Some(old.clone()), false, None, 1.0);
-        let at = |p: f64| Moment { p, cast: sunset::cast(sunset::now(), false) };
+        let mut r = Relight::new(Some(old.clone()), [Look::Night, Look::Day], None, 1.0);
+        let at = |p: f64| Moment { p, tone: Tone::Sun, cast: sunset::cast(sunset::now(), false) };
         r.draw(&old, at(1.0));
         assert!(night(&r.draw(&day, at(0.8))) > 0.99, "it starts where it comes");
         let before = night(&r.draw(&day, at(0.4)));

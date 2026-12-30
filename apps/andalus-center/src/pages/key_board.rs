@@ -167,7 +167,7 @@ impl Board {
                 text(x + w / 2.0, mid, t, if *row == 0 { 7.0 } else if word { 8.5 } else { 10.0 }, w - 3.0, &c);
             } else {
                 text(x + w * 0.33, mid - 2.5, t, 9.0, w * 0.5, &c);
-                text(x + w * 0.7, mid + 3.0, second, 9.0, w * 0.5, &rgba(if *lit { k.lit_ink } else { "#17707c" }));
+                text(x + w * 0.7, mid + 3.0, second, 9.0, w * 0.5, &rgba(if *lit { k.lit_ink } else { k.acc }));
             }
         }
         sn.restore();
