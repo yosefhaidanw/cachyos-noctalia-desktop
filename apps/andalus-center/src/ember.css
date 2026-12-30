@@ -1,9 +1,9 @@
 /* What only the embers have (theme.rs, Look::Ember): the same rooms and ledges, but told apart by thin
    lines and small steps of grey instead of soft shadows. Everything else comes from the tokens. */
 
-/* a room is a plate with a hairline */
+/* a room is a plate with a hairline. (This sheet lies over all others: a rule here also beats what they
+   say of a chosen or a waiting one, so nothing here is about cards that can be chosen.) */
 .room, .room:dir(rtl), .boxed-list.ts-card { box-shadow: inset 0 0 0 1px var(--in2); }
-tile, button.k-look, button.way { box-shadow: inset 0 0 0 1px var(--in2); }
 
 /* the rail: the place one is in has the red line */
 rail, rail:dir(ltr), rail:dir(rtl) { background: var(--rail); }
