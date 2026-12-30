@@ -884,13 +884,41 @@ never changed; *Start from a copy of a layout* puts a copy of one on your page.
 | add | click a widget in the list (it takes a free place), or drag it out |
 | move | drag, arrow keys (Shift: larger steps); edges and middles meet lines, Alt places freely |
 | size | drag a corner; most widgets keep their shape |
-| options | click a widget: the list turns into its options |
+| options | click a widget: the list turns into its options, in four parts: Content, Text, Colours, Background |
 | one more / remove / order | Ctrl+D / Delete / Page Up, Page Down |
 | the widget underneath | click again on the same place; Ctrl+Tab goes round all of them |
 | undo / redo | Ctrl+Z / Ctrl+Shift+Z |
 | keep and show | **Done** or Ctrl+Enter; Esc asks before it drops changes |
 
 With several screens one page serves them all, and each screen can have a page of its own.
+
+**The look of a widget.** Every widget has the same choices, as far as they mean something for it (`look.rs`):
+
+| Part | Choices |
+|---|---|
+| Text | font, thickness, size, place, digits (123 / ١٢٣), language, shadow |
+| Colours | the text, and what stands out: from a row of colours, or one's own by three sliders or its number |
+| Background | none, faint, glass, light, white, dark, black, or a colour of one's own; how solid; corners; edge |
+
+A colour nobody chose follows the background: words turn dark on a light one, and are at least 4.5 : 1 clear
+on every new background. A chosen colour is left alone. *This font / These colours / This background for
+all widgets* does the same to all widgets of the page, in one step that Ctrl+Z takes back. Choices that
+do nothing at the moment (corners without a background) are there but cannot be used. A page saved before 0.21 looks as
+it did, except where words or lines could hardly be seen, mostly in the light theme.
+
+**Day of the month, Hijri date, prayer times, time gone by, your words, your apps, pictures in turn:**
+
+- *Hijri date* (and *Calendar* in the date): the Umm al-Qura calendar from a table, 1356 to 1500 (`hijri.rs`), with a
+  shift of up to two days for where the month began on another one. Outside the table it says so.
+- *Prayer times* are computed here (`prayer.rs`), for a city of the world clock's list, by the method that is named in
+  the options (Umm al-Qura, Muslim World League, Egypt, Karachi, ISNA, Kuwait, Qatar) and the Asr that was chosen. No
+  network, no place is read. Compared with aladhan.com in six cities on days of all seasons: within 1.5 minutes, its
+  Asr near the equinox within 2.5. A mosque's own table can differ by some minutes.
+- *Your apps* starts what is clicked in a scope of its own, by the name of its desktop file only.
+- *Your words* are what is written in the options, one on each line; none come with it. *Pictures in turn* shows a folder.
+- *Verse of the Quran*, *Clear clock* and *Spaced weekday* are drawn by the Studio too (`ayah.rs`, `more.rs`). The verse is
+  asked for at `api.alquran.cloud`, as Noctalia's plugin does: the number of a verse is sent and nothing else, only while the widget is on
+  the desktop, and what came is kept. Without a network the last ones stay.
 
 **Several pages.** The button with the page's name, at the top of the arranging screen, opens *Your
 pages*: make, rename, duplicate, switch, remove. Removing asks first and keeps the page under *Removed
@@ -937,31 +965,34 @@ world clock knows 85 cities and needs no network.
   pidfd and start time, never the desktop's own parts; *Desktop and system* cannot be pressed. NVIDIA cards are read with
   `nvidia-smi` and have not been tried yet.
 - **Checking its look** (headless compositor): `andalus-desktop render-widgets all 2560x1440 out.png`,
-  `andalus-desktop render-arrange 2560x1440 out.png`.
+  `andalus-desktop render-arrange 2560x1440 out.png`. `render-widgets all:white …` puts all of them on that
+  background; `ANDALUS_ARRANGE_PART=text|colours|background` shows that part of the options. Two tests need a display
+  that is not one's own desktop (`cargo test -p andalus-desktop -- --ignored <name>` in a headless compositor, one at a time):
+  `every_choice_works_and_can_be_undone` presses every control of every widget, `everything_stays_in_its_box` draws
+  each on every background, in both themes and languages, at its size and its smallest.
 
 ### Changing a ready-made layout
 
 Every preset but Canvas can be changed for itself: **Change this layout** under its card (or `E`), Win+Alt+E while it
 is on the desktop, or *Pages* in the arranging screen. Fonts, colours, sizes, places, widgets
-taken off or put on. **Reset this widget** (Ctrl+R) puts one back as the layout was made, **Reset the whole layout…**
+taken off or put on. **Reset** (Ctrl+R) puts one back as the layout was made, **Reset the whole layout…**
 all of it (it asks first), and what was taken off is listed with **Bring back**. A page of one's own has **Clear the page…**
-instead, which asks too; there *Reset this widget* gives the gallery's look and keeps what was written in it.
+instead, which asks too; there *Reset* gives the gallery's look and keeps what was written in it.
 Until the screen is closed Ctrl+Z undoes any of them.
 
 - **The original is never written to.** `edits.rs` keeps only the changes, in
   `~/.config/andalus-desktop/layouts/<id>.toml` (the one before: `.toml.bak`). Without the file the layout is as it
   was made. A widget that was not touched follows updates of the layout.
-- A changed widget of Noctalia's is drawn by the Studio from then on; an untouched one stays as it is. The
-  plugins' widgets (Horizon's weekday, Script's clock, Quran) stay the plugins' and offer what the plugin itself can
-  do (`others.rs`, `PLUGINS`). What hangs on a widget goes with it: a gauge's label, Signature's dark copy.
+- A changed widget of Noctalia's is drawn by the Studio from then on; an untouched one stays as it is. So do
+  the plugins' widgets (Horizon's weekday, Script's clock, Quran; `others.rs`, `twin`): the plugin draws them until
+  something is changed, and again after Reset. Weather stays Noctalia's; its font, colour and card are handed on to it. What hangs on a widget goes with it: a gauge's label, Signature's dark copy.
 
 ### Fonts
 
-Clock, date, note, to-do, countdown, calendar, world clock and day line have a **Font** list
-(`fonts.rs`): the four looks they always had, then every installed font that has digits and letters,
+Every widget with words has a **Font** list (`fonts.rs`): the looks it always had, then every installed font that has digits and letters,
 the ones that suit a clock or a note first. Each name is written in its font, with "12:30" (and
 "أبجد" where it has Arabic) beside it; type to search. 35 free fonts come with
-the Studio (`data/fonts`, 14 of them with Arabic). Clock, date and note also have a **Thickness**.
+the Studio (`data/fonts`, 14 of them with Arabic). All have a **Thickness**.
 The page keeps the font's name (`font`, `weight` in the widget's settings); where it is not
 installed, the widget's usual font is used.
 

@@ -704,9 +704,9 @@ impl Visual {
     }
 
     /// Mirrored rounded bars (bass in the middle), a faint reflection under the baseline and
-    /// small peak caps that fall slowly.
+    /// small peak caps that fall slowly: `caps_in` their colour on the wallpaper; None: the bars', on a background.
     #[allow(clippy::too_many_arguments)]
-    fn draw_bars(&self, snap: &gtk::Snapshot, st: &St, cfg: &Cfg, color: [f64; 3], sx: f64, sy: f64, ease: f64) {
+    fn draw_bars(&self, snap: &gtk::Snapshot, st: &St, cfg: &Cfg, (color, caps_in): ([f64; 3], Option<[f64; 3]>), sx: f64, sy: f64, ease: f64) {
         let nb = st.bands.len().min(st.peaks.len());
         if nb < 4 {
             return;
@@ -754,12 +754,16 @@ impl Visual {
         }
         let top = base - amp;
         // a soft shadow under the bars keeps them readable on bright wallpapers
-        snap.push_blur(10.0 * sy);
-        pills(snap, &bars, &Paint::Plain(gdk::RGBA::new(0.0, 0.0, 0.0, (0.35 * ease) as f32)));
-        snap.pop();
+        // (on a background of their own they are seen without it)
+        if caps_in.is_some() {
+            snap.push_blur(10.0 * sy);
+            pills(snap, &bars, &Paint::Plain(gdk::RGBA::new(0.0, 0.0, 0.0, (0.35 * ease) as f32)));
+            snap.pop();
+        }
         pills(snap, &bars, &Paint::Down(top, base, col(0.95), col(0.55)));
         pills(snap, &refl, &Paint::Down(base, base + amp * 0.32, col(0.22), col(0.0)));
-        pills(snap, &caps, &Paint::Plain(gdk::RGBA::new(1.0, 1.0, 1.0, (0.75 * ease) as f32)));
+        let [r, g, b] = caps_in.unwrap_or(color);
+        pills(snap, &caps, &Paint::Plain(gdk::RGBA::new(r as f32, g as f32, b as f32, (0.75 * ease) as f32)));
     }
 
     fn draw(&self, snap: &gtk::Snapshot) {
@@ -768,10 +772,13 @@ impl Visual {
         if let Some(cfg) = st.cfg.clone().filter(|c| c.clock) {
             let (w, h) = self.canvas();
             let own = own(&cfg.clock_own, &mut st);
-            let mut size = cfg.clock_size;
+            let (mut size, mut down) = (cfg.clock_size, 0.0);
             if let Some((i, l)) = own.as_ref().filter(|o| o.1.back.is_some()) {
                 self.draw_back(snap, 0, i, l, w, h);
-                size *= 0.86;
+                // (a little room at its edges, and the date with the digits in the middle)
+                let dated = i.get("date") != "no";
+                size *= if dated { 0.80 } else { 0.86 };
+                down = if dated { 54.0 * h / 1440.0 * size } else { 0.0 };
             }
             let set = own.as_ref().map(|(i, l)| crate::glassclock::Set::of(i, l)).unwrap_or_default();
             let frame = crate::glassclock::Frame {
@@ -779,7 +786,8 @@ impl Visual {
                 h,
                 s: h / 1440.0 * size,
                 cx: cfg.clock_cx * w / 2560.0,
-                cy: cfg.clock_y * h / 1440.0,
+                cy: cfg.clock_y * h / 1440.0 + down,
+                aside: 0.0,
                 font: &cfg.clock_font,
                 set: &set,
                 color: own.as_ref().filter(|o| !o.0.get("color").is_empty()).map_or(st.color, |o| o.1.color),
@@ -937,7 +945,7 @@ impl Visual {
             text(&ar.to_uppercase(), &format!("Inter Display Medium {}px", fs(15.0)), (5.0 * sy).round() as i32, 1066.0 * sy, 0.62 * a * ease);
         }
 
-        let mut color = st.color;
+        let (mut color, mut caps) = (st.color, Some([1.0; 3]));
         if let Some(i) = &cfg.wave_own {
             let l = look::of(i, st.card.theme.as_ref().unwrap_or(&crate::card::Theme::current()), None);
             // (it comes and goes with the sound: an empty card would lie there all day)
@@ -948,10 +956,16 @@ impl Visual {
             }
             if !i.get("color").is_empty() {
                 color = l.color;
+            } else if l.back.is_some() {
+                // (the colour of the song, as light or dark as it takes to be seen there)
+                color = l.th.tone(color);
+            }
+            if l.back.is_some() {
+                caps = None;
             }
         }
         if cfg.bars {
-            self.draw_bars(snap, &st, &cfg, color, sx, sy, ease);
+            self.draw_bars(snap, &st, &cfg, (color, caps), sx, sy, ease);
             return;
         }
         self.draw_silk(snap, &st, &cfg, color, sx, sy, ease);
@@ -1632,9 +1646,14 @@ pub fn render(id: &str, w: i32, h: i32, wall: PathBuf, out: PathBuf, what: &str)
         .layouts
         .into_iter()
         .find(|l| l.id == id)
-        .ok_or_else(|| format!("no layout '{id}'"))?
+        .ok_or_else(|| format!("no layout '{id}'"))?;
+    // (a preset says it itself; on one's own page it comes from the widgets)
+    let cfg = cfg
         .raw
         .get("visual")
+        .cloned()
+        .or_else(|| crate::page::visual(&cfg, ""))
+        .as_ref()
         .and_then(Cfg::from_toml)
         .ok_or_else(|| format!("layout '{id}' has no visual"))?;
     let app = gtk::Application::builder()

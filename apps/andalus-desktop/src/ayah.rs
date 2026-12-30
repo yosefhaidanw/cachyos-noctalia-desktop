@@ -226,17 +226,22 @@ fn paragraph(p: &Painter, t: &str, font: &str, px: f64, w: f64) -> pango::Layout
     l.set_wrap(pango::WrapMode::WordChar);
     l.set_alignment(pango::Alignment::Center);
     l.set_auto_dir(true);
+    // (Kitab keeps the signs of a pause close to the words; other fonts, Amiri for one, set them so high
+    // that they would lie in the line above)
+    if font == NASKH && !p.own.family.is_empty() {
+        l.set_line_spacing(1.5);
+    }
     l
 }
 
-/// As large as `px`, or as much smaller as it takes to be there whole.
-fn whole(p: &Painter, t: &str, font: &str, mut px: f64, w: f64, h: f64) -> pango::Layout {
+/// As large as `px`, or as much smaller as it takes to be there whole, but not under `least`.
+fn whole(p: &Painter, t: &str, font: &str, mut px: f64, least: f64, w: f64, h: f64) -> pango::Layout {
     loop {
         let l = paragraph(p, t, font, px, w);
-        if l.pixel_extents().1.height() as f64 <= h || px <= 6.0 {
+        if l.pixel_extents().1.height() as f64 <= h || px <= least {
             return l;
         }
-        px = (px * 0.94).max(6.0);
+        px = (px * 0.94).max(least);
     }
 }
 
@@ -285,7 +290,7 @@ pub fn draw(p: &mut Painter, page: &str, i: &Item, th: &Theme, c: [f64; 3], f: &
     let room = h - foot;
     // the verse has the room it needs before the words under it, and those before nothing
     let name = format!("{}، الآية {}", v.name, v.ayah);
-    let nl = whole(p, &name, NASKH, 23.0 * u * size.min(1.2), w, room * 0.14);
+    let nl = whole(p, &name, NASKH, 23.0 * u * size.min(1.2), 6.0, w, room * 0.14);
     let nh = nl.pixel_extents().1.height() as f64;
     let gap = 12.0 * u;
     let under = if book.is_empty() {
@@ -305,11 +310,11 @@ pub fn draw(p: &mut Painter, page: &str, i: &Item, th: &Theme, c: [f64; 3], f: &
         .into()
     };
     let most = (room - nh - gap) * if under.is_empty() { 1.0 } else { 0.66 };
-    let vl = whole(p, &format!("﴿{}﴾", v.text), NASKH, 46.0 * u * size, w, most);
+    let vl = whole(p, &format!("﴿{}﴾", v.text), NASKH, 46.0 * u * size, 6.0, w, most);
     let vh = vl.pixel_extents().1.height() as f64;
     let rest = room - nh - vh - 2.0 * gap;
     let ul = (!under.is_empty() && rest > 14.0 * u).then(|| {
-        let l = whole(p, &under, WORDS, 20.0 * u * size, w, rest);
+        let l = whole(p, &under, WORDS, 20.0 * u * size, 16.0 * u, w, rest);
         // (a long meaning in a small box: its beginning; the whole of it is behind "Meanings")
         l.set_height(rest as i32 * pango::SCALE);
         l.set_ellipsize(pango::EllipsizeMode::End);
@@ -383,6 +388,18 @@ mod tests {
     const ANSWER: &str = r#"{"code":200,"status":"OK","data":[
         {"number":6096,"text":"\ufeffإِنَّ مَعَ الْعُسْرِ يُسْرًا","edition":{"identifier":"quran-uthmani"},"surah":{"number":94,"name":"سورة الشرح","englishName":"Ash-Sharh"},"numberInSurah":6},
         {"number":6096,"text":"words","edition":{"identifier":"ar.muyassar"},"surah":{"number":94,"name":"سورة الشرح","englishName":"Ash-Sharh"},"numberInSurah":6}]}"#;
+
+    #[test]
+    #[ignore = "asks the service"]
+    fn the_service_answers_as_it_is_read() {
+        for book in ["", "ar.muyassar", "ar.jalalayn", "en.sahih"] {
+            let v = fetch(6096, book).unwrap();
+            // (it writes as the Uthmani copies do, the verse that is here from the start as books do: the
+            // same letters, with other signs)
+            let letters = |t: &str| t.replace('ٱ', "ا").chars().filter(|c| ('\u{621}'..='\u{64a}').contains(c)).collect::<String>();
+            assert_eq!((v.sura, v.ayah, letters(&v.text), v.under.is_empty()), (94, 6, letters(&first().text), book.is_empty()), "{book}: {v:?}");
+        }
+    }
 
     #[test]
     fn an_answer_is_taken_as_it_is_or_not_at_all() {

@@ -87,7 +87,11 @@ fn until(minutes: i64, ar: bool) -> String {
 pub fn prayer(p: &mut Painter, i: &Item, th: &Theme, c: [f64; 3], now: &glib::DateTime, [x, y, w, h]: [f64; 4]) {
     let (s, ar) = (p.s, i.arabic());
     let fg = widgets::light_if_bare(i, th);
-    let Some(city) = cities::find(i.get("city")) else { return };
+    let Some(city) = cities::find(i.get("city")) else {
+        // (never another city's times instead)
+        p.text(p.tr("Choose a city in its options", "اختر مدينة من خياراته"), SANS, 16.0, 0.0, x + 16.0 * s, y + h / 2.0 - 10.0 * s, w / s - 32.0, 1, rgba(fg, 0.7), false);
+        return;
+    };
     let Some(t) = prayer::today(city, now, i.get("method"), i.get("asr") == "hanafi") else {
         p.text(p.tr("This computer does not know the city's clock", "لا يعرف هذا الجهاز توقيت المدينة"), SANS, 16.0, 0.0, x + 16.0 * s, y + h / 2.0 - 10.0 * s, w / s - 32.0, 1, rgba(fg, 0.7), false);
         return;

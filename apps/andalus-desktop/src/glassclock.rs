@@ -55,6 +55,8 @@ pub struct Frame<'a> {
     /// its middle
     pub cx: f64,
     pub cy: f64,
+    /// so far beside it stands the middle of the date
+    pub aside: f64,
     /// the person's own font ("" = the clock's)
     pub font: &'a str,
     pub set: &'a Set,
@@ -161,7 +163,7 @@ impl GlassClock {
         }
         // one digit less: the rest stands in the middle
         let shifted = if self.cur.starts_with(' ') { self.shift(widget, f) } else { 0.0 };
-        let f = &Frame { cx: f.cx - shifted, ..*f };
+        let f = &Frame { cx: f.cx - shifted, aside: shifted, ..*f };
         let secs = gtk::glib::monotonic_time() as f64 / 1e6;
         let p = ((f.now - self.changed_at) as f64 / CHANGE_US as f64).clamp(0.0, 1.0);
         if p < 1.0 {
@@ -233,7 +235,7 @@ impl GlassClock {
         let native = widget.native()?;
         let renderer = native.renderer()?;
         let sc = native.surface().map_or(1.0, |s| s.scale()).max(1.0);
-        let still = Frame { w: f.w, h: f.h, s: f.s, cx: f.cx, cy: f.cy, font: f.font, set: f.set, color: f.color, bass: 0.0, treble: 0.0, now: f.now, moving: false };
+        let still = Frame { w: f.w, h: f.h, s: f.s, cx: f.cx, cy: f.cy, aside: f.aside, font: f.font, set: f.set, color: f.color, bass: 0.0, treble: 0.0, now: f.now, moving: false };
         let s = f.s;
         let px = (330.0 * s).round();
         let font = face(f.font, px, f.set.weight);
@@ -344,7 +346,7 @@ impl GlassClock {
         let dy = top - 0.02 * px - dr.height() as f64;
         for (blur, a, oy) in [(6.0 * s, 0.55, 2.0 * s), (0.0, 0.70, 0.0)] {
             snap.save();
-            snap.translate(&graphene::Point::new((f.cx - dr.width() as f64 / 2.0) as f32, (dy + oy) as f32));
+            snap.translate(&graphene::Point::new((f.cx + f.aside - dr.width() as f64 / 2.0) as f32, (dy + oy) as f32));
             if blur > 0.0 {
                 snap.push_blur(blur);
                 snap.append_layout(&dl, &rgba(crate::card::halo(rgba(ink, 1.0)), a));

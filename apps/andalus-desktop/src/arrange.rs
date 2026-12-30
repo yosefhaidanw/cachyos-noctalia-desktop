@@ -2693,8 +2693,9 @@ pub fn render(w: i32, h: i32, out: PathBuf, chosen: Option<String>) -> Result<()
             _ => a.board.choose(chosen.clone()),
         }
         // (ANDALUS_ARRANGE_OWN: with the panel for a colour of one's own open)
+        let own: Rc<RefCell<Option<gtk::MenuButton>>> = Rc::default();
         if std::env::var_os("ANDALUS_ARRANGE_OWN").is_some() {
-            let o = a.options.clone();
+            let (o, own) = (a.options.clone(), own.clone());
             glib::timeout_add_local_once(Duration::from_millis(600), move || {
                 fn first(w: &gtk::Widget) -> Option<gtk::MenuButton> {
                     let mut c = w.first_child();
@@ -2708,12 +2709,15 @@ pub fn render(w: i32, h: i32, out: PathBuf, chosen: Option<String>) -> Result<()
                 }
                 if let Some(m) = first(o.upcast_ref()) {
                     m.popup();
+                    own.replace(Some(m));
                 }
             });
         }
         let (app, out, r3) = (app.clone(), out.clone(), r2.clone());
         glib::timeout_add_local_once(Duration::from_millis(1800), move || {
-            *r3.borrow_mut() = app::capture(a.win.upcast_ref(), &out);
+            // (what opens over the panel is a surface of its own: its picture alone)
+            let own = std::env::var_os("ANDALUS_ARRANGE_OWN").and_then(|_| own.borrow().as_ref().and_then(|m| m.popover()?.child()));
+            *r3.borrow_mut() = app::capture(own.as_ref().unwrap_or(a.win.upcast_ref()), &out);
             a.close();
             app.quit();
         });

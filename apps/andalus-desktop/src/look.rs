@@ -47,7 +47,7 @@ pub const SHADE: Opt = pick("shade", "Shadow behind the text", "ظل خلف ال
 pub const LANG: Opt = pick("lang", "Language", "اللغة", &[("", "As the Studio", "كالاستوديو"), ("en", "English", "الإنجليزية"), ("ar", "Arabic", "العربية")]);
 /// (those that were always English)
 pub const LANG_EN: Opt = pick("lang", "Language", "اللغة", &[("en", "English", "الإنجليزية"), ("ar", "Arabic", "العربية")]);
-pub const DIGITS: Opt = pick("digits", "Digits", "الأرقام", &[("", "1 2 3", "1 2 3"), ("east", "١ ٢ ٣", "١ ٢ ٣")]);
+pub const DIGITS: Opt = pick("digits", "Digits", "الأرقام", &[("", "123", "123"), ("east", "١٢٣", "١٢٣")]);
 
 macro_rules! colors {
     ($name:ident: $($first:expr),+) => {
@@ -183,8 +183,13 @@ fn ink_on(g: [f64; 3]) -> [f64; 3] {
 impl Theme {
     /// A colour nobody chose, on this widget's ground: itself, or as much darker or lighter as it takes.
     pub fn fit(&self, c: [f64; 3]) -> [f64; 3] {
+        self.fit_from(c, 1.5)
+    }
+
+    /// `bare`: how clear it is on the wallpaper itself when it is left as it is.
+    fn fit_from(&self, c: [f64; 3], bare: f64) -> [f64; 3] {
         let Some(g) = self.ground else { return c };
-        if contrast(c, g.c) >= if g.new { 4.5 } else { 2.0 } {
+        if contrast(c, g.c) >= if g.new { 4.5 } else if g.bare { bare } else { 2.0 } {
             return c;
         }
         let (h, s, l) = hsl(c);
@@ -195,7 +200,7 @@ impl Theme {
     /// The same for a line of a chart or a large number, one of several told apart by their colours: it stays
     /// a colour, also where only black or white would be as clear as small words have to be.
     pub fn tone(&self, c: [f64; 3]) -> [f64; 3] {
-        let f = self.fit(c);
+        let f = self.fit_from(c, 2.0);
         let ((h, s, _), l) = (hsl(c), hsl(f).2);
         if self.ground.is_some() && !(0.16..=0.86).contains(&l) { crate::visual::hsl_to_rgb(h, s, l.clamp(0.16, 0.86)) } else { f }
     }
@@ -207,7 +212,7 @@ impl Theme {
         }
         let Some(g) = self.ground else { return usual };
         let is = contrast(usual, g.c);
-        if is >= if g.new { 7.0 } else if g.bare { 1.7 } else { 2.2 } {
+        if is >= if g.new { 7.0 } else if g.bare { 1.7 } else { 3.0 } {
             return usual;
         }
         let c = ink_on(g.c);
@@ -353,7 +358,7 @@ pub fn of(i: &Item, th: &Theme, under: Option<[f64; 3]>) -> Look {
         },
     });
     // (those that had no glass before have no look to keep)
-    let had = ["day", "wave", "glass", "picture"].iter().all(|k| i.kind.strip_prefix(crate::widgets::PREFIX) != Some(k));
+    let had = ["day", "wave", "glass", "picture", "leaf", "hijri", "prayer", "progress", "words", "launch", "slides", "verse", "spaced", "clear"].iter().all(|k| i.kind.strip_prefix(crate::widgets::PREFIX) != Some(k));
     let new = back.is_some() && (strength.is_some() || !had || !["glass", "dark"].contains(&card));
     let ground = match &back {
         Some(b) => Some(mix(under.unwrap_or([0.16; 3]), b.tint, b.alpha)),

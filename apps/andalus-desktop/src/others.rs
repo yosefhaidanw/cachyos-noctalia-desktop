@@ -485,15 +485,19 @@ pub fn visual_of(items: &[Item]) -> Option<Value> {
         num("clock_size", i.w / GLASS.0);
     }
     if let Some(i) = wave {
+        // (on a background they keep a little from its edges, as in the picture of them: widgets.rs)
+        let m = if i.get("card") == "none" { 0.0 } else { (i.h * 0.12).min(26.0) };
+        let (w, h) = (i.w - 2.0 * m, i.h - 2.0 * m);
         num("cx", i.cx);
-        num("width", i.w);
+        num("width", w);
         if i.get("style") == "silk" {
-            num("amplitude", (i.h - SILK_ROOM).max(20.0));
-            num("y", i.cy + i.h / 2.0 - 6.0);
+            num("amplitude", (h - SILK_ROOM).max(20.0));
+            num("y", i.cy + h / 2.0 - 6.0);
         } else {
-            let a = i.h / BARS_ROOM;
+            let a = h / BARS_ROOM;
             num("amplitude", a);
-            num("y", i.cy - i.h / 2.0 + a + 8.0);
+            // (visual.rs draws those from the middle around half their height over it)
+            num("y", if i.get("style") == "middle" { i.cy + a / 2.0 } else { i.cy - h / 2.0 + a + 8.0 });
         }
         let silk = i.get("style") == "silk";
         v.insert("bars".into(), Value::Boolean(!silk));
