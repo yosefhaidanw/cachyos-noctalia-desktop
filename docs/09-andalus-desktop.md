@@ -252,6 +252,12 @@ After 360 smooth frames the step before is tried again; when that fails it waits
 after three failures it stays. An effect that came out choppy is replaced by a fade for the next
 changes, and then tried again. All of this lasts for the session and is not a setting.
 
+### Ember
+
+When Andalus Center is set to **Ember** (black and red, docs/13), the picker, its cards, "Arrange" and
+the menu of an app take the same colours the next time they open (`ember.rs`, laid over the colours of
+the desktop). What stands on the desktop, widgets and layouts, does not change with it.
+
 ### What it costs while it runs
 
 Measured in 0.20.2 on the reference PC at 2560x1440, in percent of **one** processor core:
