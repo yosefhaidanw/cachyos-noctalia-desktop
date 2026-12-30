@@ -273,7 +273,7 @@ fn a_table_for_another_version_is_told() {
     std::fs::write(dir.join("game.exe"), program(Version(0x2000700000000))).unwrap();
     let table = |n: &str, v: &str| {
         let p = h.join("tables").join(n);
-        put(&p, &format!("<AssemblerScript>if not openProcess(\"game.exe\") then end\n local tablever={v} -- x\n if v~=tablever then end</AssemblerScript>"));
+        put(&p, format!("<AssemblerScript>if not openProcess(\"game.exe\") then end\n local tablever={v} -- x\n if v~=tablever then end</AssemblerScript>"));
         p
     };
     let old = table("old.CT", "0x2000600000000");
