@@ -234,6 +234,63 @@ fn a_changed_table_is_another_one() {
     assert_ne!(a, mark(&t));
 }
 
+#[test]
+fn an_installer_that_only_downloads_says_from_where() {
+    let l = "2026-12-30 11:06:47.259   Found 0 files.\r\n2026-12-30 11:06:47.260   Downloading temporary file from https://example.org/a/b/CheatEngine77.exe: C:\\users\\x\\is-1.tmp\\CheatEngine77.exe\r\n";
+    let wide: Vec<u8> = [0xff, 0xfe].into_iter().chain(l.encode_utf16().flat_map(u16::to_le_bytes)).collect();
+    for log in [l.as_bytes(), &wide, &wide[2..]] {
+        assert_eq!(wanted(log).as_deref(), Some("https://example.org/a/b/CheatEngine77.exe"));
+    }
+    for no in ["", "Downloading temporary file from http://example.org/a.exe: C:", "Downloading temporary file from https://example.org/a.png: C:", "see https://example.org/a.exe", "Downloading x from https://exa`mple.org/a.exe: "] {
+        assert_eq!(wanted(no.as_bytes()), None, "{no}");
+    }
+}
+
+/// A program with nothing in it but its version.
+fn program(v: Version) -> Vec<u8> {
+    let mut b = vec![0u8; 0x400];
+    let mut put = |at: usize, x: &[u8]| b[at..at + x.len()].copy_from_slice(x);
+    put(0, b"MZ");
+    put(60, &128u32.to_le_bytes());
+    put(128, b"PE\0\0");
+    put(134, &1u16.to_le_bytes());
+    put(148, &240u16.to_le_bytes());
+    put(152, &0x20bu16.to_le_bytes());
+    put(392, b".rsrc\0\0\0");
+    put(408, &256u32.to_le_bytes());
+    put(412, &0x200u32.to_le_bytes());
+    put(0x240, &0xfeef04bdu32.to_le_bytes());
+    put(0x248, &((v.0 >> 32) as u32).to_le_bytes());
+    put(0x24c, &(v.0 as u32).to_le_bytes());
+    b
+}
+
+#[test]
+fn a_table_for_another_version_is_told() {
+    let h = Scratch::new("lab-misfit");
+    let g = place(&h);
+    let dir = g.folder.clone().unwrap();
+    std::fs::write(dir.join("game.exe"), program(Version(0x2000700000000))).unwrap();
+    let table = |n: &str, v: &str| {
+        let p = h.join("tables").join(n);
+        put(&p, format!("<AssemblerScript>if not openProcess(\"game.exe\") then end\n local tablever={v} -- x\n if v~=tablever then end</AssemblerScript>"));
+        p
+    };
+    let old = table("old.CT", "0x2000600000000");
+    let m = misfit(&old, &g).unwrap();
+    assert_eq!((m.table.to_string(), m.game.to_string(), m.nearer), ("2.6.0.0".into(), "2.7.0.0".into(), None));
+    // the nearest of those beside it
+    let near = table("near.CT", "0x2000700010000");
+    table("older.CT", "0x2000400000000");
+    put(&h.join("tables/other.CT"), "<CheatTable/>");
+    assert_eq!(misfit(&old, &g).unwrap().nearer.as_deref(), Some(near.as_path()));
+    assert_eq!(misfit(&near, &g).unwrap().nearer, None);
+    assert_eq!(misfit(&table("right.CT", "0x2000700000000"), &g), None);
+    assert_eq!(misfit(&h.join("tables/other.CT"), &g), None);
+    std::fs::remove_file(dir.join("game.exe")).unwrap();
+    assert_eq!(misfit(&old, &g), None);
+}
+
 /// By hand: `cargo test -p andalus-core real_pc -- --ignored --nocapture` (only reads).
 #[test]
 #[ignore]
@@ -254,6 +311,6 @@ fn real_pc() {
 #[ignore]
 fn real_unpack() {
     if let Some(p) = std::env::var_os("ANDALUS_LAB_SETUP") {
-        println!("{:?}", unpack(Path::new(&p)));
+        println!("{:?}", unpack(Path::new(&p)).map(|p| (is_genuine(&p), p)));
     }
 }

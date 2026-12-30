@@ -9,6 +9,7 @@
 //! Cheat Engine is not part of this project and is never downloaded by it: its licence allows only
 //! the link to its own page. The person brings the installer or a folder.
 use crate::steamlib;
+use crate::winexe::{self, Version};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::io::Read;
@@ -228,6 +229,48 @@ pub fn has_script(table: &Path) -> bool {
     !read || t.contains("<luascript") || t.contains("{$lua}") || t.contains("<assemblerscript")
 }
 
+/// The version of the game a table was made for, and the game's program it opens. (Large tables say
+/// so in their first script: `tablever=0x2000700000000`, `openProcess("game.exe")`.)
+fn made_for(table: &Path) -> Option<(Version, String)> {
+    let mut b = vec![];
+    std::fs::File::open(table).and_then(|f| f.take(64 << 20).read_to_end(&mut b)).ok()?;
+    let t = String::from_utf8_lossy(&b);
+    let v = t.match_indices("tablever").find_map(|(i, w)| {
+        let hex = t[i + w.len()..].trim_start().strip_prefix('=')?.trim_start().strip_prefix("0x")?;
+        let n = hex.find(|c: char| !c.is_ascii_hexdigit()).unwrap_or(hex.len());
+        u64::from_str_radix(&hex[..n], 16).ok().filter(|v| *v != 0).map(Version)
+    })?;
+    let exe = t.match_indices("openProcess(").find_map(|(i, w)| {
+        let r = t[i + w.len()..].trim_start();
+        let r = ["\"", "'", "&quot;", "&apos;"].iter().find_map(|q| r.strip_prefix(q))?;
+        let n = r.to_lowercase().find(".exe")? + 4;
+        r.get(..n).filter(|e| !e.contains(['/', '\\', '"', '\'', '\n'])).map(str::to_string)
+    })?;
+    Some((v, exe))
+}
+
+/// A table that was made for another version of the game than the one that is here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Misfit {
+    pub table: Version,
+    pub game: Version,
+    /// a table beside it that is nearer to this game
+    pub nearer: Option<PathBuf>,
+}
+
+/// None: it fits, or nobody can say.
+pub fn misfit(table: &Path, g: &Place) -> Option<Misfit> {
+    let (v, exe) = made_for(table)?;
+    let game = winexe::version(&g.folder.as_ref()?.join(&exe))?;
+    if v == game {
+        return None;
+    }
+    let far = |v: Version| v.0.abs_diff(game.0);
+    let beside = std::fs::read_dir(table.parent()?).into_iter().flatten().flatten().map(|e| e.path());
+    let nearer = beside.filter(|p| kind(p, "ct") && p != table && p.is_file()).filter_map(|p| Some((far(made_for(&p).filter(|m| m.1 == exe)?.0), p))).filter(|(d, _)| *d < far(v)).min().map(|x| x.1);
+    Some(Misfit { table: v, game, nearer })
+}
+
 /// Steam's address that starts a game. One added by hand has a longer number there.
 pub fn start_url(id: u32) -> String {
     let long = if id >= 1 << 31 { u64::from(id) << 32 | 1 << 25 } else { u64::from(id) };
@@ -413,11 +456,55 @@ fn tables_at(p: &Path, to: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(v)
 }
 
-/// What the sandbox runs: no window is needed, and no offer can be fetched without a network.
+/// Why nothing came out of an installer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotOut {
+    /// it is only a downloader: the program itself lies at this address
+    Loader(String),
+    Other(String),
+}
+
+impl From<String> for NotOut {
+    fn from(e: String) -> NotOut {
+        NotOut::Other(e)
+    }
+}
+
+/// What the installer wrote down (in whatever letters): the address it wanted to fetch the program from.
+fn wanted(log: &[u8]) -> Option<String> {
+    let t = if log.starts_with(&[0xff, 0xfe]) || log.get(1) == Some(&0) {
+        String::from_utf16_lossy(&log.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>())
+    } else {
+        String::from_utf8_lossy(log).into_owned()
+    };
+    t.lines().find_map(|l| {
+        let l = &l[l.find("Downloading ")?..];
+        let a = l[l.find("https://")?..].split([' ', '\t', '"', '\r']).next()?.trim_end_matches(':');
+        let plain = a.len() < 400 && a.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~:/?#[]@!$&()*+,;=%".contains(&b));
+        (plain && a.to_lowercase().contains(".exe")).then(|| a.to_string())
+    })
+}
+
+/// Who signs the real program, whatever they are called this year.
+pub const MAKER: &str = "Cheat Engine";
+
+/// The program is its maker's own, and nobody changed it since.
+pub fn is_genuine(exe: &Path) -> bool {
+    winexe::signer(exe).is_some_and(|s| s == MAKER || s.starts_with("Cheat Engine "))
+}
+
+/// What the sandbox runs: no window is seen (but there is a desktop for them: the installer does not
+/// go on without one), and no offer can be fetched without a network.
+///
+/// It is over when the installer's own log says so: what it leaves open (an error's window, the
+/// program itself) would be waited for without end.
 const UNPACK: &str = r#"set -e
 wine reg add 'HKCU\Software\Wine\Drivers' /v Graphics /t REG_SZ /d null /f
-wine /in/setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOICONS '/DIR=C:\lab'
-wineserver -w
+wine explorer /desktop=lab,1024x768 /in/setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOICONS '/DIR=C:\lab' '/LOG=C:\lab.log' &
+setup=$!
+while kill -0 $setup && ! grep -qa 'Deinitializing Setup' "$WINEPREFIX/drive_c/lab.log"; do sleep 0.5; done
+sleep 2
+wineserver -k
 "#;
 
 fn sandbox(setup: &Path, work: &Path) -> Command {
@@ -428,7 +515,7 @@ fn sandbox(setup: &Path, work: &Path) -> Command {
         c.args(["--ro-bind-try", p, p]);
     }
     c.arg("--ro-bind").arg(setup).arg("/in/setup.exe").arg("--bind").arg(work).arg("/work");
-    for (k, v) in [("PATH", "/usr/bin"), ("HOME", "/work"), ("WINEPREFIX", "/work/pfx"), ("LANG", "C.UTF-8"), ("WINEDEBUG", "-all"), ("WINEDLLOVERRIDES", "mscoree,mshtml=;winemenubuilder.exe=")] {
+    for (k, v) in [("PATH", "/usr/bin"), ("HOME", "/work"), ("WINEPREFIX", "/work/pfx"), ("LANG", "C.UTF-8"), ("WINEDEBUG", "-all"), ("WINEDLLOVERRIDES", "mscoree,mshtml,winedbg.exe=;winemenubuilder.exe=")] {
         c.args(["--setenv", k, v]);
     }
     c.args(["--chdir", "/work", "/usr/bin/sh", "-c", UNPACK]);
@@ -437,11 +524,11 @@ fn sandbox(setup: &Path, work: &Path) -> Command {
 
 /// Take the program out of its installer: in a Wine folder of its own that is thrown away after,
 /// without the network and without a view of the home folder. Returns the program.
-pub fn unpack(setup: &Path) -> Result<PathBuf, String> {
+pub fn unpack(setup: &Path) -> Result<PathBuf, NotOut> {
     let mut head = [0u8; 2];
     std::fs::File::open(setup).and_then(|mut f| f.read_exact(&mut head)).map_err(|e| e.to_string())?;
     if &head != b"MZ" {
-        return Err("not a Windows program".into());
+        return Err("not a Windows program".to_string().into());
     }
     let work = cache().join(format!("lab-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
@@ -453,18 +540,27 @@ pub fn unpack(setup: &Path) -> Result<PathBuf, String> {
             if Instant::now() > end {
                 let _ = c.kill();
                 let _ = c.wait();
-                return Err("the installer did not finish".to_string());
+                return Err(NotOut::Other("the installer did not finish".into()));
             }
             std::thread::sleep(Duration::from_millis(200));
         }
-        let from = work.join("pfx/drive_c/lab");
-        if !from.join(EXE).is_file() {
-            return Err(format!("{EXE} is not in it"));
-        }
+        let disk = work.join("pfx/drive_c");
+        // (where it was told to; or where it goes by itself)
+        let from = match in_folder(&disk) {
+            Found::Engine(e) => e.parent().map(Path::to_path_buf).ok_or_else(|| "?".to_string())?,
+            _ => {
+                let log = std::fs::read(disk.join("lab.log")).unwrap_or_default();
+                return Err(wanted(&log).map_or_else(|| NotOut::Other(format!("{EXE} is not in it")), NotOut::Loader));
+            }
+        };
         // (a new folder each time: tables and settings may lie in the one before)
         let to = new_folder("cheat-engine");
         copy(&from, &to)?;
-        Ok(to.join(EXE))
+        // (its name as it is written there)
+        match in_folder(&to) {
+            Found::Engine(e) => Ok(e),
+            _ => Err(NotOut::Other(to.display().to_string())),
+        }
     })();
     let _ = std::fs::remove_dir_all(&work);
     done

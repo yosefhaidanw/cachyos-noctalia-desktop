@@ -713,11 +713,11 @@ script = "desktop-menu.sh"
 
 [[tweak]]
 id = "desktop-refresh"
-name = "Refresh, and Andalus in Edit Mode, on the desktop"
-description = "Adds \"Refresh Desktop\" to the menu you get by right-clicking the desktop, as on Windows. Browsers (Reload) and file managers (F5) already have their own. \"Enter Edit Mode\" there opens Andalus's widgets screen; a list in it changes to Plasma's own mode, and back."
+name = "Refresh, and Edit widgets, on the desktop"
+description = "Adds \"Refresh Desktop\" to the menu you get by right-clicking the desktop, as on Windows. Browsers (Reload) and file managers (F5) already have their own. Its line for editing the desktop opens Andalus's widgets screen; a button there leads to Plasma's own Edit Mode, and one in that mode leads back."
 category = "desktop"
 risk = ["desktop", "file", "service"]
-notes = "Plasma's desktop has the action (F5 on the desktop) but not in its menu. Edit Mode needs Andalus Studio running; without it Plasma's own mode opens, as before. A small user service keeps a copy of Plasma's desktop with both added, made fresh from the installed Plasma at every login; a Plasma version whose menu differs keeps its own menu. Restarts plasmashell once. Undo removes the copy."
+notes = "Plasma's desktop has the action (F5 on the desktop) but not in its menu. \"Edit widgets\" needs Andalus Studio running; without it Plasma's own line is there, as before. A small user service keeps a copy of Plasma's desktop with both added, made fresh from the installed Plasma at every login; a Plasma version whose menu differs keeps its own menu. Restarts plasmashell once. Undo removes the copy."
 only_if = ["plasma6"]
 [[tweak.action]]
 type = "template"

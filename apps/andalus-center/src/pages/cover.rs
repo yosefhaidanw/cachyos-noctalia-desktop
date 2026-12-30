@@ -1,4 +1,5 @@
-//! A game's cover: upright, two wide and three high. A game that only has a wide picture shows it
+//! A game's cover: upright, two wide and three high; or lying, in the form of the store's pictures,
+//! for games that are only looked up. An upright one for which there is only a wide picture shows it
 //! whole in the middle, over itself enlarged, soft and darker; one without a picture bears its
 //! name.
 use crate::theme;
@@ -38,6 +39,8 @@ mod imp {
         pub art: RefCell<Option<Art>>,
         pub name: RefCell<String>,
         pub least: Cell<f64>,
+        /// it lies: as wide and high as the store's picture
+        pub lies: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -61,7 +64,7 @@ mod imp {
 
         fn measure(&self, o: gtk::Orientation, of: i32) -> (i32, i32, i32, i32) {
             let w = theme::rem(self.least.get());
-            let n = if o == gtk::Orientation::Horizontal { w } else { of.max(w) * 3 / 2 };
+            let n = if o == gtk::Orientation::Horizontal { w } else if self.lies.get() { of.max(w) * 215 / 460 } else { of.max(w) * 3 / 2 };
             (n, n, -1, -1)
         }
 
@@ -78,6 +81,8 @@ mod imp {
             sn.push_rounded_clip(&gsk::RoundedRect::from_rect(all, theme::rem(0.4) as f32));
             match self.art.borrow().as_ref() {
                 Some(Art::Upright(t)) => fill(t),
+                // (the search's small one is flatter: shown whole, like a wide one in an upright frame)
+                Some(Art::Wide(t, _)) if self.lies.get() && f64::from(t.width()) < f64::from(t.height()) * 2.35 => fill(t),
                 Some(Art::Wide(t, back)) => {
                     fill(back);
                     sn.append_color(&gdk::RGBA::new(0.07, 0.05, 0.03, 0.42), &all);
@@ -92,7 +97,7 @@ mod imp {
                     f.set_weight(pango::Weight::Semibold);
                     // as large as it goes in with every word whole
                     for part in [0.17, 0.145, 0.125, 0.105, 0.09] {
-                        f.set_absolute_size(f64::from(w) * part * f64::from(pango::SCALE));
+                        f.set_absolute_size(f64::from(w.min(h * 1.5)) * part * f64::from(pango::SCALE));
                         l.set_font_description(Some(&f));
                         l.set_wrap(pango::WrapMode::Word);
                         l.set_width((wide * pango::SCALE as f32) as i32);
@@ -124,6 +129,13 @@ impl Cover {
         let c: Cover = glib::Object::new();
         c.imp().name.replace(name.into());
         c.imp().least.set(least);
+        c
+    }
+
+    /// One that lies.
+    pub fn lying(name: &str, least: f64) -> Cover {
+        let c = Cover::new(name, least);
+        c.imp().lies.set(true);
         c
     }
 

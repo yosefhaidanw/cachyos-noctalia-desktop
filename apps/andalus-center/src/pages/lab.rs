@@ -9,7 +9,7 @@ use crate::studio::Studio;
 use crate::theme;
 use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
-use andalus_core::lab::{self, Copy, CopyFail, Fail, Found, Place, Session};
+use andalus_core::lab::{self, NotOut, Copy, CopyFail, Fail, Found, Place, Session};
 use gtk::{gio, glib};
 use crate::config::Table;
 use std::cell::{Cell, RefCell};
@@ -137,6 +137,36 @@ fn tell(st: &Rc<Studio>, title: &str, text: &str, site: bool) {
     d.present(Some(&st.host));
 }
 
+/// The chosen file is only a downloader. Nothing may go online here, so the person gets the program
+/// itself from where that file would have taken it.
+fn only_loads(st: &Rc<Studio>, at: &str) {
+    let d = adw::AlertDialog::new(Some(tr("lab.loader")), Some(&trf("lab.loader_d", &[&ltr(at)])));
+    d.add_response("close", tr("common.close"));
+    d.add_response("get", tr("lab.loader_go"));
+    d.set_response_appearance("get", adw::ResponseAppearance::Suggested);
+    d.set_default_response(Some("get"));
+    d.set_close_response("close");
+    d.set_prefer_wide_layout(true);
+    let (w, at) = (Rc::downgrade(st), at.to_string());
+    d.connect_response(Some("get"), move |_, _| {
+        if let Some(st) = w.upgrade() {
+            super::eac::open_uri(&st, &at);
+        }
+    });
+    d.present(Some(&st.host));
+}
+
+/// The program is not signed by its maker, or not what was signed: only when the person says so.
+async fn unsigned(st: &Rc<Studio>, p: &Path) -> bool {
+    let d = adw::AlertDialog::new(Some(tr("lab.unsigned")), Some(&trf("lab.unsigned_d", &[&ltr(&p.display().to_string())])));
+    d.add_response("cancel", tr("common.cancel"));
+    d.add_response("use", tr("lab.unsigned_go"));
+    d.set_response_appearance("use", adw::ResponseAppearance::Destructive);
+    d.set_default_response(Some("cancel"));
+    d.set_close_response("cancel");
+    d.choose_future(Some(&st.host)).await == "use"
+}
+
 async fn trusted(st: &Rc<Studio>, p: &Path) -> Option<Table> {
     let p2 = p.to_path_buf();
     let (script, mark) = engine::bg(move || (lab::has_script(&p2), lab::mark(&p2))).await;
@@ -154,18 +184,56 @@ async fn trusted(st: &Rc<Studio>, p: &Path) -> Option<Table> {
             return None;
         }
     }
-    Some(Table { path: p.to_string_lossy().into_owned(), mark })
+    Some(Table { path: p.to_string_lossy().into_owned(), mark, despite: String::new() })
 }
 
-/// The game's table if it is there and still what it was; one that changed is asked about again.
-async fn ready_table(st: &Rc<Studio>, g: &Place) -> Option<PathBuf> {
-    let t = table_of(st, g)?;
-    let p = PathBuf::from(&t.path);
-    if lab::mark(&p).as_deref() != Some(t.mark.as_str()) {
-        let t = trusted(st, &p).await?;
-        set_table(st, g, Some(t));
+/// The table is for another version of the game: open it anyway, or another one.
+fn misfit_dialog(name: &str, m: &lab::Misfit) -> adw::AlertDialog {
+    let d = adw::AlertDialog::new(Some(tr(if m.table < m.game { "lab.old_t" } else { "lab.new_t" })), Some(&trf("lab.fit_d", &[&ltr(name), &ltr(&m.table.to_string()), &ltr(&m.game.to_string())])));
+    d.add_response("cancel", tr("common.cancel"));
+    d.add_response("go", tr("lab.fit_go"));
+    if let Some(n) = &m.nearer {
+        d.set_body(&format!("{}\n\n{}", d.body(), trf("lab.fit_near", &[&in_a_line(&file_name(&n.to_string_lossy()))])));
+        d.add_response("near", tr("lab.fit_use"));
+    } else {
+        d.add_response("other", tr("lab.go_other"));
     }
-    Some(p)
+    d.set_prefer_wide_layout(true);
+    let best = if m.nearer.is_some() { "near" } else { "other" };
+    d.set_response_appearance(best, adw::ResponseAppearance::Suggested);
+    d.set_default_response(Some(best));
+    d.set_close_response("cancel");
+    d
+}
+
+/// The game's table if it is there and still what it was; one that changed is asked about again, and
+/// one that was made for another version of the game is told once.
+async fn ready_table(st: &Rc<Studio>, g: &Place) -> Option<PathBuf> {
+    loop {
+        let t = table_of(st, g)?;
+        let p = PathBuf::from(&t.path);
+        if lab::mark(&p).as_deref() != Some(t.mark.as_str()) {
+            let t = trusted(st, &p).await?;
+            set_table(st, g, Some(t));
+        }
+        let (p2, g2) = (p.clone(), g.clone());
+        let Some(m) = engine::bg(move || lab::misfit(&p2, &g2)).await.filter(|m| m.game.to_string() != t.despite) else { return Some(p) };
+        let d = misfit_dialog(&file_name(&t.path), &m);
+        match d.choose_future(Some(&st.host)).await.as_str() {
+            "go" => {
+                let now = Table { despite: m.game.to_string(), ..table_of(st, g)? };
+                set_table(st, g, Some(now));
+                return Some(p);
+            }
+            "near" => {
+                let t = trusted(st, &m.nearer?).await?;
+                set_table(st, g, Some(t));
+                refresh();
+            }
+            "other" if choose_table(st, g).await => {}
+            _ => return None,
+        }
+    }
 }
 
 /// Open Cheat Engine in a game that runs, and wait until it is seen there.
@@ -450,7 +518,8 @@ impl Ui {
             t.add(&Row::new(Sign::Glyph("check"), tr("lab.here"), &folder(&p)));
             let go = self.on(main_button(tr("lab.use")), move |u| {
                 if let Some(st) = u.st.upgrade() {
-                    u.take(&st, Found::Engine(p.clone()));
+                    let (u, p) = (u.clone(), p.clone());
+                    st.clone().spawn(async move { u.take(&st, Found::Engine(p)).await });
                 }
             });
             go.set_halign(gtk::Align::Start);
@@ -505,7 +574,7 @@ impl Ui {
             let start = glib::user_special_dir(glib::UserDirectory::Downloads).filter(|d| d.is_dir()).unwrap_or_else(glib::home_dir);
             let Some(p) = choose(&st, tr("lab.pick"), &start, &["exe", "zip", "7z", "rar"]).await else { return };
             u.work(true);
-            let r = match engine::bg(move || lab::in_file(&p)).await {
+            let r = match engine::bg(move || lab::in_file(&p)).await.map_err(NotOut::Other) {
                 Ok(Found::Setup(_)) if !andalus_core::system::have("wine") => {
                     u.work(false);
                     return tell(&st, tr("lab.wine"), tr("lab.wine_d"), false);
@@ -516,8 +585,9 @@ impl Ui {
             };
             u.work(false);
             match r {
-                Ok(f) => u.take(&st, f),
-                Err(e) => tell(&st, tr("lab.bad"), &trf("lab.bad_setup", &[&ltr(&e)]), true),
+                Ok(f) => u.take(&st, f).await,
+                Err(NotOut::Loader(at)) => only_loads(&st, &at),
+                Err(NotOut::Other(e)) => tell(&st, tr("lab.bad"), &trf("lab.bad_setup", &[&ltr(&e)]), true),
             }
         });
     }
@@ -528,9 +598,13 @@ impl Ui {
     }
 
     /// Use what was chosen, or say what it is instead and where the right one is.
-    fn take(self: &Rc<Self>, st: &Rc<Studio>, f: Found) {
+    async fn take(self: &Rc<Self>, st: &Rc<Studio>, f: Found) {
         match f {
             Found::Engine(p) => {
+                let p2 = p.clone();
+                if !engine::bg(move || lab::is_genuine(&p2)).await && !unsigned(st, &p).await {
+                    return;
+                }
                 self.set_engine(&p);
                 self.here.replace(None);
                 st.toast(tr("lab.done"));
@@ -549,7 +623,7 @@ impl Ui {
             let d = gtk::FileDialog::builder().title(tr("lab.folder")).initial_folder(&gio::File::for_path(glib::home_dir())).modal(true).build();
             let Some(p) = d.select_folder_future(Some(&st.win)).await.ok().and_then(|f| f.path()) else { return };
             let f = engine::bg(move || lab::in_folder(&p)).await;
-            u.take(&st, f);
+            u.take(&st, f).await;
         });
     }
 
@@ -788,4 +862,22 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         }
     });
     p.widget()
+}
+
+/// The lab's questions, for pictures of them (ANDALUS_CENTER_SHOT_PRESS=lab:<which>).
+pub fn show_question(st: &Rc<Studio>, which: &str) {
+    let v = |n: u64| andalus_core::winexe::Version(n << 32);
+    match which {
+        "loader" => only_loads(st, "https://example.org/releases/download/CheatEngine77.exe"),
+        "unsigned" => {
+            let st2 = st.clone();
+            st.spawn(async move {
+                unsigned(&st2, Path::new("/home/someone/Downloads/CheatEngine77.exe")).await;
+            });
+        }
+        _ => {
+            let nearer = (which == "near").then(|| PathBuf::from("/x/A table for this version v2.0.CT"));
+            misfit_dialog("My table.CT", &lab::Misfit { table: v(1 << 16), game: v(2 << 16), nearer }).present(Some(&st.host));
+        }
+    }
 }

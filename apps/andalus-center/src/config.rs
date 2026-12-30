@@ -86,6 +86,9 @@ pub struct Table {
     /// what the file was when it was chosen (andalus_core::lab::mark)
     #[serde(default)]
     pub mark: String,
+    /// the game's version it is used with although it was made for another one
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub despite: String,
 }
 
 pub fn dir() -> PathBuf {

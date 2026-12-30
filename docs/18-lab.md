@@ -40,9 +40,19 @@ Steam's Flatpak is not covered: its Proton is not a file outside the sandbox.
   official page also has a Linux version: it runs beside the game, not in its session, so the lab says
   so and does not take it. Tables may come in an archive too.
 - The installer runs in `bwrap` with a Wine folder that is thrown away after: no network (so nothing
-  extra can be fetched), and no view of the home folder. Only the program's folder is taken out, to
-  `~/.local/share/andalus/lab/`. The page has no checksum to compare with. Needs `wine`; where it is
-  missing the page offers to install it. Someone who has the folder already does not need it.
+  extra can be fetched), and no view of the home folder. It gets a desktop of its own that nobody
+  sees, because it asks for a window even when told to be silent. Only the program's folder is taken
+  out, to `~/.local/share/andalus/lab/`. Needs `wine`; where it is missing the page offers to install
+  it. Someone who has the folder already does not need it.
+- The file the official page gives may be only a **downloader**: a small installer that fetches the
+  real one. Without a network it cannot finish. The lab reads in its log where it wanted to fetch from,
+  shows that address, and opens it in the browser if the person wants; it fetches nothing itself.
+- The page has no checksum to compare with, so the program that comes out is checked for its maker's
+  signature (`winexe.rs`: the file is unchanged since it was signed, and the name signed is Cheat
+  Engine's). The chain up to a known authority is not checked. Without it, the lab asks first.
+- **A table made for another version of the game** is told before it opens, when the table names the
+  version it is for (`tablever`). If another table in the same folder is nearer to the game's version,
+  it is offered. "Open anyway" is remembered until the game or the table changes.
 - Once it is open, Cheat Engine is a program like any other in that session and can reach the home
   folder, and so can a script in a table. A table with a script is taken only after a question, and is asked about
   again when the file has changed.
@@ -54,4 +64,4 @@ folder), up to 10 GiB, links left out. Putting one back needs the game closed, k
 as a copy first, and leaves files that came later. Andalus never deletes a copy. Steam Cloud may bring
 its own version of a save afterwards.
 
-Code: `crates/andalus-core/src/lab.rs`, `apps/andalus-center/src/pages/lab.rs`.
+Code: `crates/andalus-core/src/lab.rs`, `winexe.rs`, `apps/andalus-center/src/pages/lab.rs`.
