@@ -1810,7 +1810,8 @@ impl Ui {
         self.scope_picked.set(false);
         self.screens.select(Scope::All);
         self.screens.set_screens(&screens::list());
-        self.carousel.set_accent(accent_from_theme());
+        crate::ember::follow();
+        self.carousel.set_accent(crate::ember::accent().unwrap_or_else(accent_from_theme));
         // desktop layouts are Noctalia desktop widgets: without Noctalia only wallpapers
         let lay_ok = noctalia::available();
         self.mode_lay.set_visible(lay_ok);
@@ -2331,6 +2332,7 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
         .application_id("org.andalus.Desktop")
         .flags(gtk::gio::ApplicationFlags::HANDLES_COMMAND_LINE)
         .build();
+    crate::ember::watch(&app);
     let ui: Rc<RefCell<Option<Rc<Ui>>>> = Rc::new(RefCell::new(None));
     let first = Rc::new(std::cell::Cell::new(true));
     let u2 = ui.clone();

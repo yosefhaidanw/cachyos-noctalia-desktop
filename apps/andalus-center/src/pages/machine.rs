@@ -279,22 +279,13 @@ pub(super) fn tags(v: &Values) -> Vec<Tag> {
 pub type Update = Box<dyn Fn(&Values)>;
 
 /// Keeps the drawing in the window's colours for as long as the page lives.
-struct Look(Cell<Option<glib::SignalHandlerId>>);
+struct Look(#[allow(dead_code)] theme::Heard);
 
 impl Look {
     fn follow(stage: &Stage) -> Rc<Look> {
-        let m = adw::StyleManager::default();
-        stage.set_dark(m.is_dark());
+        stage.set_look(theme::look());
         let s = stage.clone();
-        Rc::new(Look(Cell::new(Some(m.connect_dark_notify(move |m| s.set_dark(m.is_dark()))))))
-    }
-}
-
-impl Drop for Look {
-    fn drop(&mut self) {
-        if let Some(id) = self.0.take() {
-            adw::StyleManager::default().disconnect(id);
-        }
+        Rc::new(Look(theme::on_look(move |l| s.set_look(l))))
     }
 }
 
@@ -375,7 +366,7 @@ fn watch(st: &Rc<Studio>, page: &impl IsA<gtk::Widget>, live: Rc<Live>, f: impl 
 fn picture(b: Build) -> gtk::Widget {
     let s = Stage::new();
     s.set_build(b);
-    s.set_dark(adw::StyleManager::default().is_dark());
+    s.set_look(theme::look());
     s.set_picture(true);
     s.set_can_focus(false);
     // the drawing takes the size of the card, never the other way round
@@ -400,16 +391,14 @@ fn picture(b: Build) -> gtk::Widget {
     w.set_accessible_role(gtk::AccessibleRole::Presentation);
     // light and dark change while the settings are open
     let weak = s.downgrade();
-    let id = Cell::new(Some(adw::StyleManager::default().connect_dark_notify(move |m| {
+    let heard = Cell::new(Some(theme::on_look(move |l| {
         if let Some(s) = weak.upgrade() {
-            s.set_dark(m.is_dark());
+            s.set_look(l);
         }
     })));
     // (not "unrealize": a section that was never opened is never realized)
     w.connect_destroy(move |_| {
-        if let Some(id) = id.take() {
-            adw::StyleManager::default().disconnect(id);
-        }
+        heard.take();
     });
     w.upcast()
 }

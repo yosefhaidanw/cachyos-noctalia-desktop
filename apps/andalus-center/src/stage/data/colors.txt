@@ -1,48 +1,48 @@
-# columns: night, day (the courtyard's colours, resolved from the design pages)
-scene dUmb 000000 6b4430
-scene dLamp cfe0ff ffffff
-scene room 172132 e4cdb7
-scene g0 172132 e4cdb7
-scene g1 172132 e4cdb7
-scene g2 4a3421 ddc6b1
-scene g3 241a12 c3a78f
-scene ink f3eee6 2b1d12
-scene ink2 d4cdc4 4a3428
-scene acc a5e1e2 125763
-scene accInk 0c2830 fffaf0
-scene need ffb596 8e3217
-scene needInk 55291a f3d3bf
-scene hair 00000059 47241e2b
-scene #tray0 33271b ecd8bf
-scene #tray1 14100c b99a80
-scene #live0 48564f b0bbac
-scene #live1 3b3a2f d5cdb8
-scene #livet0 4a5a52 acb9ab
-scene #livet1 3c3b31 d2cbb7
-scene #livef0 444e45 bbc0b0
-scene #livef1 39352a dacfb9
-scene #hot0 8d3b1c c46f4c
-scene #hot1 5f311c d6a284
-scene #hott0 8b3b1c c5724f
-scene #hott1 5e311c d7a486
-scene #hotf0 7e381c ca805f
-scene #hotf1 562f1c daac8f
-scene #shell0 33271b ecd8bf
-scene #shell1 2a2016 e0c8ad
-scene #scr0 1d6673 21737d
-scene #scr1 08232e 0a3943
-body line e7c796 4d3222
-body fTop 4a3a29 fdf0dd
-body fSide 33271b ecd8bf
-body fFront 2a2016 e0c8ad
-body fBoard 2b2219 cdb199
-body fIn 14100c b99a80
-body ink f3eee6 2b1d12
-body ink2 d4cdc4 4a3428
-body live 7fd0d3 17707c
-body hot b4441d b4441d
-body acc a5e1e2 125763
-body charge 4d605a a4b5a8
-body pipe 5b4a36 c9b39c
-body pipelive 567570 8aa8a0
-body pipehot 6e341c d29474
+# columns: night, day (the courtyard's colours, resolved from the design pages), embers (chosen by hand)
+scene dUmb 000000 6b4430 000000
+scene dLamp cfe0ff ffffff ffffff
+scene room 172132 e4cdb7 0a0a0c
+scene g0 172132 e4cdb7 0a0a0c
+scene g1 172132 e4cdb7 0a0a0c
+scene g2 4a3421 ddc6b1 18181b
+scene g3 241a12 c3a78f 131316
+scene ink f3eee6 2b1d12 f4f2f1
+scene ink2 d4cdc4 4a3428 c2bebe
+scene acc a5e1e2 125763 ff5a52
+scene accInk 0c2830 fffaf0 2a0507
+scene need ffb596 8e3217 ffac26
+scene needInk 55291a f3d3bf 33230a
+scene hair 00000059 47241e2b ffffff1c
+scene #tray0 33271b ecd8bf 242428
+scene #tray1 14100c b99a80 0c0c0e
+scene #live0 48564f b0bbac 5c1a1f
+scene #live1 3b3a2f d5cdb8 33191c
+scene #livet0 4a5a52 acb9ab 641c21
+scene #livet1 3c3b31 d2cbb7 371b1e
+scene #livef0 444e45 bbc0b0 54191d
+scene #livef1 39352a dacfb9 2e181a
+scene #hot0 8d3b1c c46f4c 9a6416
+scene #hot1 5f311c d6a284 5a401c
+scene #hott0 8b3b1c c5724f a06a18
+scene #hott1 5e311c d7a486 5e431d
+scene #hotf0 7e381c ca805f 8c5b15
+scene #hotf1 562f1c daac8f 523a1a
+scene #shell0 33271b ecd8bf 242428
+scene #shell1 2a2016 e0c8ad 19191c
+scene #scr0 1d6673 21737d 7a1a1f
+scene #scr1 08232e 0a3943 1c0709
+body line e7c796 4d3222 b9b5b6
+body fTop 4a3a29 fdf0dd 38383d
+body fSide 33271b ecd8bf 242428
+body fFront 2a2016 e0c8ad 1b1b1e
+body fBoard 2b2219 cdb199 17171a
+body fIn 14100c b99a80 08080a
+body ink f3eee6 2b1d12 f4f2f1
+body ink2 d4cdc4 4a3428 c2bebe
+body live 7fd0d3 17707c ff5a52
+body hot b4441d b4441d ffac26
+body acc a5e1e2 125763 ff5a52
+body charge 4d605a a4b5a8 6e2529
+body pipe 5b4a36 c9b39c 4a494e
+body pipelive 567570 8aa8a0 8a3a3a
+body pipehot 6e341c d29474 96691f

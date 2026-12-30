@@ -66,11 +66,30 @@ const NIGHT: Desk = Desk {
     lit_ink: "#08262d",
 };
 
+const EMBER: Desk = Desk {
+    desk: "#26262a",
+    hill: "#19191c",
+    win: "#dedada",
+    bar: "#bdb9ba",
+    line: "#8b888c",
+    acc: "#c81e26",
+    soft: "#c9c5c6",
+    case: "#4e4c51",
+    on_desk: "#f4f2f1",
+    arrow: "#ff5a52",
+    key: "#dedada",
+    key_side: "#77757b",
+    key_ink: "#131316",
+    lit: "#d8222a",
+    lit_side: "#7a1218",
+    lit_ink: "#ffffff",
+};
+
 /// Dark lines on a window.
-const INK: &str = "#2b1d12";
+const INK: [&str; 3] = ["#2b1d12", "#2b1d12", "#1d1d21"];
 
 pub fn desk() -> &'static Desk {
-    if adw::StyleManager::default().is_dark() { &NIGHT } else { &DAY }
+    crate::theme::look().of([&DAY, &NIGHT, &EMBER])
 }
 
 /// Where a drawing of 320 × 180 is painted.
@@ -225,10 +244,10 @@ fn power_keys(s: &Scene) {
     let k = s.k;
     s.window(88.0, 18.0, 144.0, 88.0, 12.0);
     s.dot(116.0, 54.0, 17.0, k.soft);
-    s.line("M121 58a8 8 0 1 1-6-12 7 7 0 0 0 6 12Z", 2.2, INK);
+    s.line("M121 58a8 8 0 1 1-6-12 7 7 0 0 0 6 12Z", 2.2, crate::theme::look().of(INK));
     s.dot(160.0, 54.0, 17.0, k.soft);
-    s.line("M167 50a8 8 0 1 0 1 6M168 44v7h-7", 2.2, INK);
-    s.dot(204.0, 54.0, 17.0, "#9e3a1c");
+    s.line("M167 50a8 8 0 1 0 1 6M168 44v7h-7", 2.2, crate::theme::look().of(INK));
+    s.dot(204.0, 54.0, 17.0, crate::theme::look().of(["#9e3a1c", "#9e3a1c", "#d8222a"]));
     s.line("M199 49a8 8 0 1 0 10 0M204 44v9", 2.4, "#ffffff");
     s.line("M106 86h20M150 86h20M194 86h20", 4.0, k.line);
     s.key(86.0, 122.0, 58.0, 42.0, "Alt", true);
@@ -253,7 +272,7 @@ fn number_pad(s: &Scene) {
             s.key(x, 22.0 + 36.0 * r as f64, w, 28.0, t, (r, c) == (0, 0));
         }
     }
-    s.dot(208.0, 26.5, 2.4, "#b6ffd9");
+    s.dot(208.0, 26.5, 2.4, crate::theme::look().of(["#b6ffd9", "#b6ffd9", "#ffffff"]));
 }
 
 /// The Win key under the search it opens.
@@ -261,7 +280,7 @@ fn search_key(s: &Scene) {
     let k = s.k;
     s.window(60.0, 24.0, 200.0, 84.0, 13.0);
     s.rect(72.0, 35.0, 176.0, 24.0, 12.0, k.soft);
-    s.line("M92 46a5 5 0 1 1-10 0a5 5 0 1 1 10 0M91 50l4 4M104 40v13", 2.2, INK);
+    s.line("M92 46a5 5 0 1 1-10 0a5 5 0 1 1 10 0M91 50l4 4M104 40v13", 2.2, crate::theme::look().of(INK));
     s.rect(74.0, 69.0, 12.0, 12.0, 3.0, k.acc);
     s.rect(74.0, 87.0, 12.0, 12.0, 3.0, k.soft);
     s.line("M94 75h74M94 93h52", 4.0, k.line);
@@ -280,14 +299,14 @@ fn terminal_and_languages(s: &Scene) {
 
 fn fonts(s: &Scene) {
     s.window(36.0, 38.0, 118.0, 104.0, 10.0);
-    s.text(95.0, 88.0, "Aa", "Inter", 54.0, INK);
+    s.text(95.0, 88.0, "Aa", "Inter", 54.0, crate::theme::look().of(INK));
     s.window(166.0, 38.0, 118.0, 104.0, 10.0);
-    s.text(225.0, 88.0, "{ }", "JetBrainsMono Nerd Font", 42.0, INK);
+    s.text(225.0, 88.0, "{ }", "JetBrainsMono Nerd Font", 42.0, crate::theme::look().of(INK));
 }
 
 fn arabic(s: &Scene) {
     s.window(56.0, 34.0, 208.0, 112.0, 10.0);
-    s.text(160.0, 84.0, "أبجد هوز", "Noto Naskh Arabic", 44.0, INK);
+    s.text(160.0, 84.0, "أبجد هوز", "Noto Naskh Arabic", 44.0, crate::theme::look().of(INK));
 }
 
 /// This PC and a phone beside it.

@@ -16,13 +16,13 @@ button.way > box { border-spacing: .8rem; }
 button.way:hover { background: linear-gradient(var(--subtle), var(--subtle)), var(--tile-bg); }
 button.way:checked { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 0 0 2.5px var(--act), 0 6px 14px -5px var(--ledge-sh); }
 button.way:checked .k-what { color: color-mix(in srgb, var(--ledge-ink) 76%, transparent); }
-button.way:focus-visible { outline: 2.5px solid var(--acc); outline-offset: 4px; }
+button.way:focus-visible { outline: 2.5px solid var(--focus); outline-offset: 4px; }
 .small button.way { padding: .35rem .5rem; }
 .small button.way > box { border-spacing: .5rem; }
 
 /* the languages of the keyboard */
-.in-tag { min-width: 2.3rem; min-height: 2.3rem; padding: 0 .3rem; border-radius: .5rem; font-size: .95rem; font-weight: 600; color: var(--act-room); background: color-mix(in srgb, var(--well) 70%, transparent); box-shadow: inset 0 0 0 1px var(--in2); }
-.lit > .in-tag, .in-tag.lit, .k-tile.lit .in-tag { color: var(--act-ink); background: var(--act); }
+.in-tag { min-width: 2.3rem; min-height: 2.3rem; padding: 0 .3rem; border-radius: .5rem; font-size: .95rem; font-weight: 600; color: var(--sign-room); background: color-mix(in srgb, var(--well) 70%, transparent); box-shadow: inset 0 0 0 1px var(--in2); }
+.lit > .in-tag, .in-tag.lit, .k-tile.lit .in-tag { color: var(--act-ink); background: var(--act-fill); }
 .in-field { border-spacing: .6rem; }
 .in-field entry { min-height: 2.5rem; }
 .in-kinds-head { border-spacing: .5rem; padding: .3rem .2rem .2rem .2rem; min-height: 2.4rem; }

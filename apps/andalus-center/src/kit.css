@@ -24,7 +24,7 @@ button.k-info:hover { color: var(--act-room); background-color: var(--subtle); }
 .k-state:dir(rtl) glyph { margin: 0 0 0 .35rem; }
 .k-calm { color: var(--ink-2); }
 .k-state.k-calm { font-weight: 400; }
-.k-ok { color: var(--act-room); }
+.k-ok { color: var(--good-room); }
 .k-what.k-ok { color: var(--ok-room); }
 .k-warn { color: var(--need-room); }
 .k-fail { color: var(--error-room); }
@@ -33,14 +33,14 @@ button.k-info:hover { color: var(--act-room); background-color: var(--subtle); }
 
 /* the sign: a small niche; lit while the thing is on */
 .k-tile {
-  min-width: 2.3rem; min-height: 2.3rem; border-radius: .5rem; color: var(--act-room);
+  min-width: 2.3rem; min-height: 2.3rem; border-radius: .5rem; color: var(--sign-room);
   background: color-mix(in srgb, var(--well) 70%, transparent);
   box-shadow: inset 0 .2rem .4rem -.12rem var(--in), inset 0 0 0 1px var(--in2), 0 1px 0 var(--rim);
   transition: background-color 140ms, color 140ms;
 }
 .k-tile.lit, .lit > .k-tile {
-  color: var(--act-ink); background: linear-gradient(color-mix(in srgb, var(--act) 86%, white), var(--act));
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 1.5px 0 var(--ledge-sh), 0 4px 8px -4px var(--ledge-sh);
+  color: var(--act-ink); background: var(--act-face);
+  box-shadow: var(--act-edge), 0 1.5px 0 var(--ledge-sh), 0 4px 8px -4px var(--ledge-sh);
 }
 .k-icon { -gtk-icon-size: 2.3rem; }
 button.k-sign-button { padding: 0; margin: 0; min-width: 0; min-height: 0; border-radius: .5rem; background: none; box-shadow: none; }
@@ -67,8 +67,8 @@ krow switch.sw, .room switch.sw {
   background: color-mix(in srgb, var(--well) 80%, transparent);
   box-shadow: inset 0 3px 6px -2px var(--in), inset 0 0 0 1.5px var(--ink-2), 0 1px 0 var(--rim);
 }
-krow switch.sw:checked, .room switch.sw:checked { background: var(--act); box-shadow: inset 0 2px 4px -1px rgba(0,0,0,.35), 0 1px 0 var(--rim); }
-krow switch.sw > slider { box-shadow: 0 0 0 1px rgba(43,29,18,.45), 0 1.5px 3px var(--ledge-sh); }
+krow switch.sw:checked, .room switch.sw:checked { background: var(--act-fill); box-shadow: inset 0 2px 4px -1px rgba(0,0,0,.35), 0 1px 0 var(--rim); }
+krow switch.sw > slider { box-shadow: 0 0 0 1px var(--knob-edge2), 0 1.5px 3px var(--ledge-sh); }
 
 /* ---------- tick box ---------- */
 checkbutton.k-tick { padding: .3rem; margin: -.3rem; border-radius: .6rem; }
@@ -76,8 +76,8 @@ checkbutton.k-tick > check {
   min-width: 1.5rem; min-height: 1.5rem; padding: 0; margin: 0; border: none; border-radius: .4rem; -gtk-icon-size: 1rem;
   background: color-mix(in srgb, var(--well) 80%, transparent); box-shadow: inset 0 3px 5px -2px var(--in), inset 0 0 0 1.5px var(--ink-2), 0 1px 0 var(--rim);
 }
-checkbutton.k-tick > check:checked { background: var(--act); color: var(--act-ink); box-shadow: 0 1.5px 0 var(--ledge-sh); }
-.k-says > glyph { color: var(--act-room); }
+checkbutton.k-tick > check:checked { background: var(--act-fill); color: var(--act-ink); box-shadow: 0 1.5px 0 var(--ledge-sh); }
+.k-says > glyph { color: var(--sign-room); }
 
 /* ---------- segments ---------- */
 toggle-group.k-seg {
@@ -88,11 +88,11 @@ toggle-group.k-seg > separator { opacity: 0; min-width: .12rem; margin: 0; }
 toggle-group.k-seg > toggle { min-height: 2.1rem; min-width: 2.6rem; padding: 0 1rem; margin: 0; border-radius: .42rem; background: none; box-shadow: none; color: var(--ink); font-size: .95rem; font-weight: 600; }
 toggle-group.k-seg > toggle:hover:not(:checked) { background-color: var(--subtle); }
 toggle-group.k-seg > toggle:checked {
-  color: var(--act-ink); background: linear-gradient(color-mix(in srgb, var(--act) 86%, white), var(--act));
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 2px 0 var(--ledge-sh), 0 5px 9px -4px var(--ledge-sh);
+  color: var(--act-ink); background: var(--act-face);
+  box-shadow: var(--act-edge), 0 2px 0 var(--ledge-sh), 0 5px 9px -4px var(--ledge-sh);
 }
 toggle-group.k-seg > toggle:disabled { opacity: .45; }
-toggle-group.k-seg > toggle:focus-visible { outline: 2.5px solid var(--acc); outline-offset: 2px; }
+toggle-group.k-seg > toggle:focus-visible { outline: 2.5px solid var(--focus); outline-offset: 2px; }
 .small toggle-group.k-seg > toggle { padding: 0 .8rem; min-height: 2rem; }
 .k-n { min-width: 1.2rem; min-height: 1.2rem; padding: 0 .15rem; margin: 0 0 0 .5rem; border-radius: .6rem; font-size: .8rem; font-weight: 700; font-feature-settings: "tnum"; background: color-mix(in srgb, var(--ink) 16%, transparent); color: var(--ink); }
 toggle:checked .k-n { background: rgba(255,255,255,.24); color: inherit; }
@@ -106,25 +106,25 @@ checkbutton.k-radio > radio { min-width: 1.3rem; min-height: 1.3rem; padding: 0;
 checkbutton.k-radio:dir(rtl) > radio { margin: 0 0 0 .95rem; }
 checkbutton.k-radio:checked {
   background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh);
+  box-shadow: var(--ledge-edge), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh);
 }
 checkbutton.k-radio:checked .k-what { color: var(--ledge-ink2); }
-checkbutton.k-radio:checked > radio { background: #125763; color: #fffaf0; box-shadow: none; }
+checkbutton.k-radio:checked > radio { background: var(--ledge-act); color: var(--ledge-act-ink); box-shadow: none; }
 
 /* ---------- list ---------- */
-dropdown.k-list > button { min-height: 2.2rem; padding: 0 .9rem; border-radius: .5rem; font-size: .95rem; font-weight: 600; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 7px 12px -6px var(--ledge-sh); }
+dropdown.k-list > button { min-height: 2.2rem; padding: 0 .9rem; border-radius: .5rem; font-size: .95rem; font-weight: 600; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: var(--ledge-edge), 0 2px 0 var(--ledge-sh), 0 7px 12px -6px var(--ledge-sh); }
 dropdown.k-list > button:hover { background: var(--ledge0); }
 
 /* ---------- slider ---------- */
 scale.k-scale { padding: .55rem .6rem; margin: 0 -.1rem; min-height: 1.1rem; }
 scale.k-scale > trough { min-height: .5rem; border-radius: .3rem; background: color-mix(in srgb, var(--well) 88%, transparent); box-shadow: inset 0 .14rem .28rem -.05rem var(--in), inset 0 0 0 1px var(--in2), 0 1px 0 var(--rim); outline: none; }
-scale.k-scale > trough > highlight { min-height: .5rem; border-radius: .3rem; background: linear-gradient(color-mix(in srgb, var(--act) 78%, white), var(--act)); box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
+scale.k-scale > trough > highlight { min-height: .5rem; border-radius: .3rem; background: var(--act-rise); box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
 scale.k-scale > trough > slider {
   transform: none;   min-width: 1.15rem; min-height: 1.55rem; margin: -.56rem; border: none; border-radius: .4rem; padding: 0;
-  background: linear-gradient(to right, transparent 42%, rgba(43,29,18,.42) 42%, rgba(43,29,18,.42) 47%, transparent 47%, transparent 54%, rgba(43,29,18,.42) 54%, rgba(43,29,18,.42) 59%, transparent 59%) center / 100% 42% no-repeat, linear-gradient(var(--ledge0), var(--ledge1));
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 0 0 1px rgba(43,29,18,.38), 0 2px 0 1px var(--ledge-sh), 0 6px 9px -3px var(--ledge-sh);
+  background: linear-gradient(to right, transparent 42%, var(--grip) 42%, var(--grip) 47%, transparent 47%, transparent 54%, var(--grip) 54%, var(--grip) 59%, transparent 59%) center / 100% 42% no-repeat, linear-gradient(var(--knob0), var(--knob1));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 0 0 1px var(--knob-edge), 0 2px 0 1px var(--ledge-sh), 0 6px 9px -3px var(--ledge-sh);
 }
-scale.k-scale:focus-visible > trough > slider { outline: 2.5px solid var(--acc); outline-offset: 2px; }
+scale.k-scale:focus-visible > trough > slider { outline: 2.5px solid var(--focus); outline-offset: 2px; }
 scale.k-scale.off > trough > highlight { background: var(--ink-2); opacity: .45; }
 scale.k-scale:disabled { opacity: .5; }
 scale.k-scale > marks { color: var(--ink-2); margin: .2rem 0 0 0; }
@@ -135,16 +135,16 @@ scale.k-scale > marks indicator { min-width: 2px; min-height: .4rem; background-
 
 /* ---------- buttons ---------- */
 button.k-btn, button.k-main, menubutton.k-more > button { min-height: 2.6rem; padding: 0 1.3rem; border-radius: .5rem; font-size: .95rem; font-weight: 600; }
-button.k-btn, menubutton.k-more > button { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 7px 12px -6px var(--ledge-sh); }
+button.k-btn, menubutton.k-more > button { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: var(--ledge-edge), 0 2px 0 var(--ledge-sh), 0 7px 12px -6px var(--ledge-sh); }
 button.k-btn:hover, menubutton.k-more > button:hover { background: var(--ledge0); }
 button.k-btn:active, menubutton.k-more > button:active, menubutton.k-more > button:checked { box-shadow: inset 0 2px 4px var(--ledge-sh); }
 /* (a finger needs 34 px, however small the window makes a rem) */
 button.k-btn.small { min-height: max(2.2rem, 34px); padding: 0 1rem; font-size: .92rem; }
 button.k-btn.k-square, menubutton.k-more > button { min-width: max(2.2rem, 34px); min-height: max(2.2rem, 34px); padding: 0; }
-button.k-main { background: linear-gradient(color-mix(in srgb, var(--act) 86%, white), var(--act)); color: var(--act-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 2px 0 var(--ledge-sh), 0 7px 12px -6px var(--ledge-sh); }
-button.k-main:hover { background: color-mix(in srgb, var(--act) 88%, var(--ink)); }
-button.k-quiet { min-height: 2.2rem; padding: 0 .75rem; border-radius: .45rem; background: none; box-shadow: none; color: var(--act); font-size: .95rem; font-weight: 600; }
-.room button.k-quiet { color: var(--act-room); }
+button.k-main { background: var(--act-face); color: var(--act-ink); box-shadow: var(--act-edge), 0 2px 0 var(--ledge-sh), 0 7px 12px -6px var(--ledge-sh); }
+button.k-main:hover { background: var(--act-hover); }
+button.k-quiet { min-height: 2.2rem; padding: 0 .75rem; border-radius: .45rem; background: none; box-shadow: none; color: var(--link); font-size: .95rem; font-weight: 600; }
+.room button.k-quiet { color: var(--link-room); }
 button.k-quiet:hover { background-color: var(--subtle); }
 .touch button.k-btn, .touch button.k-main, .touch button.k-quiet { min-height: 2.9rem; }
 .k-with-sign > glyph { margin: 0 .45rem 0 0; }
@@ -182,14 +182,14 @@ basin.k-water { min-width: 1.5rem; min-height: 2rem; border-radius: .3rem; }
 .k-status-sign:dir(rtl) { margin: 0 0 0 .7rem; }
 .k-status-sign.k-warn { color: var(--need); }
 .k-status-sign.k-fail { color: var(--error-color); }
-.k-status-sign.k-ok { color: var(--act); }
+.k-status-sign.k-ok { color: var(--good); }
 .k-wide { margin-bottom: 1.2rem; }
 .k-cols { margin-bottom: 1.2rem; }
 button.k-link { padding: 0; margin: 0; min-height: 0; border-radius: .45rem; background: none; box-shadow: none; color: var(--ink); font-weight: 400; }
 button.k-link:hover { background-color: var(--subtle); }
 .k-links krow { padding-left: 1.35rem; padding-right: 1.35rem; }
 .k-links > .k-h { padding: 0 1.35rem .2rem 1.35rem; font-size: 1.05rem; }
-.k-go { min-width: 1.9rem; min-height: 1.9rem; border-radius: .45rem; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 1.5px 0 var(--ledge-sh), 0 5px 8px -4px var(--ledge-sh); }
+.k-go { min-width: 1.9rem; min-height: 1.9rem; border-radius: .45rem; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: var(--ledge-edge), 0 1.5px 0 var(--ledge-sh), 0 5px 8px -4px var(--ledge-sh); }
 .k-failed .k-tile { color: var(--error-room); }
 .k-log { font-family: "IBM Plex Mono", monospace; font-size: .84rem; padding: .6rem .8rem; border-radius: .4rem; background-color: color-mix(in srgb, var(--well) 70%, transparent); }
 .k-bone-row { padding: .62rem 1rem; }
@@ -205,10 +205,10 @@ button.k-look .k-pic { border-radius: .4rem; }
 .k-look-foot { padding: .45rem .45rem .15rem .45rem; min-height: 1.5rem; }
 .k-look-foot .k-name { font-size: .98rem; }
 button.k-look.use { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 0 0 2.5px var(--act), 0 6px 14px -5px var(--ledge-sh); }
-button.k-look.use .k-state { color: #125763; }
+button.k-look.use .k-state { color: var(--ledge-word); }
 button.k-look.wait { box-shadow: 0 0 0 2.5px var(--act); }
 button.k-look.look { box-shadow: 0 0 0 2px var(--ink-2); }
-button.k-look:focus-visible { outline: 2.5px solid var(--acc); outline-offset: 4px; }
+button.k-look:focus-visible { outline: 2.5px solid var(--focus); outline-offset: 4px; }
 
 /* ---------- a try, files ---------- */
 .k-try { padding: .6rem .7rem .6rem 1.1rem; border-radius: .55rem; color: var(--on-water); background: linear-gradient(var(--water0), var(--water1)); box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh); }

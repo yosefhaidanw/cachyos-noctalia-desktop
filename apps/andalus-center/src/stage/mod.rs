@@ -7,6 +7,7 @@ mod colors;
 mod list;
 mod paint;
 
+use crate::theme::Look;
 use crate::i18n::tr;
 use adw::prelude::AnimationExt;
 use andalus_core::shape::{Part, Shape};
@@ -126,7 +127,7 @@ mod imp {
 
     pub struct Stage {
         pub build: Cell<Build>,
-        pub dark: Cell<bool>,
+        pub look: Cell<Look>,
         /// nothing to press on it: a small picture
         pub still: Cell<bool>,
         /// the page has a button for every part already: none for the keyboard here
@@ -168,7 +169,7 @@ mod imp {
             let build = Build { shape: Shape::Neutral, gpu: false, gpu_fans: 0, case_fans: 0 };
             Stage {
                 build: Cell::new(build),
-                dark: Cell::new(true),
+                look: Cell::new(Look::Night),
                 still: Cell::new(false),
                 silent: Cell::new(false),
                 tags: RefCell::default(),
@@ -180,7 +181,7 @@ mod imp {
                 heard: RefCell::default(),
                 pointed: RefCell::default(),
                 machine: RefCell::new(Rc::new(Machine::new(build, false))),
-                colors: RefCell::new(Rc::new(Colors::new(true))),
+                colors: RefCell::new(Rc::new(Colors::new(Look::Night))),
                 place: Cell::default(),
                 outlines: RefCell::default(),
                 window: RefCell::default(),
@@ -372,10 +373,10 @@ impl Stage {
         }
     }
 
-    pub fn set_dark(&self, dark: bool) {
+    pub fn set_look(&self, look: Look) {
         let i = self.imp();
-        if i.dark.replace(dark) != dark {
-            i.colors.replace(Rc::new(Colors::new(dark)));
+        if i.look.replace(look) != look {
+            i.colors.replace(Rc::new(Colors::new(look)));
             self.refresh();
             self.queue_draw();
         }
@@ -510,13 +511,13 @@ impl Stage {
         if place.w < 1.0 {
             return None;
         }
-        let dark = i.dark.get();
+        let look = i.look.get();
         let tags = i.tags.borrow();
         // a machine without this part has nothing of it in the picture either
         let has = |p: Part| i.machine.borrow().areas.iter().any(|a| a.part == p);
         Some(Spec {
             build: i.build.get(),
-            dark,
+            look,
             place,
             scale: self.native().and_then(|n| n.surface()).map_or(self.scale_factor() as f64, |s| s.scale()),
             hot: tags.iter().filter(|t| t.alarm && has(t.part)).map(|t| t.part).collect(),

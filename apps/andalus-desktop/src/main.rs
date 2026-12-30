@@ -44,6 +44,7 @@ mod choices;
 mod cities;
 mod desk;
 mod editmode;
+mod ember;
 mod edits;
 mod feed;
 mod fonts;

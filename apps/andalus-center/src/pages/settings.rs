@@ -26,6 +26,7 @@ fn say(st: &Studio, s: &kit::Status) {
     let how = match studio::appearance_name(&st.settings.borrow().appearance) {
         "light" => "fs.light",
         "dark" => "fs.dark",
+        "ember" => "fs.ember",
         _ if dark => "fs.dark_sys",
         _ => "fs.light_sys",
     };
@@ -45,14 +46,14 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     p.widget()
 }
 
-/// Light, dark or like the system; and the language.
+/// Light, dark, ember or like the system; and the language.
 fn looks(st: &Rc<Studio>, status: &Rc<kit::Status>) -> kit::Group {
     let g = kit::group(tr("fs.looks"), "");
-    let f = kit::looks(24.0, 6.5);
-    f.set_columns(24.0, 6.5, Some(3));
+    let f = kit::looks(24.0, 9.0);
+    f.set_columns(24.0, 9.0, Some(2));
     f.set_widget_name(&kit::at_name("colors"));
     let now = studio::appearance_name(&st.settings.borrow().appearance);
-    let cards: Rc<Vec<(&'static str, kit::LookCard)>> = Rc::new([("light", &["day"][..], "menu.light"), ("dark", &["night"][..], "menu.dark"), ("system", &["day", "night"][..], "fs.system")].into_iter().map(|(id, parts, name)| (id, kit::look_card(&little(parts), tr(name)))).collect());
+    let cards: Rc<Vec<(&'static str, kit::LookCard)>> = Rc::new([("light", &["day"][..], "menu.light"), ("dark", &["night"][..], "menu.dark"), ("ember", &["ember"][..], "menu.ember"), ("system", &["day", "night"][..], "fs.system")].into_iter().map(|(id, parts, name)| (id, kit::look_card(&little(parts), tr(name)))).collect());
     for (id, c) in cards.iter() {
         c.set(if *id == now { Look::InUse } else { Look::None });
         f.put(&c.button);
@@ -226,14 +227,14 @@ fn little(parts: &[&str]) -> gtk::Box {
     b
 }
 
-/// Light, dark, or as the system has it: at once.
+/// Light, dark, ember, or as the system has it: at once.
 pub(super) fn colors(st: &Rc<Studio>) -> Shelf {
     let f = Shelf::new(24.0, 7.0);
-    f.set_columns(24.0, 7.0, Some(3));
+    f.set_columns(24.0, 7.0, Some(4));
     f.add_css_class("picks");
     let now = studio::appearance_name(&st.settings.borrow().appearance);
     let mut first: Option<gtk::ToggleButton> = None;
-    for (id, parts, name) in [("light", &["day"][..], tr("menu.light")), ("dark", &["night"][..], tr("menu.dark")), ("system", &["day", "night"][..], tr("menu.system"))] {
+    for (id, parts, name) in [("light", &["day"][..], tr("menu.light")), ("dark", &["night"][..], tr("menu.dark")), ("ember", &["ember"][..], tr("menu.ember")), ("system", &["day", "night"][..], tr("menu.system"))] {
         let x = choice(first.as_ref(), &little(parts), name);
         x.set_active(id == now);
         let w = Rc::downgrade(st);

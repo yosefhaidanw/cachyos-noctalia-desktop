@@ -10,11 +10,6 @@ use adw::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
 use std::cell::{Cell, RefCell};
 
-fn rgb(c: &str) -> [f64; 3] {
-    let k = theme::rgba(c);
-    [k.red(), k.green(), k.blue()].map(f64::from)
-}
-
 fn rect(x: f32, y: f32, w: f32, h: f32) -> graphene::Rect {
     graphene::Rect::new(x, y, w, h)
 }
@@ -174,7 +169,7 @@ mod imp {
         /// what is scrolled on the page, and whether it was looked for already
         pub scrolls: RefCell<Vec<glib::WeakRef<gtk::Adjustment>>>,
         pub looking: Cell<bool>,
-        pub dark: Cell<Option<glib::SignalHandlerId>>,
+        pub look: RefCell<Option<theme::Heard>>,
     }
 
     impl Ground {
@@ -203,7 +198,7 @@ mod imp {
             self.parent_constructed();
             self.reach.set(0.96);
             let o = self.obj().downgrade();
-            self.dark.set(Some(adw::StyleManager::default().connect_dark_notify(move |_| {
+            self.look.replace(Some(theme::on_look(move |_| {
                 if let Some(o) = o.upgrade() {
                     o.queue_draw();
                 }
@@ -211,9 +206,7 @@ mod imp {
         }
 
         fn dispose(&self) {
-            if let Some(id) = self.dark.take() {
-                adw::StyleManager::default().disconnect(id);
-            }
+            self.look.take();
             if let Some(t) = self.tick.take() {
                 t.remove();
             }
@@ -249,16 +242,20 @@ mod imp {
             let o = self.obj();
             let (w, h) = (o.width(), o.height());
             let l = sunset::now();
-            let (d, n) = (theme::colors(false), theme::colors(true));
-            let p = l.night.unwrap_or_else(|| f64::from(u8::from(adw::StyleManager::default().is_dark())));
-            let [near, far] = [[d.floor, n.floor], [d.floor2, n.floor2]].map(|c| c.map(theme::rgba)).map(|[a, b]| {
-                let c = sunset::colour(sunset::Way::Surface, &a, &b, p);
+            let rest = sunset::Bed::of(theme::look());
+            let [d, n] = if l.night.is_some() { l.beds } else { [rest; 2] };
+            let p = l.night.unwrap_or(0.0);
+            let of = |c: [f32; 3]| gdk::RGBA::new(c[0], c[1], c[2], 1.0);
+            let [near, far] = [[d.near, n.near], [d.far, n.far]].map(|c| c.map(of)).map(|[a, b]| {
+                let c = sunset::colour(sunset::Way::Surface, &a, &b, p, l.tone);
                 [c.red(), c.green(), c.blue()].map(f64::from)
             });
             let sun = match l.night {
-                None => super::rgb(theme::now().sun),
-                Some(p) => sunset::lit([&theme::rgba(d.floor), &theme::rgba(n.floor)], [&theme::rgba(d.sun), &theme::rgba(n.sun)], p),
+                None => rest.sun.map(f64::from),
+                Some(p) => sunset::lit([&of(d.near), &of(n.near)], [&of(d.sun), &of(n.sun)], p, l.tone),
             };
+            let small = |c: [f64; 3]| c.map(|v| v as f32);
+            sunset::set_seen(sunset::Bed { near: small(near), far: small(far), sun: small(sun) });
             let f = super::Floor {
                 w,
                 h,

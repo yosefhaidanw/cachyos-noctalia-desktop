@@ -1,6 +1,6 @@
 //! Checks of the sun (see `shot`): pictures of its way, and what it takes.
 use crate::studio::{apply_appearance, Studio};
-use adw::prelude::*;
+use gtk::prelude::*;
 use gtk::glib;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -10,19 +10,38 @@ async fn wait(ms: u64) {
     glib::timeout_future(Duration::from_millis(ms)).await;
 }
 
-fn is_dark() -> bool {
-    adw::StyleManager::default().is_dark()
+thread_local! {
+    /// the two looks it goes between (`ANDALUS_CENTER_SUN=dark,ember`; else light and dark)
+    static TWO: [String; 2] = {
+        let v = std::env::var("ANDALUS_CENTER_SUN").unwrap_or_default();
+        let (a, b) = v.split_once(',').unwrap_or(("light", "dark"));
+        [a.to_string(), b.to_string()]
+    };
+}
+
+/// Whether it is the second of the two.
+fn second() -> bool {
+    TWO.with(|t| crate::theme::look() == look(&t[1]))
+}
+
+fn look(v: &str) -> crate::theme::Look {
+    use crate::theme::Look;
+    match v {
+        "ember" => Look::Ember,
+        "dark" => Look::Night,
+        _ => Look::Day,
+    }
 }
 
 fn change() {
-    apply_appearance(if is_dark() { "light" } else { "dark" });
+    TWO.with(|t| apply_appearance(&t[usize::from(!second())]));
 }
 
 /// When a frame was drawn, what was in it, how the light stood, and whether it moved.
 type Shot = (i64, gtk::gsk::RenderNode, crate::sunset::Light, bool);
 
 /// `ANDALUS_CENTER_SHOT_CHECK=sun`: film what `ANDALUS_CENTER_FILM` says, as it is drawn, frame by
-/// frame: `turn` (day and night change), `go:<page>`, `scroll:<part>`, `wait:<ms>`, separated by
+/// frame: `turn` (day and night change), `look:<light|dark|ember>`, `go:<page>`, `scroll:<part>`, `wait:<ms>`, separated by
 /// commas. The frames are `<path>-000.png` …, and `<path>-film.txt` says when each was drawn and how
 /// the light stood.
 pub async fn film(st: &Rc<Studio>, path: &str) {
@@ -42,6 +61,7 @@ pub async fn film(st: &Rc<Studio>, path: &str) {
     for step in std::env::var("ANDALUS_CENTER_FILM").unwrap_or_else(|_| "turn,wait:2600".into()).split(',') {
         match step.split_once(':') {
             Some(("go", p)) => st.go(p),
+            Some(("look", v)) => apply_appearance(v),
             Some(("wait", ms)) => wait(ms.parse().unwrap_or(500)).await,
             Some(("scroll", y)) => scroll(&win, y.parse().unwrap_or(0.0)),
             _ => change(),
@@ -115,7 +135,9 @@ pub async fn times(st: &Rc<Studio>) {
         let (c, m) = used();
         eprintln!("sun: {what}: {} frames each, {:.1} ms apart (95 %: {:.1}, longest {:.1}); CPU {:.0} ms each; memory {m0:.0} MB, most {most:.0}, after {m:.0} ({})", v.len() as u32 / n, at(0.5), at(0.95), at(1.0), (c - c0) / f64::from(n), kinds());
     };
-    for on in [false, true, false, true] {
+    // at once; the colours in their place (the desktop has no animations); and with all that moves
+    for (what, slow, on) in [("at once", true, true), ("only the colours", false, false), ("with the sun", false, true)].into_iter().cycle().take(6) {
+        crate::sky::set_slow(slow);
         set.set_gtk_enable_animations(on);
         wait(600).await;
         frames.borrow_mut().clear();
@@ -129,7 +151,7 @@ pub async fn times(st: &Rc<Studio>) {
             }
         }
         wait(1200).await;
-        say(if on { "day and night, with the sun" } else { "day and night, without" }, c0, m0, most, 6);
+        say(&format!("two looks, {what}"), c0, m0, most, 6);
     }
     // turned back on the way, quickly
     for ms in [300, 120, 500, 60, 30, 1300] {
@@ -170,7 +192,7 @@ pub async fn pages(st: &Rc<Studio>) {
     clock.connect_before_paint(move |_| b.set(Instant::now()));
     let f = frames.clone();
     let s = sky.clone();
-    clock.connect_after_paint(move |_| f.borrow_mut().push((began.get(), Instant::now(), s.is_on().then(|| crate::sunset::now().night.map_or(1.0, |p| if is_dark() { p } else { 1.0 - p })))));
+    clock.connect_after_paint(move |_| f.borrow_mut().push((began.get(), Instant::now(), s.is_on().then(|| crate::sunset::now().night.map_or(1.0, |p| if TWO.with(|t| look(&t[1]) > look(&t[0])) == second() { p } else { 1.0 - p })))));
     let kind = win.native().and_then(|n| n.renderer()).map(|r| r.type_().name().to_string()).unwrap_or_default();
     eprintln!("sun: {kind}, {}x{}, moves: {}, animations asked for: {}", win.width(), win.height(), crate::sky::moves(&win), set.is_gtk_enable_animations());
     let ms = |a: Instant, b: Instant| b.saturating_duration_since(a).as_secs_f64() * 1000.0;

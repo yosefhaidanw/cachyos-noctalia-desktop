@@ -4,7 +4,7 @@
 use super::canvas::{mix, Canvas, Glide};
 use crate::i18n::{is_arabic, tr, trf};
 use crate::pic::Scene;
-use crate::theme::{rem, rgba};
+use crate::theme::{Look, rem, rgba};
 use adw::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
 use std::cell::{Cell, RefCell};
@@ -121,8 +121,10 @@ struct Sky {
     path: &'static str,
 }
 
-fn sky(dark: bool) -> Sky {
-    if dark {
+fn sky(look: Look) -> Sky {
+    if look == Look::Ember {
+        Sky { day: rgba("#55535a"), dusk: rgba("#3a2124"), night: rgba("#0c0c0e"), ground: ["#19191c", "#101012"], path: "rgba(244,242,241,.38)" }
+    } else if look == Look::Night {
         Sky { day: rgba("#5f8794"), dusk: rgba("#5a5f7c"), night: rgba("#141f33"), ground: ["#1b2f39", "#122029"], path: "rgba(239,226,207,.34)" }
     } else {
         Sky { day: rgba("#cfe0dc"), dusk: rgba("#a9b3c4"), night: rgba("#3d5570"), ground: ["#6f9390", "#466968"], path: "rgba(255,250,240,.55)" }
@@ -141,7 +143,7 @@ fn glow(kelvin: f64) -> gdk::RGBA {
 }
 
 fn paint(sn: &gtk::Snapshot, of: &gtk::Widget, s: &Shown, no_sun: bool, w: f64, h: f64) {
-    let (k, scene, arabic) = (sky(adw::StyleManager::default().is_dark()), Scene::on(sn, of), is_arabic());
+    let (k, scene, arabic) = (sky(crate::theme::look()), Scene::on(sn, of), is_arabic());
     let u = f64::from(rem(1.0));
     let ground = 1.75 * u;
     // the horizon stands where both the longest day and the longest night have room

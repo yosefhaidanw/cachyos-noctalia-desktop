@@ -42,6 +42,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // Andalus's own settings
     ("fs.light", "This window: English, light", "هذه النافذة: العربية، فاتحة"),
     ("fs.dark", "This window: English, dark", "هذه النافذة: العربية، داكنة"),
+    ("fs.ember", "This window: English, ember", "هذه النافذة: العربية، جمر"),
     ("fs.light_sys", "This window: English, light like the system", "هذه النافذة: العربية، فاتحة كالنظام"),
     ("fs.dark_sys", "This window: English, dark like the system", "هذه النافذة: العربية، داكنة كالنظام"),
     ("fs.sub", "Every choice here works at once.", "كل اختيار هنا يعمل فورًا."),

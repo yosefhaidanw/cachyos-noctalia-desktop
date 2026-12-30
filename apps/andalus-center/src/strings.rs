@@ -11,6 +11,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("menu.appearance", "Appearance", "المظهر"),
     ("menu.light", "Light", "فاتح"),
     ("menu.dark", "Dark", "داكن"),
+    ("menu.ember", "Ember", "جمر"),
     ("menu.system", "Follow the system", "حسب النظام"),
     ("menu.setup", "Run the setup again", "تشغيل الإعداد من جديد"),
     ("menu.center", "Open the control center", "فتح مركز التحكم"),

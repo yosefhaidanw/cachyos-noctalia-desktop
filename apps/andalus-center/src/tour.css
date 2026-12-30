@@ -3,16 +3,16 @@
 button.dot { min-width: 0; min-height: 2.2rem; padding: 0 .32rem; margin: 0; background: none; box-shadow: none; border-radius: 1rem; }
 button.dot:disabled { opacity: 1; }
 stepdot { border-radius: 1rem; background: color-mix(in srgb, var(--ink-2) 42%, transparent); transition: background-color 250ms; }
-button.dot.done stepdot, button.dot.current stepdot { background: var(--act); }
+button.dot.done stepdot, button.dot.current stepdot { background: var(--act-fill); }
 button.dot.done:not(:disabled):hover stepdot { box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--act) 30%, transparent); }
-button.dot:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+button.dot:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .dot-name { padding: 0 .95rem; font-size: .94rem; font-weight: 600; color: var(--act-ink); }
 
 .tour-nav { min-height: 2.7rem; padding: .7rem 1.75rem 1rem 1.75rem; }
-.tour-nav button { min-height: 2.7rem; min-width: 6.5rem; padding: 0 1.1rem; border-radius: .45rem; font-weight: 600; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 2px 0 var(--ledge-sh); }
-.tour-nav button.suggested-action { min-width: 9.5rem; background: var(--act); color: var(--act-ink); }
-.tour-nav button.suggested-action:hover { background: color-mix(in srgb, var(--act) 88%, var(--ink)); }
-.tour-nav button.later { min-width: 0; background: none; box-shadow: none; color: var(--act); font-weight: 600; margin: 0 .7rem; }
+.tour-nav button { min-height: 2.7rem; min-width: 6.5rem; padding: 0 1.1rem; border-radius: .45rem; font-weight: 600; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: var(--ledge-low); }
+.tour-nav button.suggested-action { min-width: 9.5rem; background: var(--act-fill); color: var(--act-ink); }
+.tour-nav button.suggested-action:hover { background: var(--act-hover); }
+.tour-nav button.later { min-width: 0; background: none; box-shadow: none; color: var(--link); font-weight: 600; margin: 0 .7rem; }
 .tour-nav button.later:hover { background: var(--subtle); }
 .tour-count { font-size: .94rem; color: var(--ink-2); margin: 0 1rem; }
 .tour-count.some { color: var(--ink); font-weight: 600; }
@@ -41,8 +41,8 @@ button.dot:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; 
 .tour-answers .need-title { font-size: 1.04rem; }
 .tour-answers .need-sub { font-size: .87rem; }
 .pick-word { font-size: .82rem; color: var(--ledge-ink2); margin: 0 .7rem; }
-button.answer glyph.pick-sign { margin: 0; color: var(--act-ink); background: #125763; border-radius: 50%; padding: .15rem; opacity: 0; }
-button.answer:checked glyph.pick-sign { opacity: 1; color: #fffaf0; }
+button.answer glyph.pick-sign { margin: 0; color: var(--act-ink); background: var(--ledge-act); border-radius: 50%; padding: .15rem; opacity: 0; }
+button.answer:checked glyph.pick-sign { opacity: 1; color: var(--ledge-act-ink); }
 .small .tour-answers button.answer { min-height: 2.8rem; padding: .2rem .7rem; }
 .small .answers.tour-answers button.answer { margin-bottom: .5rem; }
 .small .tour-answers .app-pic { -gtk-icon-size: 1.9rem; min-width: 1.9rem; min-height: 1.9rem; margin-right: .7rem; }
@@ -77,7 +77,7 @@ button.ledge.on { box-shadow: 0 0 0 2px var(--act), 0 2px 0 var(--ledge-sh); }
 .review-said { font-size: 1.05rem; margin: 0 0 1.1rem 0; }
 button.next-door { padding: .55rem .3rem; margin: 0; border-radius: .5rem; font-weight: 400; }
 button.next-door > box > box { margin: 0 .8rem; }
-.next-door glyph { color: var(--act); }
+.next-door glyph { color: var(--sign); }
 /* (the ring of a chosen answer is drawn outside of it: room for it inside the scroller) */
 scrolledwindow.shelf-in.tour-left { margin: -.3rem; }
 scrolledwindow.tour-left > viewport > box { margin: .3rem; }

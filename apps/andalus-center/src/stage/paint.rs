@@ -3,6 +3,7 @@
 //! It is drawn with cairo in a worker thread, once per size, look and shape; the widget shows the
 //! finished picture (every GTK renderer draws paths with cairo as well, so nothing is lost, and the
 //! window never waits).
+use crate::theme::Look;
 use super::colors::{Colors, Rgba};
 use super::list::{segments, Machine, Seg, Q};
 use super::Build;
@@ -29,7 +30,7 @@ pub struct Place {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Spec {
     pub build: Build,
-    pub dark: bool,
+    pub look: Look,
     pub place: Place,
     pub scale: f64,
     pub hot: Vec<Part>,
@@ -487,7 +488,7 @@ pub fn picture(spec: &Spec, stop: &AtomicBool) -> Option<Pixels> {
     let s = ImageSurface::create(Format::ARgb32, w.clamp(1.0, 16000.0) as i32, h.clamp(1.0, 16000.0) as i32).ok()?;
     let m = Machine::new(spec.build, !spec.asleep);
     {
-        let p = Painter { cr: Context::new(&s).ok()?, spec, m: &m, c: Colors::new(spec.dark), stop };
+        let p = Painter { cr: Context::new(&s).ok()?, spec, m: &m, c: Colors::new(spec.look), stop };
         if let Err(e) = p.all() {
             eprintln!("andalus-center: the drawing of the PC: {e}");
         }

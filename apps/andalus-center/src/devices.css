@@ -6,7 +6,7 @@ wall { min-height: 5rem; }
 button.scr {
   min-width: 0; min-height: 0; padding: .2rem .35rem; border-radius: .4rem; font-weight: 400;
   background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh);
+  box-shadow: var(--ledge-edge), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh);
 }
 button.scr:hover { background: var(--ledge0); }
 button.scr:checked { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 0 0 3px var(--act); }
@@ -21,8 +21,8 @@ button.scr.off:checked { box-shadow: 0 0 0 3px var(--act); }
 
 
 button.ledge.setup { padding: .6rem .7rem; font-weight: 400; min-height: 0; }
-.setup-pic { min-height: 3.2rem; color: var(--act); }
-.k-look.use .setup-pic { color: #125763; }
+.setup-pic { min-height: 3.2rem; color: var(--sign); }
+.k-look.use .setup-pic { color: var(--ledge-sign); }
 
 /* the question, on every screen */
 window.ask-win { background: rgba(12, 10, 8, .72); }
