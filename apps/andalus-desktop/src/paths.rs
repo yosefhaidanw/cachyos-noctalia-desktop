@@ -105,6 +105,10 @@ pub fn config_dir() -> PathBuf {
 pub fn settings_file() -> PathBuf {
     config_dir().join("settings.json")
 }
+/// What Andalus Center remembers (its language, its look).
+pub fn center_settings() -> PathBuf {
+    xdg("XDG_CONFIG_HOME", ".config").join("andalus/studio.json")
+}
 /// What each screen shows, with several of them (screens.rs).
 pub fn screens_file() -> PathBuf {
     config_dir().join("screens.json")
