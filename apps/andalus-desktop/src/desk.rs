@@ -5,6 +5,7 @@
 //! else goes through to the desktop. It is drawn anew every 2 s at most, only when there is
 //! something new, and nothing is read while no layout needs it or KWin sends it no frames (KWin 6.8
 //! goes on sending them to a surface that windows cover, so that alone does not make it rest).
+use crate::look::Wall;
 use crate::widgets::{Act, Frame, Hit, Item, Scene};
 use crate::{app, feed, layouts, page};
 use gtk::subclass::prelude::*;
@@ -49,7 +50,7 @@ pub struct DeskImp {
     painted: Cell<i64>,
     minute: Cell<i64>,
     /// the wallpaper behind it, blurred, and its file
-    wall: RefCell<Option<(String, gdk::Texture)>>,
+    wall: RefCell<Option<(String, Wall)>>,
     looks: Cell<u32>,
     /// the volume bar that is held
     bar: RefCell<Option<Act>>,
@@ -77,7 +78,7 @@ impl WidgetImpl for DeskImp {
             return;
         }
         let (data, now, wall) = (self.data.borrow(), now(), self.wall.borrow());
-        let f = Frame { widget: o.upcast_ref(), data: &data, now: &now, unit: unit(w, h), screen: [0.0, 0.0, w, h], wall: wall.as_ref().map(|w| &w.1) };
+        let f = Frame { widget: o.upcast_ref(), data: &data, now: &now, unit: unit(w, h), screen: [0.0, 0.0, w, h], wall: wall.as_ref().map(|w| &w.1), real: true };
         let mut hits = vec![];
         for i in self.items.borrow().iter() {
             hits.extend(self.scene.borrow_mut().draw(snap, &f, i, place(i, w, h)));
@@ -145,6 +146,13 @@ impl Desk {
                                 n.playing = !n.playing;
                                 data.playing_at = glib::monotonic_time();
                             }
+                        }
+                    }
+                    Act::Launch(app) => crate::more::start(&app),
+                    Act::Verse(what) => {
+                        let page = d.imp().scene.borrow().page.clone();
+                        if let Some(i) = d.imp().items.borrow().iter().find(|i| i.id == h.item) {
+                            crate::ayah::press(what, &page, i, d.upcast_ref());
                         }
                     }
                     Act::Open(path) => {
@@ -332,7 +340,8 @@ impl Desk {
 
     /// The wallpaper behind the glass, when it is another one now.
     fn see_wall(&self) {
-        if !self.imp().items.borrow().iter().any(|i| i.get("card") == "glass" || i.get("card") == "dark") {
+        // (seen through a background; and its lightness says which words can be read on it)
+        if !self.imp().items.borrow().iter().any(|i| !["picture", "slides"].iter().any(|k| i.kind.ends_with(k)) || i.get("card") != "none") {
             return;
         }
         let on = WINS.with(|w| w.borrow().iter().find(|(_, (_, d))| d == self).map(|(c, _)| c.clone()));
@@ -347,7 +356,7 @@ impl Desk {
             let Ok(Some((b, path))) = got.await else { return };
             crate::pace::give_back();
             let Some(me) = me.upgrade() else { return };
-            me.imp().wall.replace(Some((path, texture(b))));
+            me.imp().wall.replace(Some((path, Wall::new(b))));
             // (the theme's colours follow the wallpaper a moment later)
             me.imp().scene.borrow_mut().theme = None;
             me.ask_draw();
@@ -479,7 +488,7 @@ pub fn sight(snap: &gtk::Snapshot, on: &str, page: &str, items: &[Item], (w, h):
     let mut scene = d.imp().scene.borrow().again();
     scene.page = page.to_string();
     let (data, now, wall) = (d.imp().data.borrow(), now(), d.imp().wall.borrow());
-    let f = Frame { widget: d.upcast_ref(), data: &data, now: &now, unit: unit(w, h), screen: [0.0, 0.0, w, h], wall: wall.as_ref().map(|w| &w.1) };
+    let f = Frame { widget: d.upcast_ref(), data: &data, now: &now, unit: unit(w, h), screen: [0.0, 0.0, w, h], wall: wall.as_ref().map(|w| &w.1), real: false };
     for i in items {
         crate::arrange::draw_item(&mut scene, snap, &f, i, place(i, w, h));
     }
@@ -514,11 +523,11 @@ pub fn sync(app: &gtk::Application, want: Vec<(String, String, Vec<Item>)>) {
 }
 
 /// `render-widgets <what> <w> <h> <out.png> [wallpaper]`: a layout's widgets of ours, or `all` of
-/// them side by side, with fixed readings (for pictures and for checking their look; run it in a
+/// them side by side (`all:white`, `all:#7FD0E0`: on that background), with fixed readings (for pictures and for checking their look; run it in a
 /// headless compositor).
 pub fn render(what: &str, w: i32, h: i32, out: PathBuf, wall: Option<PathBuf>) -> Result<(), String> {
     std::env::set_var("ANDALUS_VISUAL_DEMO", "1");
-    let items = if what == "all" { sheet() } else { layouts::load()?.find(what).map(|l| ours(l, "")).ok_or(format!("no layout '{what}'"))? };
+    let items = if let Some(card) = what.strip_prefix("all") { sheet(card.trim_start_matches(':')) } else { layouts::load()?.find(what).map(|l| ours(l, "")).ok_or(format!("no layout '{what}'"))? };
     let app = gtk::Application::builder().application_id("org.andalus.Desktop.RenderWidgets").flags(gio::ApplicationFlags::NON_UNIQUE).build();
     let result = std::rc::Rc::new(RefCell::new(Err("not rendered".to_string())));
     let (r2, what) = (result.clone(), what.to_string());
@@ -527,7 +536,7 @@ pub fn render(what: &str, w: i32, h: i32, out: PathBuf, wall: Option<PathBuf>) -
         let desk = Desk::new(items.clone());
         desk.imp().scene.borrow_mut().page = what.clone();
         desk.imp().data.replace(feed::demo());
-        desk.imp().wall.replace(wall.as_ref().and_then(|p| crate::stage::blurred(p)).map(|b| (String::new(), texture(b))));
+        desk.imp().wall.replace(wall.as_ref().and_then(|p| crate::stage::blurred(p)).map(|b| (String::new(), Wall::new(b))));
         let win = gtk::Window::new();
         win.set_application(Some(app));
         win.add_css_class("andalus-visual");
@@ -555,17 +564,20 @@ pub fn render(what: &str, w: i32, h: i32, out: PathBuf, wall: Option<PathBuf>) -
 }
 
 /// Every widget once, in rows that fill the design's screen.
-fn sheet() -> Vec<Item> {
+fn sheet(card: &str) -> Vec<Item> {
     let mut out: Vec<Item> = vec![];
     let (mut x, mut y, mut row) = (40.0, 40.0, 0.0f64);
     for d in crate::widgets::DEFS {
-        let k = if d.id == "top" { 0.72 } else { 0.56 };
+        let k = if d.id == "top" { 0.72 } else if d.size.0 > 1000.0 { 0.42 } else { 0.56 };
         let (w, h) = (d.size.0 * k, d.size.1 * k);
         if x + w > 2520.0 {
             (x, y, row) = (40.0, y + row + 30.0, 0.0);
         }
         let mut i = d.item(d.id.into(), x + w / 2.0, y + h / 2.0);
         (i.w, i.h) = (w, h);
+        if !card.is_empty() {
+            i.settings.insert("card".into(), card.into());
+        }
         out.push(i);
         x += w + 30.0;
         row = row.max(h);

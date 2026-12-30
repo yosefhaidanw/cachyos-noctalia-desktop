@@ -25,6 +25,27 @@ pub struct GlassClock {
     /// shifts this texture. Drawing the glyphs live at a scale that follows the bass made GSK
     /// rasterise them at a new size every frame (CPU, and a glyph cache that kept growing).
     plate: Option<(String, gdk::Texture, graphene::Rect)>,
+    /// hours from 1 to 12
+    pub twelve: bool,
+}
+
+/// What was chosen for it beyond its font and colour (the options of "Glass clock", widgets.rs).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Set {
+    pub twelve: bool,
+    pub no_date: bool,
+    pub arabic: bool,
+    /// the date's own colour
+    pub ink: Option<[f64; 3]>,
+    pub weight: Option<pango::Weight>,
+}
+
+impl Set {
+    pub fn of(i: &crate::widgets::Item, l: &crate::look::Look) -> Set {
+        // (on a light background the date turns dark, as all words do)
+        let auto = l.back.as_ref().map(|_| l.th.words([1.0; 3]));
+        Set { twelve: i.get("hours") == "12", no_date: i.get("date") == "no", arabic: i.arabic(), ink: l.th.ink.or(auto), weight: crate::fonts::Own::of("", i.get("weight")).weight }
+    }
 }
 
 pub struct Frame<'a> {
@@ -36,6 +57,7 @@ pub struct Frame<'a> {
     pub cy: f64,
     /// the person's own font ("" = the clock's)
     pub font: &'a str,
+    pub set: &'a Set,
     pub color: [f64; 3],
     pub bass: f64,
     pub treble: f64,
@@ -44,8 +66,12 @@ pub struct Frame<'a> {
 }
 
 /// The digits' font: the person's own before the clock's.
-fn face(own: &str, px: f64) -> String {
-    if own.is_empty() { format!("Inter Display Bold {px}px") } else { format!("{own},Inter Display Bold {px}px") }
+fn face(own: &str, px: f64, weight: Option<pango::Weight>) -> String {
+    let made = if own.is_empty() { format!("Inter Display Bold {px}px") } else { format!("{own},Inter Display Bold {px}px") };
+    let Some(w) = weight else { return made };
+    let mut fd = pango::FontDescription::from_string(&made);
+    fd.set_weight(w);
+    fd.to_str().to_string()
 }
 
 fn ease_out_back(t: f64) -> f64 {
@@ -59,8 +85,13 @@ fn ease_in_out(t: f64) -> f64 {
 }
 
 /// "MONDAY   ·   21 DECEMBER": always English (the session's LC_TIME would give other names).
-fn date_text() -> String {
-    gtk::glib::DateTime::now_local().ok().map(|d| en_date(d.day_of_week(), d.day_of_month(), d.month())).unwrap_or_default()
+fn date_text(set: &Set) -> String {
+    let Ok(d) = gtk::glib::DateTime::now_local() else { return String::new() };
+    match (set.no_date, set.arabic) {
+        (true, _) => String::new(),
+        (_, true) => format!("{}   ·   {} {}", crate::widgets::DAYS_AR[(d.day_of_week() - 1) as usize], d.day_of_month(), crate::widgets::MONTHS_AR[(d.month() - 1) as usize]),
+        _ => en_date(d.day_of_week(), d.day_of_month(), d.month()),
+    }
 }
 
 /// The date line from ISO weekday (1 = Monday), day and month (1 = January), in English.
@@ -81,7 +112,7 @@ impl GlassClock {
     /// Call about once a second; true when the minute changed (an animation should run).
     pub fn tick_time(&mut self, now: i64) -> bool {
         // Western digits whatever the locale
-        let mut t = gtk::glib::DateTime::now_local().ok().map(|d| format!("{:02}:{:02}", d.hour(), d.minute())).unwrap_or_default();
+        let mut t = gtk::glib::DateTime::now_local().ok().map(|d| if self.twelve { format!("{:>2}:{:02}", (d.hour() + 11) % 12 + 1, d.minute()) } else { format!("{:02}:{:02}", d.hour(), d.minute()) }).unwrap_or_default();
         if std::env::var_os("ANDALUS_VISUAL_DEMO").is_some() {
             // test: a "minute" every 4 s, so the change animation can be watched
             let n = (gtk::glib::monotonic_time() / 4_000_000) % 60;
@@ -122,9 +153,15 @@ impl GlassClock {
     }
 
     pub fn draw(&mut self, widget: &gtk::Widget, snap: &gtk::Snapshot, f: &Frame) {
-        if self.cur.is_empty() {
+        if self.cur.is_empty() || self.twelve != f.set.twelve {
+            // (another way to tell the time is no new minute: nothing moves)
+            self.twelve = f.set.twelve;
+            self.cur.clear();
             self.tick_time(f.now);
         }
+        // one digit less: the rest stands in the middle
+        let shifted = if self.cur.starts_with(' ') { self.shift(widget, f) } else { 0.0 };
+        let f = &Frame { cx: f.cx - shifted, ..*f };
         let secs = gtk::glib::monotonic_time() as f64 / 1e6;
         let p = ((f.now - self.changed_at) as f64 / CHANGE_US as f64).clamp(0.0, 1.0);
         if p < 1.0 {
@@ -132,11 +169,11 @@ impl GlassClock {
             self.draw_live(widget, snap, f, 1.0, 0.0, 0.85);
             return;
         }
-        let date = date_text();
+        let date = date_text(f.set);
         let q = |x: f64| (x * 48.0).round() as i32;
         let key = format!(
-            "{}|{}x{}|{},{}|{}|{},{},{}|{}|{:p}",
-            self.cur, f.w, f.h, f.cx, f.cy, f.s, q(f.color[0]), q(f.color[1]), q(f.color[2]), date,
+            "{}|{}|{:?}|{}x{}|{},{}|{}|{},{},{}|{}|{:p}",
+            self.cur, f.font, f.set, f.w, f.h, f.cx, f.cy, f.s, q(f.color[0]), q(f.color[1]), q(f.color[2]), date,
             self.wall.as_ref().map_or(std::ptr::null(), |t| t.as_ptr() as *const ())
         );
         if self.plate.as_ref().is_none_or(|pl| pl.0 != key) {
@@ -184,15 +221,22 @@ impl GlassClock {
         snap.restore();
     }
 
+    /// Half a digit's width.
+    fn shift(&mut self, widget: &gtk::Widget, f: &Frame) -> f64 {
+        let px = (330.0 * f.s).round();
+        let font = face(f.font, px, f.set.weight);
+        self.layout(widget, &format!("g|0|{font}"), "0", &font, -0.03 * px, true).pixel_extents().1.width() as f64 / 2.0
+    }
+
     /// Render the settled clock (no motion) into a texture covering its glow, date and shadows.
     fn render_plate(&mut self, widget: &gtk::Widget, f: &Frame) -> Option<(gdk::Texture, graphene::Rect)> {
         let native = widget.native()?;
         let renderer = native.renderer()?;
         let sc = native.surface().map_or(1.0, |s| s.scale()).max(1.0);
-        let still = Frame { w: f.w, h: f.h, s: f.s, cx: f.cx, cy: f.cy, font: f.font, color: f.color, bass: 0.0, treble: 0.0, now: f.now, moving: false };
+        let still = Frame { w: f.w, h: f.h, s: f.s, cx: f.cx, cy: f.cy, font: f.font, set: f.set, color: f.color, bass: 0.0, treble: 0.0, now: f.now, moving: false };
         let s = f.s;
         let px = (330.0 * s).round();
-        let font = face(f.font, px);
+        let font = face(f.font, px, f.set.weight);
         let (_, lr) = self.layout(widget, &format!("g|0|{font}"), "0", &font, -0.03 * px, true).pixel_extents();
         let (adv, lh) = (lr.width() as f64, lr.height() as f64);
         let total = 4.0 * adv + 0.42 * px;
@@ -218,7 +262,7 @@ impl GlassClock {
     fn draw_live(&mut self, widget: &gtk::Widget, snap: &gtk::Snapshot, f: &Frame, breathe: f64, sway: f64, colon: f64) {
         let s = f.s;
         let px = (330.0 * s).round();
-        let font = face(f.font, px);
+        let font = face(f.font, px, f.set.weight);
         // ── glyph placement: H H : M M, tabular digits, our own colon
         let zero = self.layout(widget, &format!("g|0|{font}"), "0", &font, -0.03 * px, true);
         let (_, lr) = zero.pixel_extents();
@@ -291,9 +335,11 @@ impl GlassClock {
         let dark = [accent[0] * 0.30, accent[1] * 0.30, accent[2] * 0.34];
 
         // ── date above (Mond style: spaced capitals)
-        let date = date_text();
-        let dpx = (22.0 * s).round();
-        let dl = self.layout(widget, &format!("d|{date}|{dpx}"), &date, &format!("Inter Display Medium {dpx}px"), 0.42 * dpx, false);
+        let date = date_text(f.set);
+        let dpx = (if f.set.arabic { 27.0 } else { 22.0 } * s).round();
+        // (Arabic letters hold hands: no room between them)
+        let dl = self.layout(widget, &format!("d|{date}|{dpx}"), &date, &format!("Inter Display, Noto Sans Arabic Medium {dpx}px"), if f.set.arabic { 0.0 } else { 0.42 * dpx }, false);
+        let ink = f.set.ink.unwrap_or(white);
         let (_, dr) = dl.pixel_extents();
         let dy = top - 0.02 * px - dr.height() as f64;
         for (blur, a, oy) in [(6.0 * s, 0.55, 2.0 * s), (0.0, 0.70, 0.0)] {
@@ -301,10 +347,10 @@ impl GlassClock {
             snap.translate(&graphene::Point::new((f.cx - dr.width() as f64 / 2.0) as f32, (dy + oy) as f32));
             if blur > 0.0 {
                 snap.push_blur(blur);
-                snap.append_layout(&dl, &rgba(black, a));
+                snap.append_layout(&dl, &rgba(crate::card::halo(rgba(ink, 1.0)), a));
                 snap.pop();
             } else {
-                snap.append_layout(&dl, &rgba(white, a));
+                snap.append_layout(&dl, &rgba(ink, if f.set.ink.is_some() { 0.92 } else { a }));
             }
             snap.restore();
         }

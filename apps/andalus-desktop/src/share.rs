@@ -53,12 +53,13 @@ pub fn inside(items: &[Item]) -> Inside {
     let mut out = Inside::default();
     for i in items {
         out.left_out += usize::from(!can_travel(i));
-        for o in widgets::opts_of(&i.kind).map_or(&[][..], |d| d.opts) {
+        for o in widgets::opts_of(&i.kind).into_iter().flat_map(|d| d.all()) {
             let Some(v) = i.settings.get(o.key).and_then(|v| v.as_str()).filter(|v| !v.trim().is_empty()) else { continue };
             match o.input {
                 Input::Text(..) | Input::Date => out.texts.push(v.into()),
                 Input::Picture => out.pictures += 1,
-                Input::Pick(_) | Input::City(..) | Input::Font(_) => {}
+                // (a folder and the apps are this computer's: they stay here)
+                Input::Pick(_) | Input::City(..) | Input::Font(_) | Input::Color(_) | Input::Card(_) | Input::Scale(..) | Input::Folder | Input::Apps => {}
             }
         }
     }
@@ -75,10 +76,11 @@ pub fn pack(name: &str, items: &[Item], texts: bool, pictures: bool) -> Result<S
             w.insert(k.into(), ((v * 10.0).round() / 10.0).into());
         }
         let mut s = Table::new();
-        for o in widgets::opts_of(&i.kind).map_or(&[][..], |d| d.opts) {
+        for o in widgets::opts_of(&i.kind).into_iter().flat_map(|d| d.all()) {
             let Some(v) = i.settings.get(o.key).and_then(|v| v.as_str()) else { continue };
             match o.input {
                 Input::Text(..) | Input::Date if !texts => {}
+                Input::Folder | Input::Apps => {}
                 Input::Picture => {
                     if pictures && !v.is_empty() && packed.len() < PICTURES {
                         let made = open(&fs::read(v).map_err(|e| format!("{v}: {e}"))?, 20_000).map_err(|e| format!("{v}: {e}"))?;
@@ -211,10 +213,14 @@ fn unpack(text: &str, presets: &[Layout]) -> Result<Arrived, String> {
             continue;
         };
         let free = known.is_none_or(|d| d.free());
-        for o in widgets::opts_of(&kind).map_or(&[][..], |d| d.opts) {
+        for o in widgets::opts_of(&kind).into_iter().flat_map(|d| d.all()) {
             let Some(v) = w.get("settings").and_then(|s| s.get(o.key)).and_then(|v| v.as_str()) else { continue };
             let v = match o.input {
                 Input::Pick(of) => of.iter().find(|x| x.0 == v).map(|x| x.0.to_string()),
+                Input::Color(of) => crate::look::is_hex(v).then(|| v.to_string()).or_else(|| of.iter().find(|x| x.0 == v).map(|x| x.0.to_string())),
+                Input::Card(_) => crate::look::is_card(v).then(|| v.to_string()),
+                Input::Scale(from, to, _) => v.parse::<i32>().ok().filter(|n| (from..=to).contains(n)).map(|n| n.to_string()),
+                Input::Folder | Input::Apps => None,
                 Input::Font(_) => crate::fonts::is_name(v).then(|| v.to_string()),
                 Input::Text(_, _, lines) => Some(clean_text(v, lines, if lines { LONG } else { SHORT })),
                 Input::City(_, none) => (none && v.is_empty()).then(String::new).or_else(|| crate::cities::find(v).map(|c| c.0.into())),

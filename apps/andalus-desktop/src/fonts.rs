@@ -28,7 +28,9 @@ impl Own {
         let weight = match weight {
             "light" => Some(pango::Weight::Light),
             "normal" => Some(pango::Weight::Normal),
+            "medium" => Some(pango::Weight::Medium),
             "bold" => Some(pango::Weight::Bold),
+            "black" => Some(pango::Weight::Heavy),
             _ => None,
         };
         Own { family: if is_name(family) { family.into() } else { String::new() }, weight }

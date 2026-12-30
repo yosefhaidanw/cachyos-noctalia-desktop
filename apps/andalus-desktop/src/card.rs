@@ -27,6 +27,7 @@
 //!
 //! Always English, left to right, with Western digits, whatever the language of Andalus Center or
 //! the session: the desktop's own text (the clocks, Noctalia's calendar) is English too.
+use crate::look::Shade;
 use crate::visual::{pills, Paint};
 use crate::{mpris, sound, sysstat};
 use gtk::{gdk, glib, graphene, gsk, pango, prelude::*};
@@ -87,13 +88,16 @@ pub struct Theme {
     pub surface: [f64; 3],
     pub fg: [f64; 3],
     pub accent: [f64; 3],
+    /// a widget's own colour of the words, and what they lie on (look.rs)
+    pub ink: Option<[f64; 3]>,
+    pub ground: Option<crate::look::Ground>,
 }
 
 impl Theme {
     /// Noctalia's colours (its GTK theme file), as its own desktop widgets use them.
     pub fn current() -> Theme {
         let c = |n: &str, d: [f64; 3]| crate::app::theme_color(n).map(|c| [c.red() as f64, c.green() as f64, c.blue() as f64]).unwrap_or(d);
-        Theme { surface: c("window_bg_color", [0.09, 0.09, 0.11]), fg: c("window_fg_color", [0.95, 0.95, 0.96]), accent: c("accent_color", [0.64, 0.6, 0.7]) }
+        Theme { surface: c("window_bg_color", [0.09, 0.09, 0.11]), fg: c("window_fg_color", [0.95, 0.95, 0.96]), accent: c("accent_color", [0.64, 0.6, 0.7]), ink: None, ground: None }
     }
 }
 
@@ -117,10 +121,36 @@ pub(crate) struct Painter<'a> {
     pub flip: bool,
     /// the person's own font
     pub own: crate::fonts::Own,
+    /// the letters larger or smaller than they are designed (they keep their line)
+    pub grow: f64,
+    pub shade: Shade,
+    /// 0 … 1: how much fainter words are helped, on a ground of a middling colour
+    pub lift: f64,
+    /// ١٢٣ for 123
+    pub east: bool,
+    /// a line that fills its box: how much of it, and at which side (0 left, 1 middle, 2 right)
+    pub part: f64,
+    pub side: u8,
 }
 
 pub(crate) fn is_arabic(t: &str) -> bool {
     t.chars().any(|c| ('\u{600}'..='\u{6ff}').contains(&c))
+}
+
+/// 123 → ١٢٣
+pub(crate) fn eastern(t: &str) -> String {
+    t.chars().map(|c| c.to_digit(10).filter(|_| c.is_ascii_digit()).and_then(|d| char::from_u32(0x660 + d)).unwrap_or(c)).collect()
+}
+
+/// The shadow that sets words of this colour off.
+pub(crate) fn halo(col: gdk::RGBA) -> [f64; 3] {
+    if col.red() + col.green() + col.blue() > 0.9 { [0.0; 3] } else { [1.0; 3] }
+}
+
+impl<'a> Painter<'a> {
+    pub fn plain(w: &'a gtk::Widget, snap: &'a gtk::Snapshot, cache: &'a mut HashMap<String, pango::Layout>, s: f64) -> Painter<'a> {
+        Painter { w, snap, cache, s, ar: false, flip: false, own: Default::default(), grow: 1.0, shade: Shade::Usual, lift: 0.0, east: false, part: 1.0, side: 1 }
+    }
 }
 
 impl Painter<'_> {
@@ -130,7 +160,12 @@ impl Painter<'_> {
         if t.is_empty() || col.alpha() <= 0.002 {
             return 0.0;
         }
-        let size = (px * self.s).round().max(7.0);
+        let turned = self.east.then(|| eastern(t));
+        let t = turned.as_deref().unwrap_or(t);
+        let size = (px * self.grow * self.s).round().max(7.0);
+        // (as it was designed, a text too long for its place is cut; made wider by the person, it is made
+        // smaller first)
+        let own = self.grow != 1.0 || self.own != Default::default();
         // Arabic letters are joined (no space between them), sit on another line than the Latin
         // ones of the same size, and are read from the right
         let arabic = is_arabic(t);
@@ -163,11 +198,23 @@ impl Painter<'_> {
                 lay.set_auto_dir(true);
                 lay.set_text(&format!("\u{200f}{t}"));
             }
+            let mut k = size;
+            while own && lay.is_ellipsized() && k > (size * 0.62).max(7.0) {
+                k = (k * 0.93).floor();
+                lay.set_font_description(Some(&self.own.over(&format!("{font} {k}px"))));
+            }
             self.cache.insert(key.clone(), lay);
         }
         let lay = self.cache[&key].clone();
         let (_, lr) = lay.pixel_extents();
-        let up = if arabic { lay.baseline() as f64 / pango::SCALE as f64 - size * 0.97 } else { 0.0 };
+        let is = if own { lay.font_description().map_or(size, |f| f.size() as f64 / pango::SCALE as f64) } else { size };
+        let up = if arabic { lay.baseline() as f64 / pango::SCALE as f64 - is * 0.97 } else { 0.0 };
+        // (another size keeps its middle)
+        let up = if own { up + (is - (px * self.s).round().max(7.0)) * 0.6 } else { up };
+        let mut col = col;
+        if self.lift > 0.0 {
+            col.set_alpha(col.alpha() + (1.0 - col.alpha()) * self.lift as f32);
+        }
         self.snap.save();
         self.snap.translate(&graphene::Point::new(x as f32, (y - up) as f32));
         self.snap.append_layout(&lay, &col);
@@ -239,7 +286,7 @@ pub fn draw(snap: &gtk::Snapshot, f: Frame) {
     let calm = f.style != "eq";
     let theme = f.st.theme.get_or_insert_with(Theme::current).clone();
     let th = &theme;
-    let mut p = Painter { w: f.widget, snap, cache: &mut f.st.layouts, s, ar: false, flip: false, own: Default::default() };
+    let mut p = Painter::plain(f.widget, snap, &mut f.st.layouts, s);
     frame(&p, calm, th, [x, y, w, h]);
     let stats = f.st.stats.clone();
     let np = f.st.np.clone();
@@ -316,7 +363,7 @@ pub struct Frame2<'a> {
 pub fn draw2(snap: &gtk::Snapshot, f: Frame2) {
     let theme = f.st.theme.get_or_insert_with(Theme::current).clone();
     let (sound, disks, net) = (f.st.sound.clone(), f.st.disks.clone(), f.st.net.clone());
-    let mut p = Painter { w: f.widget, snap, cache: &mut f.st.layouts, s: f.s, ar: false, flip: false, own: Default::default() };
+    let mut p = Painter::plain(f.widget, snap, &mut f.st.layouts, f.s);
     let calm = f.style != "eq";
     match f.kind {
         "sound" => {
@@ -335,7 +382,7 @@ pub fn draw2(snap: &gtk::Snapshot, f: Frame2) {
                 glib::DateTime::now_local().ok()
             };
             if let Some(now) = now {
-                day_line(&mut p, &now, f.color, f.rect);
+                day_line(&mut p, &now, f.color, DAY_INK, f.rect);
             }
         }
         _ => {}
@@ -380,7 +427,9 @@ pub(crate) fn sound_card(p: &mut Painter, o: Option<&sound::Output>, th: &Theme,
         let r = p.rrect(x0 + i as f64 * pitch + (pitch - bw) / 2.0, base - hh, bw, hh, bw / 2.0);
         if i < lit { on.push(r) } else { off.push(r) }
     }
-    pills(p.snap, &off, &Paint::Plain(rgba([1.0; 3], 0.10)));
+    // (dark words: a light ground, where white would not be seen)
+    let faint = if halo(light) == [0.0; 3] { [1.0; 3] } else { fg };
+    pills(p.snap, &off, &Paint::Plain(rgba(faint, 0.10)));
     pills(p.snap, &on, &if o.muted { Paint::Plain(rgba(fg, 0.28)) } else { Paint::Across(x0, x1, rgba(tone, 0.55), rgba(tone, 0.98)) });
     let half = (w / s - 60.0) / 2.0;
     let vol = if o.muted { "OFF".to_string() } else { format!("{:.0}", o.volume * 100.0) };
@@ -424,7 +473,7 @@ pub(crate) fn storage_card(p: &mut Painter, disks: &[sysstat::Disk], net: &sysst
         let bw = w - 2.0 * pad;
         let bh = 6.0 * s;
         p.fill(&p.rrect(x + pad, by, bw, bh, bh / 2.0), rgba(fg, 0.13));
-        let col = if f > 0.9 { [0.96, 0.58, 0.46] } else { th.accent };
+        let col = if f > 0.9 { th.fit([0.96, 0.58, 0.46]) } else { th.accent };
         let fw = (bw * f.clamp(0.0, 1.0)).max(bh);
         p.fill(&p.rrect(if p.flip { x + pad + bw - fw } else { x + pad }, by, fw, bh, bh / 2.0), rgba(col, 0.95));
     }
@@ -478,21 +527,25 @@ pub fn left_today(minute_of_day: i32) -> String {
     }
 }
 
+/// The day line's words on a wallpaper.
+pub(crate) const DAY_INK: [f64; 3] = [0.96, 0.965, 0.97];
+
 /// Script's day line, under the clock: the weekday and the part of the day, hand-written in the
 /// layout's colour ("Tuesday evening"), the day
 /// as a fine line from midnight to midnight (hour ticks, the part already gone inked in), a dot
 /// at the time now, the week and day of the year on the left and what is left of today on the
 /// right. Frameless, like the clock above it.
-pub(crate) fn day_line(p: &mut Painter, now: &glib::DateTime, tint: [f64; 3], [x, y, w, _h]: [f64; 4]) {
+pub(crate) fn day_line(p: &mut Painter, now: &glib::DateTime, tint: [f64; 3], light: [f64; 3], [x, y, w, _h]: [f64; 4]) {
     let s = p.s;
-    let light = [0.96, 0.965, 0.97];
     // (the small labels: ≥ 11 px on a 1080p screen, untracked, sentence case: readable)
     let dim = rgba(light, 0.8);
     let minute = now.hour() * 60 + now.minute();
     let shadowed = |p: &mut Painter, t: &str, font: &str, px: f64, sp: f64, tx: f64, ty: f64, tw: f64, al: u8, col: gdk::RGBA, tnum: bool| {
-        p.snap.push_blur(6.0 * s);
-        p.text(t, font, px, sp, tx, ty + 2.0 * s, tw, al, rgba([0.0; 3], 0.45 * col.alpha() as f64), tnum);
-        p.snap.pop();
+        if p.shade == Shade::Usual {
+            p.snap.push_blur(6.0 * s);
+            p.text(t, font, px, sp, tx, ty + 2.0 * s, tw, al, rgba(halo(col), 0.45 * col.alpha() as f64), tnum);
+            p.snap.pop();
+        }
         p.text(t, font, px, sp, tx, ty, tw, al, col, tnum);
     };
     let (phrase, hand, px, up) = if p.ar { (day_phrase_ar(now.day_of_week(), now.hour()), "Aref Ruqaa, Noto Nastaliq Urdu", 50.0, 4.0) } else { (day_phrase(now.day_of_week(), now.hour()), "Smooch", 80.0, -12.0) };

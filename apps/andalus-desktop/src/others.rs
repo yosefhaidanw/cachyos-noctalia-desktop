@@ -3,7 +3,8 @@
 //!
 //! On the arranging screen they show as a picture made here: only Noctalia can draw the real one.
 use crate::layouts::Layout;
-use crate::widgets::{self, Def, Group, Input, Item, Opt, PREFIX};
+use crate::look;
+use crate::widgets::{self, pick, Def, Group, Input, Item, Opt, PREFIX};
 use crate::{i18n::t, page, visual};
 use toml::{Table, Value};
 
@@ -36,11 +37,9 @@ pub fn name(kind: &str) -> &'static str {
     }
 }
 
-const fn pick(key: &'static str, en: &'static str, ar: &'static str, of: &'static [(&'static str, &'static str, &'static str)]) -> Opt {
-    Opt { key, en, ar, input: Input::Pick(of) }
-}
-
 const HOURS: Opt = pick("hours", "Hours", "الساعات", &[("24", "24 hours", "24 ساعة"), ("12", "12 hours", "12 ساعة")]);
+
+const COLOURS: Input = Input::Color(look::COLORS_WHITE);
 
 /// What can be chosen for a plugin's widget: in our words on the page (`native` puts them into the
 /// plugin's own). Only what the plugin itself offers.
@@ -49,26 +48,74 @@ static PLUGINS: &[Def] = &[
         id: "styrish/modernclock:clock", en: "Spaced weekday", ar: "يوم متباعد الحروف", group: Group::Time, size: (1100.0, 300.0), min: (80.0, 40.0), needs: &[],
         opts: &[
             Opt { key: "font", en: "The day's font", ar: "خط اليوم", input: Input::Font(false) },
-            pick("color", "The day's colour", "لون اليوم", widgets::COLORS_WHITE),
-            pick("small_color", "Colour of the date and time", "لون التاريخ والوقت", widgets::COLORS_WHITE),
+            Opt { key: "color", en: "The day's colour", ar: "لون اليوم", input: COLOURS },
+            Opt { key: "small_color", en: "Colour of the date and time", ar: "لون التاريخ والوقت", input: COLOURS },
             HOURS,
         ],
+        look: &[],
     },
     Def {
         id: "nirusaki/clearclock:desktop", en: "Large clear clock", ar: "ساعة كبيرة واضحة", group: Group::Time, size: (1200.0, 460.0), min: (80.0, 40.0), needs: &[],
         opts: &[
             Opt { key: "font", en: "The clock's font", ar: "خط الساعة", input: Input::Font(false) },
-            pick("color", "The clock's colour", "لون الساعة", widgets::COLORS_WHITE),
+            Opt { key: "color", en: "The clock's colour", ar: "لون الساعة", input: COLOURS },
             Opt { key: "date_font", en: "The date's font", ar: "خط التاريخ", input: Input::Font(false) },
-            pick("small_color", "The date's colour", "لون التاريخ", widgets::COLORS_WHITE),
+            Opt { key: "small_color", en: "The date's colour", ar: "لون التاريخ", input: COLOURS },
             HOURS,
         ],
+        look: &[],
     },
     Def {
         id: "mezoahmedii/quranwidget:quranwidget", en: "Verse of the Quran", ar: "آية من القرآن", group: Group::Personal, size: (1100.0, 500.0), min: (80.0, 40.0), needs: &[],
         opts: &[pick("under", "Under the verse", "تحت الآية", &[("ar.muyassar", "At-Tafsir Al-Muyassar", "التفسير الميسر"), ("ar.jalalayn", "Tafsir al-Jalalayn", "تفسير الجلالين"), ("en.sahih", "In English", "بالإنجليزية"), ("none", "Nothing", "لا شيء")])],
+        look: &[],
+    },
+    // Noctalia's own: these are its settings for every widget, in our words
+    Def {
+        id: "weather", en: "Weather", ar: "الطقس", group: Group::Personal, size: (320.0, 140.0), min: (80.0, 40.0), needs: &[],
+        opts: &[],
+        look: &[&[look::FONT, look::TEXT_COLOR, look::GLASS, look::STRENGTH, look::CORNER]],
     },
 ];
+
+/// Our own widget in the place of a plugin's, with what was chosen for that: it has all the choices the
+/// others have. A plugin's widget becomes one with the first change; until then the plugin draws it.
+pub fn twin(i: &Item) -> Option<Item> {
+    let id = match i.kind.as_str() {
+        "styrish/modernclock:clock" => "spaced",
+        "nirusaki/clearclock:desktop" => "clear",
+        "mezoahmedii/quranwidget:quranwidget" => "verse",
+        _ => return None,
+    };
+    let text = |k: &str| i.settings.get(k).and_then(|v| v.as_str()).unwrap_or("");
+    let mut n = Item { id: i.id.clone(), kind: format!("{PREFIX}{id}"), settings: Table::new(), ..i.clone() };
+    let mut put = |k: &str, v: &str| {
+        if !v.is_empty() && !n.settings.contains_key(k) {
+            n.settings.insert(k.into(), v.into());
+        }
+    };
+    for (k, v) in [("font", text("font")), ("date_font", text("date_font")), ("color", text("color")), ("ink", text("small_color")), ("hours", text("hours")), ("under", text("under"))] {
+        put(k, v);
+    }
+    // … and what the layout itself had said to the plugin
+    let colour = |k: &str| Some(text(k)).filter(|v| look::is_hex(v)).unwrap_or("");
+    let font = |k: &str| Some(text(k)).filter(|v| crate::fonts::is_name(v)).unwrap_or("");
+    let off = |k: &str| i.settings.get(k).and_then(|v| v.as_bool()) == Some(false);
+    match id {
+        "clear" => {
+            put("font", font("clockFontFamily"));
+            put("date_font", font("dateFontFamily"));
+            put("color", colour("clockFontColor"));
+            put("ink", colour("dateFontColor"));
+            put("hours", if off("clockUse24hFormat") { "12" } else { "" });
+        }
+        "verse" => {
+            put("under", if off("show_translation") { "none" } else { Some(text("translation_edition")).filter(|b| ["ar.jalalayn", "en.sahih"].contains(b)).unwrap_or("") });
+        }
+        _ => {}
+    }
+    Some(n)
+}
 
 /// The choices for a widget that a plugin draws.
 pub fn def(kind: &str) -> Option<&'static Def> {
@@ -95,9 +142,12 @@ pub fn native(w: &mut Value) -> Table {
     let kind = w.get("type").and_then(|t| t.as_str()).unwrap_or("").to_string();
     let (Some(d), Some(st)) = (def(&kind), w.get_mut("settings").and_then(|s| s.as_table_mut())) else { return all };
     let mut got: Vec<(&str, String)> = vec![];
-    for o in d.opts {
+    for o in d.all() {
         if let Some(Value::String(v)) = st.remove(o.key) {
             let good = match &o.input {
+                Input::Color(of) => look::is_hex(&v) || of.iter().any(|x| x.0 == v),
+                Input::Card(_) => look::is_card(&v),
+                Input::Scale(from, to, _) => v.parse::<i32>().is_ok_and(|n| (*from..=*to).contains(&n)),
                 Input::Font(_) => crate::fonts::is_name(&v),
                 Input::Pick(of) => of.iter().any(|x| x.0 == v),
                 _ => false,
@@ -106,6 +156,10 @@ pub fn native(w: &mut Value) -> Table {
                 got.push((o.key, v));
             }
         }
+    }
+    if kind == "weather" {
+        weather(st, &got);
+        return all;
     }
     let twelve = |v: &str| Value::Boolean(v != "12");
     for (k, v) in got {
@@ -151,6 +205,54 @@ pub fn native(w: &mut Value) -> Table {
     all
 }
 
+/// Our words for the weather as Noctalia's settings (its colours: "primary", or "#RRGGBB").
+fn weather(st: &mut Table, got: &[(&str, String)]) {
+    let get = |k: &str| got.iter().find(|g| g.0 == k).map(|g| g.1.as_str());
+    let tint = match get("card") {
+        Some("none") => {
+            st.insert("background".into(), Value::Boolean(false));
+            None
+        }
+        Some("faint") => Some(("", 0.28)),
+        Some("light") => Some(("#EDEEF2", 0.74)),
+        Some("white") => Some(("#FFFFFF", 0.97)),
+        Some("dark") => Some(("#08080A", 0.66)),
+        Some("black") => Some(("#000000", 0.94)),
+        Some(c) if look::is_hex(c) => Some((c, 0.92)),
+        _ => None,
+    };
+    if let Some((c, a)) = tint {
+        st.insert("background".into(), Value::Boolean(true));
+        st.insert("background_opacity".into(), Value::Float(a));
+        if !c.is_empty() {
+            st.insert("background_color".into(), c.into());
+        }
+    }
+    if let Some(v) = get("strength").and_then(|v| v.parse::<f64>().ok()) {
+        st.insert("background_opacity".into(), Value::Float(v / 100.0));
+    }
+    if let Some(v) = get("corner").and_then(|v| v.parse::<f64>().ok()) {
+        st.insert("background_radius".into(), Value::Float(v));
+    }
+    if let Some(v) = get("font") {
+        st.insert("font_family".into(), v.into());
+    }
+    // (dark words on a light card, unless a colour was chosen)
+    let light = tint.and_then(|t| visual::hex_rgb(t.0)).is_some_and(|c| look::contrast([1.0; 3], c) < look::contrast([0.08; 3], c));
+    match get("color") {
+        Some("accent") => {
+            st.insert("color".into(), "primary".into());
+        }
+        Some(c) if look::is_hex(c) => {
+            st.insert("color".into(), c.into());
+        }
+        _ if light => {
+            st.insert("color".into(), "#15171B".into());
+        }
+        _ => {}
+    }
+}
+
 /// A plugin's own settings in a layout, with what was chosen on its widget there.
 pub fn plugin_settings(plugin: &str, made: &Value, l: &Layout) -> Value {
     let mut t = made.as_table().cloned().unwrap_or_default();
@@ -190,11 +292,16 @@ pub fn is_known(kind: &str) -> bool {
 /// A new one of a kind in our gallery, as the gallery has it.
 pub fn fresh(kind: &str, presets: &[Layout]) -> Option<Item> {
     let o = OTHERS.iter().find(|o| o.kind == kind)?;
-    gallery(o.group, presets).into_iter().find(|i| i.kind == kind)
+    all_of(o.group, presets).into_iter().find(|i| i.kind == kind)
+}
+
+/// Those of a group that can be put on a page: what we draw ourselves (`twin`) is among ours.
+pub fn gallery(group: Group, presets: &[Layout]) -> Vec<Item> {
+    all_of(group, presets).into_iter().filter(|i| twin(i).is_none()).collect()
 }
 
 /// Those of a group; a plugin that no preset has (an edited layouts.toml) is left out.
-pub fn gallery(group: Group, presets: &[Layout]) -> Vec<Item> {
+fn all_of(group: Group, presets: &[Layout]) -> Vec<Item> {
     OTHERS
         .iter()
         .filter(|o| o.group == group)
@@ -396,6 +503,15 @@ pub fn visual_of(items: &[Item]) -> Option<Value> {
     if let Some(f) = glass.map(|g| g.get("font")).filter(|f| !f.is_empty()) {
         v.insert("clock_font".into(), f.into());
     }
+    if wave.is_some_and(|w| w.get("style") == "middle") {
+        v.insert("middle".into(), Value::Boolean(true));
+    }
+    // (what these words do not say goes as the widget itself)
+    for (k, i, known) in [("clock_own", glass, &["font"][..]), ("wave_own", wave, &["style", "glow"])] {
+        if let Some(i) = i.filter(|i| i.settings.keys().any(|k| !known.contains(&k.as_str()))) {
+            v.extend(page::list(std::slice::from_ref(i)).as_array().and_then(|l| l.first().cloned()).map(|i| (k.to_string(), i)));
+        }
+    }
     v.insert("clock".into(), Value::Boolean(glass.is_some()));
     Some(Value::Table(v))
 }
@@ -430,7 +546,7 @@ pub mod tests {
                 // each choice made for it is one its options have
                 if let Some(d) = widgets::def(&i.kind) {
                     for (k, v) in &i.settings {
-                        let o = d.opts.iter().find(|o| o.key == k).unwrap_or_else(|| panic!("{} {k}", i.kind));
+                        let o = d.all().find(|o| o.key == k).unwrap_or_else(|| panic!("{} {k}", i.kind));
                         if let (widgets::Input::Pick(of), false) = (&o.input, k == "color") {
                             assert!(of.iter().any(|x| Some(x.0) == v.as_str()), "{} {k} {v}", i.kind);
                         }
@@ -478,9 +594,53 @@ pub mod tests {
     }
 
     #[test]
+    fn a_plugin_has_a_twin_of_ours() {
+        let p = presets();
+        for kind in OTHERS.iter().map(|o| o.kind).filter(|k| k.contains('/')) {
+            let mut i = fresh(kind, &p).unwrap();
+            i.id = "x".into();
+            i.settings.insert("hours".into(), "12".into());
+            let t = twin(&i).unwrap();
+            assert_eq!((t.id.as_str(), t.cx, t.w, t.h), ("x", i.cx, i.w, i.h));
+            let d = widgets::def(&t.kind).unwrap();
+            assert_eq!((d.size, d.en), (widgets::opts_of(kind).unwrap().size, widgets::opts_of(kind).unwrap().en));
+            // all that could be chosen for the plugin can be chosen for ours, and it speaks no other words
+            for o in widgets::opts_of(kind).unwrap().all() {
+                let k = if o.key == "small_color" { "ink" } else { o.key };
+                assert!(d.all().any(|x| x.key == k), "{kind} {k}");
+            }
+            for k in t.settings.keys().filter(|k| *k != "hours") {
+                assert!(d.all().any(|x| x.key == k), "{kind} {k}");
+            }
+        }
+        assert!(twin(&fresh("weather", &p).unwrap()).is_none());
+    }
+
+    #[test]
+    fn the_weather_in_noctalias_words() {
+        let of = |set: &[(&str, &str)]| {
+            let mut i = fresh("weather", &[]).unwrap();
+            i.id = "w".into();
+            i.settings.extend(set.iter().map(|(k, v)| (k.to_string(), Value::from(*v))));
+            let mut w = page::list(&[i]).as_array().unwrap()[0].clone();
+            native(&mut w);
+            w["settings"].as_table().unwrap().clone()
+        };
+        let plain = of(&[]);
+        assert_eq!((plain["background_opacity"].as_float(), plain.len()), (Some(0.45), 3));
+        let white = of(&[("card", "white"), ("corner", "8"), ("font", "Cairo")]);
+        assert_eq!((white["background_color"].as_str(), white["color"].as_str(), white["background_radius"].as_float(), white["font_family"].as_str()), (Some("#FFFFFF"), Some("#15171B"), Some(8.0), Some("Cairo")));
+        assert!(!white.contains_key("card") && !white.contains_key("corner"));
+        assert_eq!(of(&[("card", "none")])["background"].as_bool(), Some(false));
+        assert_eq!(of(&[("card", "dark"), ("color", "accent"), ("strength", "30")])["color"].as_str(), Some("primary"));
+        assert!(!of(&[("card", "evil"), ("strength", "900")]).contains_key("background_color"));
+    }
+
+    #[test]
     fn the_gallery_has_only_what_works() {
         let p = presets();
-        assert_eq!(Group::ALL.iter().map(|g| gallery(*g, &p).len()).sum::<usize>(), OTHERS.len());
+        assert_eq!(Group::ALL.iter().map(|g| all_of(*g, &p).len()).sum::<usize>(), OTHERS.len());
+        assert_eq!(Group::ALL.iter().flat_map(|g| gallery(*g, &p)).map(|i| i.kind).collect::<Vec<_>>(), ["weather"]);
         assert_eq!(Group::ALL.iter().flat_map(|g| gallery(*g, &[])).map(|i| i.kind).collect::<Vec<_>>(), ["weather"]);
     }
 }

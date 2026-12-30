@@ -14,6 +14,8 @@
 //! Shown only while a player is playing; fades in over 1 s, out over 4 s, and then stops drawing
 //! (no cost while idle). Turned on by `visual = "music"` on a layout in layouts.toml: the
 //! resident instance follows ~/.local/state/desktop-layouts/current.
+use crate::look::{self, Look};
+use crate::widgets::Item;
 use crate::{app, audio, layouts, mpris, noctalia, paths};
 use gtk::subclass::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, prelude::*};
@@ -47,6 +49,12 @@ pub struct Cfg {
     pub clock_size: f64,
     /// the person's own font for the clock ("" = its own)
     pub clock_font: String,
+    /// the person's own glass clock and waves (widgets.rs), when more than that was chosen for them:
+    /// their boxes and their settings
+    pub clock_own: Option<Item>,
+    pub wave_own: Option<Item>,
+    /// the bars rise and fall from a middle line
+    pub middle: bool,
     /// draw rounded spectrum bars (mirrored, with a reflection and falling peak caps) instead of
     /// the silk lines
     pub bars: bool,
@@ -85,6 +93,9 @@ impl Cfg {
             clock_cx: 1280.0,
             clock_size: 1.0,
             clock_font: String::new(),
+            clock_own: None,
+            wave_own: None,
+            middle: false,
             bars: false,
             card: String::new(),
             card_style: "calm".into(),
@@ -134,6 +145,10 @@ impl Cfg {
         if let Some(x) = flag("bars") { c.bars = x; }
         let text = |k: &str| t.get(k).and_then(|x| x.as_str()).map(String::from);
         if let Some(x) = text("clock_font").filter(|f| crate::fonts::is_name(f)) { c.clock_font = x; }
+        if let Some(x) = flag("middle") { c.middle = x; }
+        let own = |k: &str| crate::page::items(Some(&toml::Value::Array(vec![t.get(k)?.clone()]))).pop();
+        c.clock_own = own("clock_own").filter(|i| i.kind == "andalus:glass");
+        c.wave_own = own("wave_own").filter(|i| i.kind == "andalus:wave");
         if let Some(x) = text("card") { c.card = x; }
         if let Some(x) = text("card_style") { c.card_style = x; }
         for (i, k) in ["card_cx", "card_cy", "card_w", "card_h"].iter().enumerate() {
@@ -280,6 +295,8 @@ mod imp {
         /// KWin sends no frames to a surface that windows cover completely (see `covered`)
         pub painted: Cell<i64>,
         pub asked: Cell<i64>,
+        /// the backgrounds under the clock and the waves, painted once: what for, the picture, its place
+        pub backs: RefCell<[Option<(String, gdk::Texture, graphene::Rect)>; 2]>,
         /// samples were skipped while covered: take them at the next painted frame
         pub starved: Cell<bool>,
     }
@@ -688,7 +705,7 @@ impl Visual {
 
     /// Mirrored rounded bars (bass in the middle), a faint reflection under the baseline and
     /// small peak caps that fall slowly.
-    fn draw_bars(&self, snap: &gtk::Snapshot, st: &St, cfg: &Cfg, sx: f64, sy: f64, ease: f64) {
+    fn draw_bars(&self, snap: &gtk::Snapshot, st: &St, cfg: &Cfg, color: [f64; 3], sx: f64, sy: f64, ease: f64) {
         let nb = st.bands.len().min(st.peaks.len());
         if nb < 4 {
             return;
@@ -698,7 +715,7 @@ impl Visual {
         let span = |q: usize| (q * nb / n, ((q + 1) * nb / n).max(q * nb / n + 1));
         let vals: Vec<f64> = (0..n).map(|q| { let (a, b) = span(q); st.bands[a..b].iter().sum::<f64>() / (b - a) as f64 }).collect();
         let pks: Vec<f64> = (0..n).map(|q| { let (a, b) = span(q); st.peaks[a..b].iter().cloned().fold(0.0, f64::max) }).collect();
-        let [r, g, b] = st.color;
+        let [r, g, b] = color;
         let col = |a: f64| gdk::RGBA::new(r as f32, g as f32, b as f32, (a * ease) as f32);
         let count = 2 * n;
         let (x0, x1) = ((cfg.cx - cfg.width / 2.0) * sx, (cfg.cx + cfg.width / 2.0) * sx);
@@ -718,6 +735,11 @@ impl Visual {
             let k = band(j);
             let x = x0 + j as f64 * pitch + (pitch - bw) / 2.0;
             let hgt = (amp * vals[k] * taper(j)).max(minh);
+            if cfg.middle {
+                let r = graphene::Rect::new(x as f32, (base - amp / 2.0 - hgt / 2.0) as f32, bw as f32, hgt as f32);
+                bars.push(gsk::RoundedRect::from_rect(r, (bw.min(hgt) / 2.0) as f32));
+                continue;
+            }
             let rr = |y: f64, h: f64| {
                 gsk::RoundedRect::from_rect(graphene::Rect::new(x as f32, y as f32, bw as f32, h as f32), (bw.min(h) / 2.0) as f32)
             };
@@ -741,16 +763,25 @@ impl Visual {
 
     fn draw(&self, snap: &gtk::Snapshot) {
         let mut st = self.imp().st.borrow_mut();
-        if let Some(cfg) = st.cfg.as_ref().filter(|c| c.clock) {
+        let own = |i: &Option<Item>, st: &mut St| i.as_ref().map(|i| (i.clone(), look::of(i, st.card.theme.get_or_insert_with(crate::card::Theme::current), None)));
+        if let Some(cfg) = st.cfg.clone().filter(|c| c.clock) {
             let (w, h) = self.canvas();
+            let own = own(&cfg.clock_own, &mut st);
+            let mut size = cfg.clock_size;
+            if let Some((i, l)) = own.as_ref().filter(|o| o.1.back.is_some()) {
+                self.draw_back(snap, 0, i, l, w, h);
+                size *= 0.86;
+            }
+            let set = own.as_ref().map(|(i, l)| crate::glassclock::Set::of(i, l)).unwrap_or_default();
             let frame = crate::glassclock::Frame {
                 w,
                 h,
-                s: h / 1440.0 * cfg.clock_size,
+                s: h / 1440.0 * size,
                 cx: cfg.clock_cx * w / 2560.0,
                 cy: cfg.clock_y * h / 1440.0,
                 font: &cfg.clock_font,
-                color: st.color,
+                set: &set,
+                color: own.as_ref().filter(|o| !o.0.get("color").is_empty()).map_or(st.color, |o| o.1.color),
                 bass: st.bass,
                 treble: st.treble,
                 now: gtk::glib::monotonic_time(),
@@ -905,18 +936,57 @@ impl Visual {
             text(&ar.to_uppercase(), &format!("Inter Display Medium {}px", fs(15.0)), (5.0 * sy).round() as i32, 1066.0 * sy, 0.62 * a * ease);
         }
 
+        let mut color = st.color;
+        if let Some(i) = &cfg.wave_own {
+            let l = look::of(i, st.card.theme.as_ref().unwrap_or(&crate::card::Theme::current()), None);
+            // (it comes and goes with the sound: an empty card would lie there all day)
+            if l.back.is_some() {
+                snap.push_opacity(ease);
+                self.draw_back(snap, 1, i, &l, w, h);
+                snap.pop();
+            }
+            if !i.get("color").is_empty() {
+                color = l.color;
+            }
+        }
         if cfg.bars {
-            self.draw_bars(snap, &st, &cfg, sx, sy, ease);
+            self.draw_bars(snap, &st, &cfg, color, sx, sy, ease);
             return;
         }
-        self.draw_silk(snap, &st, &cfg, sx, sy, ease);
+        self.draw_silk(snap, &st, &cfg, color, sx, sy, ease);
+    }
+
+    /// The background of the clock (0) or the waves (1). They are drawn sixty times a second, and it
+    /// stands still: painted once, with its shadow, and shown as a picture from then on.
+    fn draw_back(&self, snap: &gtk::Snapshot, which: usize, i: &Item, l: &Look, w: f64, h: f64) {
+        let Some(b) = &l.back else { return };
+        let (sx, sy) = (w / 2560.0, h / 1440.0);
+        let s = sx.min(sy);
+        let r = [(i.cx - i.w / 2.0) * sx, (i.cy - i.h / 2.0) * sy, i.w * sx, i.h * sy];
+        let glass = self.imp().glass.borrow();
+        let key = format!("{r:?}|{b:?}|{w}x{h}|{:p}", glass.wall.as_ref().map_or(std::ptr::null(), |t| t.as_ptr() as *const ()));
+        let mut kept = self.imp().backs.borrow_mut();
+        if kept[which].as_ref().is_none_or(|k| k.0 != key) {
+            let k = self.native().and_then(|n| n.surface()).map_or(1.0, |s| s.scale()).max(1.0);
+            let m = 60.0 * s;
+            let rect = graphene::Rect::new((r[0] - m) as f32, (r[1] - m) as f32, (r[2] + 2.0 * m) as f32, (r[3] + 2.0 * m) as f32);
+            let one = gtk::Snapshot::new();
+            one.scale(k as f32, k as f32);
+            one.translate(&graphene::Point::new(-rect.x(), -rect.y()));
+            b.draw(&one, glass.wall.as_ref(), [0.0, 0.0, w, h], r, (24.0 * s).min(r[3] * 0.35), s);
+            let vp = graphene::Rect::new(0.0, 0.0, (rect.width() as f64 * k).ceil() as f32, (rect.height() as f64 * k).ceil() as f32);
+            kept[which] = one.to_node().zip(self.native().and_then(|n| n.renderer())).map(|(n, r)| (key, r.render_texture(&n, Some(&vp)), rect));
+        }
+        if let Some((_, t, rect)) = &kept[which] {
+            snap.append_texture(t, rect);
+        }
     }
 
     /// The ridgelines. A path given to GSK is painted by the processor and sent to the graphics card
     /// again for every frame, one by one (GTK 4.24: 15 % of a core for as long as music plays). So
     /// they are painted here, as one mask without a colour: the older lines, which stand still, once
     /// for each snapshot; the newest with its tint for each frame.
-    fn draw_silk(&self, snap: &gtk::Snapshot, st: &St, cfg: &Cfg, sx: f64, sy: f64, ease: f64) {
+    fn draw_silk(&self, snap: &gtk::Snapshot, st: &St, cfg: &Cfg, color: [f64; 3], sx: f64, sy: f64, ease: f64) {
         if st.bands.len() < 4 || cfg.lines == 0 {
             return;
         }
@@ -931,7 +1001,7 @@ impl Visual {
         // (the tint has no edge of its own, the line lies on it: a quarter of the pixels is enough)
         let tint = Silk { k: silk.k / 4.0, ..silk }.mask(&[(0, &st.bands, 0.10)], true);
         let new = silk.mask(&[(0, &st.bands, (0.68 + 0.08 * st.treble).clamp(0.0, 1.0))], false);
-        let [r, g, b] = st.color.map(|c| c as f32);
+        let [r, g, b] = color.map(|c| c as f32);
         // the mask's alpha, faded, in the colour of the song
         let m = graphene::Matrix::from_float([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ease as f32]);
         for (rect, tex) in [old.as_ref().and_then(|o| o.1.as_ref()), tint.as_ref(), new.as_ref()].into_iter().flatten() {
