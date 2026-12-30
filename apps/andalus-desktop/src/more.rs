@@ -119,7 +119,7 @@ pub fn prayer(p: &mut Painter, i: &Item, th: &Theme, c: [f64; 3], now: &glib::Da
         "row" => {
             let pad = 18.0 * s;
             let cw = (w - 2.0 * pad) / 6.0;
-            for k in 0..6 {
+            for (k, at_k) in t.at.iter().enumerate() {
                 let cx = x + pad + cw * (if ar { 5 - k } else { k }) as f64;
                 let on = next.as_ref().is_some_and(|n| n.0 == k);
                 if on {
@@ -128,7 +128,7 @@ pub fn prayer(p: &mut Painter, i: &Item, th: &Theme, c: [f64; 3], now: &glib::Da
                 let ink = if on { Theme::on(c) } else { fg };
                 let faint = if k == 1 { 0.62 } else { 1.0 };
                 p.text(name(k), SANS, 16.0, 0.0, cx + 6.0 * s, y + 30.0 * s, cw / s - 12.0, 1, rgba(ink, 0.82 * faint), false);
-                p.text(&if on { next.as_ref().map(|n| n.2.clone()).unwrap_or_default() } else { clock(t.at[k]) }, SEMI, 25.0, 0.0, cx + 6.0 * s, y + 60.0 * s, cw / s - 12.0, 1, rgba(ink, 0.98 * faint), true);
+                p.text(&if on { next.as_ref().map(|n| n.2.clone()).unwrap_or_default() } else { clock(*at_k) }, SEMI, 25.0, 0.0, cx + 6.0 * s, y + 60.0 * s, cw / s - 12.0, 1, rgba(ink, 0.98 * faint), true);
             }
         }
         _ => {
@@ -142,7 +142,7 @@ pub fn prayer(p: &mut Painter, i: &Item, th: &Theme, c: [f64; 3], now: &glib::Da
             }
             let top = y + 66.0 * s;
             let row = (h - 66.0 * s - 16.0 * s) / 6.0;
-            for k in 0..6 {
+            for (k, at_k) in t.at.iter().enumerate() {
                 let ry = top + row * k as f64;
                 let on = next.as_ref().is_some_and(|n| n.0 == k);
                 if on {
@@ -153,7 +153,7 @@ pub fn prayer(p: &mut Painter, i: &Item, th: &Theme, c: [f64; 3], now: &glib::Da
                 let faint = if k == 1 { 0.62 } else { 1.0 };
                 let my = ry + row / 2.0;
                 p.text(name(k), SANS, 18.0, 0.0, at(4.0 * s, iw * 0.55), my - 12.5 * s, iw * 0.55 / s, start, rgba(ink, 0.95 * faint), false);
-                p.text(&if on { next.as_ref().map(|n| n.2.clone()).unwrap_or_default() } else { clock(t.at[k]) }, SEMI, 20.0, 0.0, at(iw * 0.55, iw * 0.45 - 4.0 * s), my - 13.0 * s, iw * 0.45 / s - 4.0, end, rgba(ink, 0.98 * faint), true);
+                p.text(&if on { next.as_ref().map(|n| n.2.clone()).unwrap_or_default() } else { clock(*at_k) }, SEMI, 20.0, 0.0, at(iw * 0.55, iw * 0.45 - 4.0 * s), my - 13.0 * s, iw * 0.45 / s - 4.0, end, rgba(ink, 0.98 * faint), true);
             }
         }
     }

@@ -705,6 +705,7 @@ impl Visual {
 
     /// Mirrored rounded bars (bass in the middle), a faint reflection under the baseline and
     /// small peak caps that fall slowly.
+    #[allow(clippy::too_many_arguments)]
     fn draw_bars(&self, snap: &gtk::Snapshot, st: &St, cfg: &Cfg, color: [f64; 3], sx: f64, sy: f64, ease: f64) {
         let nb = st.bands.len().min(st.peaks.len());
         if nb < 4 {
@@ -986,6 +987,7 @@ impl Visual {
     /// again for every frame, one by one (GTK 4.24: 15 % of a core for as long as music plays). So
     /// they are painted here, as one mask without a colour: the older lines, which stand still, once
     /// for each snapshot; the newest with its tint for each frame.
+    #[allow(clippy::too_many_arguments)]
     fn draw_silk(&self, snap: &gtk::Snapshot, st: &St, cfg: &Cfg, color: [f64; 3], sx: f64, sy: f64, ease: f64) {
         if st.bands.len() < 4 || cfg.lines == 0 {
             return;

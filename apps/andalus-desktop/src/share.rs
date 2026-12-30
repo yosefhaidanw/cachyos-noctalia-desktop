@@ -421,13 +421,15 @@ mod tests {
     fn every_widget_comes_through_as_it_was() {
         let mut all: Vec<Item> = widgets::DEFS.iter().map(|d| item(&format!("{PREFIX}{}", d.id), &[])).collect();
         for i in &mut all {
-            for o in widgets::def(&i.kind).unwrap().opts {
-                if let Input::Pick(of) = o.input {
-                    i.settings.insert(o.key.into(), of.last().unwrap().0.into());
-                }
-                if let Input::Font(_) = o.input {
-                    i.settings.insert(o.key.into(), "Press Start 2P".into());
-                }
+            for o in widgets::def(&i.kind).unwrap().all() {
+                let v = match o.input {
+                    Input::Pick(of) => of.last().unwrap().0,
+                    Input::Font(_) => "Press Start 2P",
+                    Input::Color(_) | Input::Card(_) => "#7FD0E0",
+                    Input::Scale(..) => "10",
+                    _ => continue,
+                };
+                i.settings.insert(o.key.into(), v.into());
             }
             // (what was chosen can have a shape of its own)
             (i.w, i.h) = i.shape().unwrap_or((i.w, i.h));

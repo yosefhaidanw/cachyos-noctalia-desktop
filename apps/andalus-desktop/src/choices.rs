@@ -12,12 +12,14 @@ use std::rc::Rc;
 
 /// What was picked (None: the widget's own).
 pub type Set = Rc<dyn Fn(Option<String>)>;
+/// A list that is made again after a choice in it, by its own rows.
+type Again = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 /// Show what the widget has now.
 pub type Say = Box<dyn Fn(&Item)>;
 
 pub const CSS: &str = r#"
 .arrange-panel .tabs { padding: 0 16px 10px 16px; }
-.arrange-panel .tabs button { min-height: 36px; padding: 0 4px; border-radius: 12px; font-size: 14px; font-weight: 600; background: alpha(@window_fg_color, 0.06); }
+.arrange-panel .tabs button { min-height: 36px; padding: 0 5px; border-radius: 12px; font-size: 13.5px; font-weight: 600; background: alpha(@window_fg_color, 0.06); }
 .arrange-panel .tabs button:hover { background: alpha(@window_fg_color, 0.12); }
 .arrange-panel .tabs button:checked { background: alpha(@accent_bg_color, 0.92); color: @accent_fg_color; }
 .arrange-panel .acts { padding: 8px 16px 10px 16px; border-top: 1px solid alpha(@window_fg_color, 0.09); }
@@ -30,11 +32,12 @@ pub const CSS: &str = r#"
 .arrange-panel .value { font-size: 13px; color: alpha(@window_fg_color, 0.70); }
 .arrange-panel scale, popover.arrange-pop scale { padding: 6px 4px; min-height: 22px; }
 .arrange-panel scale trough, popover.arrange-pop scale trough { min-height: 6px; border-radius: 6px; background: alpha(@window_fg_color, 0.16); border: none; }
-.arrange-panel scale highlight { min-height: 6px; border-radius: 6px; background: @accent_bg_color; border: none; }
+.arrange-panel scale highlight { min-height: 6px; min-width: 0; margin: 0; border-radius: 6px; background: @accent_bg_color; border: none; }
+.arrange-panel scale:disabled, .arrange-panel button.colour:disabled { opacity: 0.35; }
 .arrange-panel scale slider, popover.arrange-pop scale slider { min-width: 18px; min-height: 18px; margin: -7px; border-radius: 99px; background: white; border: 1px solid alpha(black, 0.35); box-shadow: none; }
 .arrange-panel scale:focus-visible slider, popover.arrange-pop scale:focus-visible slider { outline: 2px solid @accent_color; outline-offset: 1px; }
 popover.arrange-pop scale trough { min-height: 12px; }
-popover.arrange-pop scale highlight { background: none; border: none; }
+popover.arrange-pop scale highlight { min-width: 0; margin: 0; background: none; border: none; }
 popover.arrange-pop entry { min-height: 36px; border-radius: 10px; background-color: alpha(@window_fg_color, 0.07); color: @window_fg_color; caret-color: @window_fg_color; border: 1px solid transparent; box-shadow: none; }
 popover.arrange-pop entry.error { border-color: #C6393F; }
 popover.arrange-pop .shown { min-width: 44px; border-radius: 10px; border: 1px solid alpha(@window_fg_color, 0.2); }
@@ -429,7 +432,7 @@ pub fn apps(key: &'static str, set: Set) -> (gtk::Widget, Say) {
             set((!l.is_empty()).then(|| l.join("\n")));
         }
     };
-    let again: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::default();
+    let again: Again = Rc::default();
     let redo = {
         let a = Rc::downgrade(&again);
         move || {
@@ -486,7 +489,7 @@ pub fn apps(key: &'static str, set: Set) -> (gtk::Widget, Say) {
                         keep(l.clone());
                         let redo = redo.clone();
                         // (not while the button that goes is still being pressed)
-                        glib::idle_add_local_once(move || redo());
+                        glib::idle_add_local_once(redo);
                     });
                     row.append(&b);
                 }
@@ -516,7 +519,7 @@ pub fn apps(key: &'static str, set: Set) -> (gtk::Widget, Say) {
                     b.connect_clicked(move |_| {
                         keep(l.clone());
                         let redo = redo.clone();
-                        glib::idle_add_local_once(move || redo());
+                        glib::idle_add_local_once(redo);
                     });
                     found.append(&b);
                 }

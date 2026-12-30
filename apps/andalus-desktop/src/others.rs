@@ -43,7 +43,7 @@ const COLOURS: Input = Input::Color(look::COLORS_WHITE);
 
 /// What can be chosen for a plugin's widget: in our words on the page (`native` puts them into the
 /// plugin's own). Only what the plugin itself offers.
-static PLUGINS: &[Def] = &[
+pub static PLUGINS: &[Def] = &[
     Def {
         id: "styrish/modernclock:clock", en: "Spaced weekday", ar: "يوم متباعد الحروف", group: Group::Time, size: (1100.0, 300.0), min: (80.0, 40.0), needs: &[],
         opts: &[

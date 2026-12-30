@@ -943,7 +943,6 @@ impl Arrange {
         // (the parts and the buttons stay in sight, what is between them scrolls)
         let tabs = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         tabs.add_css_class("tabs");
-        tabs.set_homogeneous(true);
         let acts = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         acts.add_css_class("acts");
         let of_one = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -2017,6 +2016,7 @@ impl Arrange {
             if let Some(l) = b.child().and_downcast::<gtk::Label>() {
                 l.set_ellipsize(gtk::pango::EllipsizeMode::End);
             }
+            b.set_hexpand(true);
             b.set_tooltip_text(Some(part.name()));
             b.set_group(first.as_ref());
             first.get_or_insert_with(|| b.clone());
@@ -2101,7 +2101,11 @@ impl Arrange {
         if let Some(d) = widgets::opts_of(&i.kind) {
             // (the looks of "style" are in the list of fonts, where there is one with them)
             let listed = all.iter().any(|o| matches!(o.input, Input::Font(true)));
-            for opt in all.iter().copied().filter(|o| Part::of(o) == part && !(listed && o.key == "style")) {
+            let mut here: Vec<_> = all.iter().copied().filter(|o| Part::of(o) == part && !(listed && o.key == "style")).collect();
+            if part == Part::Text {
+                here.sort_by_key(|o| ["font", "weight", "size", "align", "digits", "lang"].iter().position(|k| *k == o.key).unwrap_or(9));
+            }
+            for opt in here {
                 // (a slider has its name and its value in one line)
                 let name = (!matches!(opt.input, Input::Scale(..))).then(|| label(t(opt.en, opt.ar), "option"));
                 let c = self.control(i, d, opt);
@@ -2688,6 +2692,25 @@ pub fn render(w: i32, h: i32, out: PathBuf, chosen: Option<String>) -> Result<()
             Some(f) if f.starts_with("@open:") => a.open_file(PathBuf::from(&f[6..])),
             _ => a.board.choose(chosen.clone()),
         }
+        // (ANDALUS_ARRANGE_OWN: with the panel for a colour of one's own open)
+        if std::env::var_os("ANDALUS_ARRANGE_OWN").is_some() {
+            let o = a.options.clone();
+            glib::timeout_add_local_once(Duration::from_millis(600), move || {
+                fn first(w: &gtk::Widget) -> Option<gtk::MenuButton> {
+                    let mut c = w.first_child();
+                    while let Some(x) = c {
+                        if let Some(m) = x.downcast_ref::<gtk::MenuButton>().cloned().or_else(|| first(&x)) {
+                            return Some(m);
+                        }
+                        c = x.next_sibling();
+                    }
+                    None
+                }
+                if let Some(m) = first(o.upcast_ref()) {
+                    m.popup();
+                }
+            });
+        }
         let (app, out, r3) = (app.clone(), out.clone(), r2.clone());
         glib::timeout_add_local_once(Duration::from_millis(1800), move || {
             *r3.borrow_mut() = app::capture(a.win.upcast_ref(), &out);
@@ -2732,6 +2755,122 @@ mod tests {
             let r = resized(&g, (1.0, 1.0), by);
             assert!((r.w / r.h - 0.9).abs() < 1e-9 && r.w >= 90.0 && r.h <= 1440.0, "{by:?}");
         }
+    }
+
+    /// Presses every button and moves every slider of every widget's options, on a display of its own:
+    /// `dbus-run-session kwin_wayland --virtual …`, then `cargo test -- --ignored every_choice`.
+    #[test]
+    #[ignore = "needs a display that is not one's own desktop"]
+    fn every_choice_works_and_can_be_undone() {
+        std::env::set_var("ANDALUS_VISUAL_DEMO", "1");
+        gtk::init().unwrap();
+        let app = gtk::Application::builder().application_id("org.andalus.Desktop.TestArrange").flags(gio::ApplicationFlags::NON_UNIQUE).build();
+        app.register(None::<&gio::Cancellable>).unwrap();
+        let pump = || (0..200).take_while(|_| glib::MainContext::default().iteration(false)).count();
+        fn below(w: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
+            let mut c = w.first_child();
+            while let Some(x) = c {
+                // (what a menu holds is looked at when it is open)
+                if !x.is::<gtk::Popover>() {
+                    out.push(x.clone());
+                    below(&x, out);
+                }
+                c = x.next_sibling();
+            }
+        }
+        let all = |w: &gtk::Widget| {
+            let mut v = vec![];
+            below(w, &mut v);
+            v
+        };
+        let mut kinds: Vec<String> = widgets::DEFS.iter().map(|d| format!("andalus:{}", d.id)).collect();
+        kinds.extend(crate::others::PLUGINS.iter().map(|o| o.id.to_string()));
+        let mut pressed = 0;
+        for kind in &kinds {
+            let size = widgets::def(kind).map_or((620.0, 300.0), |d| d.size);
+            let i = Item { id: "w1".into(), ..at(kind, 1700.0, 720.0, size.0, size.1) };
+            let other = widgets::def("andalus:note").unwrap().item("w2".into(), 1500.0, 300.0);
+            let page = Page { all: vec![i.clone(), other], ..Page::default() };
+            let a = Arrange::new(&app, None, false, Some(("mine-77".into(), page.clone(), page)));
+            a.win.set_default_size(1366, 768);
+            a.win.present();
+            a.board.choose(Some("w1".into()));
+            pump();
+            let start = a.board.items();
+            let mut changes = 0;
+            for part in Part::ALL {
+                a.part.set(part);
+                a.fill_options(&a.board.chosen().unwrap());
+                pump();
+                let tall = |a: &Arrange| a.options.measure(gtk::Orientation::Vertical, 300);
+                let was = tall(&a);
+                for w in all(a.options.upcast_ref()) {
+                    if !w.is_sensitive() || w.root().is_none() {
+                        continue;
+                    }
+                    let before = a.board.items();
+                    let what = format!("{kind} {part:?} {:?}", w.tooltip_text());
+                    let inside = w.ancestor(gtk::MenuButton::static_type()).is_some() || w.ancestor(gtk::DropDown::static_type()).is_some();
+                    if let Some(b) = w.downcast_ref::<gtk::ToggleButton>().filter(|_| !inside) {
+                        b.emit_clicked();
+                        assert!(b.is_active(), "{what}: pressed and not on");
+                    } else if let Some(s) = w.downcast_ref::<gtk::Scale>() {
+                        s.set_value(if s.value() > 40.0 { 20.0 } else { 60.0 });
+                        assert_ne!(a.board.items(), before, "{what}: a slider that does nothing");
+                    } else if let Some(m) = w.downcast_ref::<gtk::MenuButton>() {
+                        m.popup();
+                        pump();
+                        let p = m.popover().unwrap();
+                        let e = all(p.upcast_ref()).into_iter().find_map(|w| w.downcast::<gtk::Entry>().ok()).unwrap_or_else(|| panic!("{what}: nothing to write a colour in"));
+                        e.set_text("#336699");
+                        assert!(a.board.chosen().unwrap().settings.values().any(|v| v.as_str() == Some("#336699")), "{what}");
+                        // half a number changes nothing
+                        let now = a.board.items();
+                        e.set_text("#3366");
+                        assert!(e.has_css_class("error") && a.board.items() == now, "{what}");
+                        let s = all(p.upcast_ref()).into_iter().find_map(|w| w.downcast::<gtk::Scale>().ok()).unwrap();
+                        s.set_value(10.0);
+                        assert_ne!(a.board.items(), now, "{what}: the mixer's slider");
+                        m.popdown();
+                    } else {
+                        continue;
+                    }
+                    pump();
+                    pressed += 1;
+                    changes += usize::from(a.board.items() != before);
+                    assert_eq!(tall(&a), was, "{what}: the options moved");
+                    let n = a.board.chosen().unwrap();
+                    assert!(n.w > 0.0 && n.cx - n.w / 2.0 >= -1.0 && n.cx + n.w / 2.0 <= 2561.0 && n.cy - n.h / 2.0 >= -1.0 && n.cy + n.h / 2.0 <= 1441.0, "{what}: off the screen {n:?}");
+                }
+                // the same for all: one step
+                if part != Part::Content && a.all_btn.is_sensitive() {
+                    let was = a.board.items();
+                    a.all_btn.emit_clicked();
+                    assert!(a.board.items() != was && !a.all_btn.is_sensitive(), "{kind} {part:?}");
+                    a.board.undo(true);
+                    assert_eq!(a.board.items(), was);
+                }
+            }
+            assert!(changes > 0, "{kind} has nothing to change");
+            let end = a.board.items();
+            for _ in 0..500 {
+                a.board.undo(true);
+            }
+            assert_eq!(a.board.items(), start, "{kind}: undone");
+            // (after it lies the "same for all" that was taken back)
+            let again = (0..500).any(|_| {
+                a.board.undo(false);
+                a.board.items() == end
+            });
+            assert!(again, "{kind}: done again");
+            a.board.reset();
+            pump();
+            let n = a.board.chosen().unwrap();
+            assert!(!n.settings.contains_key("card") && !n.settings.contains_key("color"), "{kind}: reset {n:?}");
+            a.close();
+            pump();
+        }
+        eprintln!("{pressed} controls of {} widgets", kinds.len());
     }
 
     #[test]

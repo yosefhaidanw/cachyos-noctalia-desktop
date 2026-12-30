@@ -300,13 +300,15 @@ pub fn usual(i: &Item, key: &str) -> i32 {
     }
 }
 
-fn number(i: &Item, key: &str) -> Option<f64> {
+pub fn number(i: &Item, key: &str) -> Option<f64> {
     i.settings.get(key)?.as_str()?.parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
 /// Does this choice do anything as the widget is now? (one that does not is there, but cannot be used)
 pub fn counts(i: &Item, key: &str) -> bool {
     match key {
+        // (a picture without a background has them itself)
+        "edge" | "corner" if ["andalus:picture", "andalus:slides"].contains(&i.kind.as_str()) && i.get("card") == "none" => key == "edge" || i.get("shape").is_empty(),
         "strength" | "edge" => i.get("card") != "none",
         "corner" => i.get("card") != "none" && i.get("shape") != "circle",
         "paper" => i.get("shape") == "paper",

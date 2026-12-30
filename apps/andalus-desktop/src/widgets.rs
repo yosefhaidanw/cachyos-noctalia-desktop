@@ -631,7 +631,9 @@ impl Scene {
             f.back(snap, &l, back, radius, s);
         }
         // one shadow under all that is drawn, not one for each word
+        // (a picture has its own, and no words)
         let shade = match l.shade {
+            _ if ["picture", "slides"].contains(&d.id) => None,
             Shade::Soft => Some((0.55, 5.0)),
             Shade::Strong => Some((0.95, 7.0)),
             _ => None,
@@ -1349,6 +1351,13 @@ fn note(p: &mut Painter, i: &Item, text: &str, c: [f64; 3], [x, y, w, h]: [f64; 
     l.set_wrap(pango::WrapMode::WordChar);
     l.set_ellipsize(pango::EllipsizeMode::End);
     l.set_auto_dir(true);
+    // (one line is always whole, also in a box made lower than it)
+    let line = l.line_readonly(0).map_or(0, |l| l.pixel_extents().1.height()) as f64;
+    let room = h - 2.0 * pad.min(h * 0.12);
+    if line > room {
+        fd.set_absolute_size(full * room / line * pango::SCALE as f64);
+        l.set_font_description(Some(&fd));
+    }
     // (they come in turn, long and short: a long one is made smaller before it is cut)
     if i.kind == "andalus:words" {
         for k in [0.9, 0.8, 0.7, 0.6, 0.5] {
@@ -1363,7 +1372,7 @@ fn note(p: &mut Painter, i: &Item, text: &str, c: [f64; 3], [x, y, w, h]: [f64; 
     let center = i.get("align") == "center" || i.kind == "andalus:words";
     l.set_alignment(if center { pango::Alignment::Center } else if i.get("align") == "end" { pango::Alignment::Right } else { pango::Alignment::Left });
     let (_, log) = l.pixel_extents();
-    let ty = if center { y + (h - log.height() as f64) / 2.0 } else { y + pad };
+    let ty = if center || line > room { y + (h - log.height() as f64) / 2.0 } else { y + pad };
     let put = |dy: f64, c: gdk::RGBA| {
         p.snap.save();
         p.snap.translate(&point(x + pad, ty + dy));
@@ -1637,7 +1646,7 @@ fn picture(p: &mut Painter, tex: Option<gdk::Texture>, i: &Item, l: &Look, f: &F
             ([x + (w - q) / 2.0, y + (h - q) / 2.0, q, q], q / 2.0)
         }
         "paper" => ([x, y, w, h], 4.0 * u),
-        _ => ([x, y, w, h], (24.0 * u).min(h * 0.2)),
+        _ => ([x, y, w, h], look::number(i, "corner").filter(|_| l.back.is_none()).map_or((24.0 * u).min(h * 0.2), |c| (c * u).min(w.min(h) / 2.0))),
     };
     if l.back.is_some() {
         // (a round one stays round: its corners are not chosen)
@@ -1653,9 +1662,12 @@ fn picture(p: &mut Painter, tex: Option<gdk::Texture>, i: &Item, l: &Look, f: &F
     }
     let [x, y, w, h] = r;
     let b = p.rrect(r[0], r[1], r[2], r[3], radius);
-    if l.back.is_none() {
-        p.snap.push_blur(16.0 * u);
-        p.fill(&p.rrect(r[0], r[1] + 6.0 * u, r[2], r[3], radius), rgba([0.0; 3], 0.35));
+    // (without a background the corners and the edge are the picture's own)
+    let edge = i.get("edge");
+    if l.back.is_none() && edge != "no" {
+        let (blur, down, dark) = if edge == "deep" { (30.0, 12.0, 0.6) } else { (16.0, 6.0, 0.35) };
+        p.snap.push_blur(blur * u);
+        p.fill(&p.rrect(r[0], r[1] + down * u, r[2], r[3], radius), rgba([0.0; 3], dark));
         p.snap.pop();
     }
     let m = if paper { w.min(h) * 0.045 } else { 0.0 };
@@ -1687,6 +1699,9 @@ fn picture(p: &mut Painter, tex: Option<gdk::Texture>, i: &Item, l: &Look, f: &F
         }
     }
     p.snap.pop();
+    if l.back.is_none() && edge == "line" {
+        p.snap.append_border(&b, &[(2.0 * u).max(1.0) as f32; 4], &[rgba(th.accent, 0.95); 4]);
+    }
 }
 
 // ───────────────────────────── the busiest apps
@@ -2163,6 +2178,66 @@ fn glance(p: &mut Painter, i: &Item, th: &Theme, d: &Data, lit: &Lit, [x, y, w, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every widget on every background, in both themes and languages, at its size and at its smallest,
+    /// in every way it can be shown: it draws something, and all of it in its box.
+    #[test]
+    #[ignore = "needs a display that is not one's own desktop"]
+    fn everything_stays_in_its_box() {
+        std::env::set_var("ANDALUS_VISUAL_DEMO", "1");
+        gtk::init().unwrap();
+        let w = gtk::Label::new(None);
+        let (data, now) = (crate::feed::demo(), glib::DateTime::from_utc(2026, 9, 30, 20, 48, 0.0).unwrap());
+        let f = Frame { widget: w.upcast_ref(), data: &data, now: &now, unit: 1.0, screen: [0.0, 0.0, 2560.0, 1440.0], wall: None, real: false };
+        let themes = [([0.11, 0.125, 0.13], [0.95; 3]), ([0.945, 0.957, 0.961], [0.12; 3])].map(|(surface, fg)| Theme { surface, fg, accent: [0.4, 0.6, 0.6], ink: None, ground: None });
+        let (mut drawn, mut out) = (0, vec![]);
+        for th in themes {
+            let mut scene = Scene { theme: Some(th), ..Scene::default() };
+            for d in DEFS.iter().filter(|d| !["wave", "glass"].contains(&d.id)) {
+                let mut ways: Vec<(&str, &str)> = vec![("", "")];
+                for o in d.all().filter(|o| ["style", "what", "show", "era", "size", "weight", "digits", "shape", "names", "icons"].contains(&o.key)) {
+                    if let Input::Pick(of) = o.input {
+                        ways.extend(of.iter().skip(1).map(|v| (o.key, v.0)));
+                    }
+                }
+                for (key, v) in ways {
+                    for lang in ["en", "ar"] {
+                        for card in crate::look::CARDS.iter().map(|c| c.0).chain(["#7FD0E0"]) {
+                            for small in [false, true] {
+                                let mut i = d.item("w".into(), 1280.0, 720.0);
+                                // (no shadow of the card, the picture or the words: those may lie outside)
+                                for (k, v) in [("card", card), ("lang", lang), ("edge", "no"), ("shade", "no"), (key, v)] {
+                                    if d.all().any(|o| o.key == k) {
+                                        i.settings.insert(k.into(), v.into());
+                                    }
+                                }
+                                let (mw, mh) = i.shape().unwrap_or(d.size);
+                                let k = if small { (d.min.0 / mw).max(d.min.1 / mh) } else { 1.0 };
+                                (i.w, i.h) = if small && i.shape().is_none() { d.min } else { (mw * k, mh * k) };
+                                let r = [100.0, 100.0, i.w, i.h];
+                                let snap = gtk::Snapshot::new();
+                                scene.draw(&snap, &f, &i, r);
+                                let what = format!("{} {key}={v} {lang} {card} {}", d.id, if small { "small" } else { "usual" });
+                                let n = snap.to_node().unwrap_or_else(|| panic!("{what}: nothing is drawn"));
+                                drawn += 1;
+                                let b = n.bounds();
+                                let over = (100.0 - b.x()).max(100.0 - b.y()).max(b.x() + b.width() - 100.0 - i.w as f32).max(b.y() + b.height() - 100.0 - i.h as f32);
+                                // (the blank rim that a font has around its letters)
+                                // (… and a flourish of the written ones)
+                                let rim = if v == "hand" || d.id == "music" { 0.09 } else { 0.05 };
+                                if over > 3.0 + i.h.min(i.w) as f32 * rim {
+                                    out.push(format!("{what}: {over:.0} of {:.0}x{:.0}", i.w, i.h));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!("{drawn} drawn, {} over their edge", out.len());
+        out.dedup_by_key(|o| o.split(' ').take(3).collect::<Vec<_>>().join(" "));
+        assert!(out.is_empty(), "{}", out.join("\n"));
+    }
 
     #[test]
     fn the_table_is_whole() {
