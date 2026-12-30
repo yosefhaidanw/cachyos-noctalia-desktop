@@ -28,7 +28,7 @@ dependencies = [
 
 [[package]]
 name = "andalus"
-version = "0.20.2"
+version = "0.21.0"
 dependencies = [
  "andalus-core",
  "gio",
@@ -37,7 +37,7 @@ dependencies = [
 
 [[package]]
 name = "andalus-center"
-version = "0.20.2"
+version = "0.21.0"
 dependencies = [
  "andalus-core",
  "andalus-kwin",
@@ -51,7 +51,7 @@ dependencies = [
 
 [[package]]
 name = "andalus-core"
-version = "0.20.2"
+version = "0.21.0"
 dependencies = [
  "libc",
  "serde",
@@ -61,7 +61,7 @@ dependencies = [
 
 [[package]]
 name = "andalus-desktop"
-version = "0.20.2"
+version = "0.21.0"
 dependencies = [
  "andalus-core",
  "andalus-kwin",
@@ -78,7 +78,7 @@ dependencies = [
 
 [[package]]
 name = "andalus-helper"
-version = "0.20.2"
+version = "0.21.0"
 dependencies = [
  "andalus-core",
  "serde",
@@ -87,7 +87,7 @@ dependencies = [
 
 [[package]]
 name = "andalus-kwin"
-version = "0.20.2"
+version = "0.21.0"
 dependencies = [
  "gtk4",
 ]
