@@ -710,11 +710,15 @@ pub fn notify(icon: &str, title: &str, body: &str) {
 /// [`notify`] for as long as it takes to read it.
 pub fn notify_for(ms: u32, icon: &str, title: &str, body: &str) {
     let icon = if icon.is_empty() { "preferences-desktop-wallpaper" } else { icon };
-    let _ = Command::new("notify-send")
+    let child = Command::new("notify-send")
         .args(["-a", crate::i18n::app_name(), "-i", icon, "-t", &ms.to_string(), title, body])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn();
+    // (its end is waited for, or it stays in the process list as long as we run)
+    if let Ok(mut c) = child {
+        std::thread::spawn(move || c.wait());
+    }
 }
 
 #[cfg(test)]

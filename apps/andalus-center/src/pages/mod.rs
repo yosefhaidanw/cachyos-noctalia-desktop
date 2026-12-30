@@ -38,7 +38,7 @@ pub mod live;
 pub mod library;
 pub mod night;
 pub mod machine;
-mod lab;
+pub mod lab;
 pub mod online;
 pub mod net;
 mod packs;

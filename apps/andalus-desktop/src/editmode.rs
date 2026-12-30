@@ -1,13 +1,17 @@
-//! Plasma's Edit Mode (right click on the desktop → Enter Edit Mode) opens Andalus's arranging
-//! screen; a list in it goes over to Plasma's own mode, and one in Plasma's mode comes back. The
-//! last choice is kept (settings.rs, `edit_mode`).
+//! Widgets are edited in one place, Andalus's arranging screen: right click on the desktop → "Edit
+//! widgets" opens it, and closes Plasma's Edit Mode and Noctalia's widget editor where one is open,
+//! so there are never two. Plasma's own mode (its widgets, its panels) begins only when it is asked
+//! for, each time, from our screen or from Plasma's panels; a button in it leads back.
 //!
-//! Plasma has no such setting, so our copy of its desktop asks here (tweak desktop-refresh,
-//! data/appearance/templates/desktop-edit-mode.qml), over the session bus, as the mode begins:
+//! Plasma has no such setting, so our copy of its desktop (tweak desktop-refresh,
+//! data/appearance/templates/desktop-edit-mode.qml) talks to us over the session bus:
 //!
 //!   org.andalus.Desktop /org/andalus/Desktop/EditMode org.andalus.Desktop.EditMode
-//!     Enter(s screen, b active) → s   JSON: `Sight`; with `andalus` our screen is opening
-//!     Use(s which, s screen)   "andalus": from now on, and now
+//!     Words() → s                     what the line in the desktop's menu says
+//!     Open(s screen)                  our screen
+//!     Sight(s screen) → s             JSON: `Sight`, for Plasma's mode as it begins
+//!     Enter(s screen, b active) → s   the same, asked by a copy made before 0.21 (which opens
+//!     Use(s which, s screen)          Plasma's mode first): with `andalus` our screen is opening
 //!
 //! While Plasma edits its desktop, KWin shows nothing else, and any window that opens ends the
 //! mode: our widgets and Noctalia's would be gone. So Plasma's desktop shows their picture itself.
@@ -16,16 +20,19 @@
 use crate::i18n::{is_arabic, t};
 use crate::layouts::{self, Layout};
 use crate::widgets::Item;
-use crate::{arrange, desk, noctalia, page, screens, settings, visual};
+use crate::{arrange, desk, noctalia, page, screens, visual};
 use gtk::{gdk, gio, glib, graphene, gsk, prelude::*};
 use serde::Serialize;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const PATH: &str = "/org/andalus/Desktop/EditMode";
 const IFACE: &str = "org.andalus.Desktop.EditMode";
 const XML: &str = r#"<node><interface name="org.andalus.Desktop.EditMode">
+<method name="Words"><arg name="line" type="s" direction="out"/></method>
+<method name="Open"><arg name="screen" type="s" direction="in"/></method>
+<method name="Sight"><arg name="screen" type="s" direction="in"/><arg name="sight" type="s" direction="out"/></method>
 <method name="Enter"><arg name="screen" type="s" direction="in"/><arg name="active" type="b" direction="in"/><arg name="sight" type="s" direction="out"/></method>
 <method name="Use"><arg name="which" type="s" direction="in"/><arg name="screen" type="s" direction="in"/></method>
 </interface></node>"#;
@@ -37,31 +44,23 @@ struct Sight {
     andalus: bool,
     /// the widgets, see-through elsewhere, as large as the screen ("" = none)
     picture: String,
-    /// the list that goes over to us: its name and its entries, Plasma first
+    /// what this mode is for, and the button that leads to us ("" = we cannot open)
+    here: &'static str,
+    back: &'static str,
+    /// the same for a copy made before 0.21: a list's name and its entries, Plasma first
     label: &'static str,
     names: [&'static str; 2],
     rtl: bool,
 }
 
-/// The list's name.
-pub fn label() -> &'static str {
-    t("Interface", "الواجهة")
+/// The line in the desktop's menu.
+fn words() -> &'static str {
+    t("Edit widgets", "تعديل الودجتس")
 }
 
-/// The two of the list.
-pub fn names() -> [&'static str; 2] {
-    [t("Andalus", "أندلس"), t("Plasma", "بلازما")]
-}
-
-fn plasma_chosen() -> bool {
-    settings::load().edit_mode == "plasma"
-}
-
-fn choose(which: &str) {
-    let v = if which == "plasma" { "plasma" } else { "" };
-    if let Err(e) = settings::edit(|s| s.edit_mode = v.into()) {
-        eprintln!("andalus-desktop: edit mode: {e}");
-    }
+/// The button in our screen that leads to Plasma's mode.
+pub fn plasma_words() -> &'static str {
+    t("Plasma's own widgets and panels…", "ودجتس بلازما وأشرطتها…")
 }
 
 fn dir() -> PathBuf {
@@ -152,20 +151,57 @@ fn open_soon(app: &gtk::Application, connector: String, active: bool) {
     }
 }
 
-fn enter(app: &gtk::Application, connector: String, active: bool) -> Sight {
+/// Our screen for a screen of the desktop; Plasma's mode where ours cannot open.
+fn open(app: &gtk::Application, connector: String) {
+    if noctalia::available() {
+        open_soon(app, connector, true);
+    } else {
+        to_plasma();
+    }
+}
+
+fn sight(connector: &str) -> Sight {
     let can = noctalia::available();
-    if can && !plasma_chosen() {
+    let or = |s: &'static str| if can { s } else { "" };
+    Sight {
+        andalus: false,
+        picture: picture(connector).unwrap_or_default(),
+        here: t("Plasma's widgets and panels", "ودجتس بلازما وأشرطتها"),
+        back: or(t("Back to Andalus's widgets", "العودة إلى ودجتس أندلس")),
+        label: or(t("Interface", "الواجهة")),
+        names: [t("Plasma", "بلازما"), t("Andalus", "أندلس")],
+        rtl: is_arabic(),
+    }
+}
+
+// When Plasma's mode was asked for from our screen: each screen's desktop asks as it begins.
+thread_local!(static WANTED: Cell<Option<Instant>> = const { Cell::new(None) });
+
+fn enter(app: &gtk::Application, connector: String, active: bool) -> Sight {
+    let wanted = WANTED.get().is_some_and(|t| t.elapsed() < Duration::from_secs(3));
+    if !wanted && noctalia::available() {
         open_soon(app, connector, active);
         return Sight { andalus: true, ..Default::default() };
     }
-    let [andalus, plasma] = names();
-    Sight {
-        andalus: false,
-        picture: picture(&connector).unwrap_or_default(),
-        label: if can { label() } else { "" },
-        names: [plasma, andalus],
-        rtl: is_arabic(),
+    sight(&connector)
+}
+
+/// Our screen opens: the other two editors close (nothing happens where none is open).
+pub fn only_ours() {
+    if plasma_there() {
+        set_plasma(false);
     }
+    std::thread::spawn(|| noctalia::run_cmd(std::process::Command::new("noctalia").args(["msg", "desktop-widgets-exit"]), 3));
+}
+
+fn set_plasma(on: bool) {
+    let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>) else { return };
+    let args = ("org.kde.PlasmaShell", "editMode", on.to_variant()).to_variant();
+    bus.call(Some("org.kde.plasmashell"), "/PlasmaShell", "org.freedesktop.DBus.Properties", "Set", Some(&args), None, gio::DBusCallFlags::NO_AUTO_START, 2000, None::<&gio::Cancellable>, |r| {
+        if let Err(e) = r {
+            eprintln!("andalus-desktop: edit mode: {e}");
+        }
+    });
 }
 
 /// Is Plasma's desktop there to go over to?
@@ -177,29 +213,51 @@ pub fn plasma_there() -> bool {
         .is_some_and(|v| v.0)
 }
 
-/// From our screen to Plasma's Edit Mode, now and from now on.
+/// From our screen to Plasma's Edit Mode, this once.
 pub fn to_plasma() {
-    choose("plasma");
     // (once our window is gone: one that is there ends the mode)
     glib::timeout_add_local_once(Duration::from_millis(200), || {
-        let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>) else { return };
-        let args = ("org.kde.PlasmaShell", "editMode", true.to_variant()).to_variant();
-        bus.call(Some("org.kde.plasmashell"), "/PlasmaShell", "org.freedesktop.DBus.Properties", "Set", Some(&args), None, gio::DBusCallFlags::NO_AUTO_START, 2000, None::<&gio::Cancellable>, |r| {
-            if let Err(e) = r {
-                eprintln!("andalus-desktop: edit mode: {e}");
-            }
-        });
+        WANTED.set(Some(Instant::now()));
+        set_plasma(true);
     });
+}
+
+/// The tweak's two files as this Andalus has them, where the person has the tweak: the desktop's copy
+/// is made from them at every login, so an update reaches it without the tweak being applied again.
+/// Files that are not the tweak's own are left alone.
+fn renew(home: &std::path::Path, ours: &std::path::Path) {
+    for f in ["desktop-refresh.sh", "desktop-edit-mode.qml"] {
+        let to = home.join(f);
+        let (Ok(now), Ok(new)) = (std::fs::read_to_string(&to), std::fs::read_to_string(ours.join(f))) else { continue };
+        let tweaks = |t: &str| t.lines().take(3).any(|l| l.contains("Andalus (tweak desktop-refresh)"));
+        if now == new || !tweaks(&now) || !tweaks(&new) || std::fs::symlink_metadata(&to).map_or(true, |m| !m.is_file()) {
+            continue;
+        }
+        let tmp = home.join(format!(".{f}.new"));
+        if let Err(e) = std::fs::write(&tmp, &new).and_then(|()| std::fs::rename(&tmp, &to)) {
+            eprintln!("andalus-desktop: {}: {e}", to.display());
+        }
+    }
 }
 
 /// Answer Plasma's desktop (once, in the resident instance).
 pub fn serve(app: &gtk::Application) {
+    std::thread::spawn(|| renew(&glib::user_data_dir().join("andalus"), std::path::Path::new("/usr/share/andalus/appearance/templates")));
     let Some(bus) = app.dbus_connection() else { return };
     let Some(iface) = gio::DBusNodeInfo::for_xml(XML).ok().and_then(|n| n.lookup_interface(IFACE)) else { return };
     let app = app.clone();
     let done = bus
         .register_object(PATH, &iface)
         .method_call(move |_, _, _, _, method, args, call| match method {
+            "Words" => call.return_value(Some(&(words(),).to_variant())),
+            "Open" => {
+                call.return_value(None);
+                open(&app, args.get::<(String,)>().unwrap_or_default().0);
+            }
+            "Sight" => {
+                let s = serde_json::to_string(&sight(&args.get::<(String,)>().unwrap_or_default().0)).unwrap_or_default();
+                call.return_value(Some(&(s,).to_variant()));
+            }
             "Enter" => {
                 let (on, active) = args.get::<(String, bool)>().unwrap_or_default();
                 let s = serde_json::to_string(&enter(&app, on, active)).unwrap_or_default();
@@ -207,10 +265,9 @@ pub fn serve(app: &gtk::Application) {
             }
             "Use" => {
                 let (which, on) = args.get::<(String, String)>().unwrap_or_default();
-                choose(&which);
                 call.return_value(None);
                 if which == "andalus" {
-                    open_soon(&app, on, true);
+                    open(&app, on);
                 }
             }
             _ => call.return_error(gio::DBusError::UnknownMethod, "no such method"),
@@ -240,9 +297,29 @@ mod tests {
     }
 
     #[test]
+    fn an_update_reaches_the_tweaks_files_and_no_others() {
+        let d = std::env::temp_dir().join(format!("andalus-renew-{}", std::process::id()));
+        let (home, ours) = (d.join("home"), d.join("ours"));
+        for p in [&home, &ours] {
+            std::fs::create_dir_all(p).unwrap();
+        }
+        let (old, new) = ("#!/bin/bash\n# Andalus (tweak desktop-refresh): old", "#!/bin/bash\n# Andalus (tweak desktop-refresh): new");
+        std::fs::write(ours.join("desktop-refresh.sh"), new).unwrap();
+        std::fs::write(ours.join("desktop-edit-mode.qml"), "// Andalus (tweak desktop-refresh): new").unwrap();
+        renew(&home, &ours);
+        assert_eq!(std::fs::read_dir(&home).unwrap().count(), 0, "nothing is made where the tweak is not");
+        std::fs::write(home.join("desktop-refresh.sh"), old).unwrap();
+        std::fs::write(home.join("desktop-edit-mode.qml"), "// my own").unwrap();
+        renew(&home, &ours);
+        let read = |f: &str| std::fs::read_to_string(home.join(f)).unwrap();
+        assert_eq!((read("desktop-refresh.sh").as_str(), read("desktop-edit-mode.qml").as_str()), (new, "// my own"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
     fn the_interface_is_well_formed() {
         let n = gio::DBusNodeInfo::for_xml(XML).unwrap();
         let i = n.lookup_interface(IFACE).unwrap();
-        assert!(i.lookup_method("Enter").is_some() && i.lookup_method("Use").is_some());
+        assert!(["Words", "Open", "Sight", "Enter", "Use"].iter().all(|m| i.lookup_method(m).is_some()));
     }
 }

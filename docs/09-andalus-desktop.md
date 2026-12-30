@@ -965,14 +965,19 @@ the Studio (`data/fonts`, 14 of them with Arabic). Clock, date and note also hav
 The page keeps the font's name (`font`, `weight` in the widget's settings); where it is not
 installed, the widget's usual font is used.
 
-### From the desktop's "Enter Edit Mode"
+### From the desktop's menu
 
-With the tweak *Refresh, and Andalus in Edit Mode, on the desktop* (`desktop-refresh`), right click
-on the desktop → **Enter Edit Mode** opens the arranging screen. Its **Interface** list goes over to
-Plasma's own Edit Mode (to add Plasma widgets or panels), and the same list there comes back. The
-last choice is kept (`edit_mode` in settings.json). Plasma's mode shows a still picture of the
-widgets: KWin hides everything but Plasma's desktop while it lasts, and any window that opens ends
-it. How it works is at the head of `editmode.rs`. Without the Studio running, Plasma's mode opens.
+Widgets are edited in one place. With the tweak *Refresh, and Edit widgets, on the desktop*
+(`desktop-refresh`), right click on the desktop → **Edit widgets** opens the arranging screen; it
+stands where Plasma has "Enter Edit Mode", and Plasma's mode does not come up first. When the
+arranging screen opens, from there or from anywhere else, Plasma's Edit Mode and Noctalia's own
+widget editor are closed.
+
+Plasma's mode (to add Plasma widgets or panels) begins with **Plasma's own widgets and panels…** at
+the foot of the arranging screen, each time anew; a button in it leads back. It shows a still picture
+of our widgets: KWin hides everything but Plasma's desktop while it lasts, and any window that opens
+ends it. How it works is at the head of `editmode.rs`. Without the Studio running, Plasma's own line
+is in the menu. An update of Andalus reaches the desktop's copy at the next login.
 
 ## Adding or changing a layout
 

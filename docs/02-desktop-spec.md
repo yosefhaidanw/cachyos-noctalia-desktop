@@ -55,7 +55,7 @@ Use this to judge "same quality". Every item is set by the files/scripts in this
   login / after sleep / after locking) — settings: `s` in the picker.
 - Lock screen: KDE's, restyled ("Andalus": Mond clock, glass password field, desktop wallpaper)
   via a lock-screen-only shell package selected in KWin's environment — `docs/09-andalus-desktop.md`.
-  Edit by hand: **Win+Alt+E** (toggles the editor; `noctalia msg desktop-widgets-toggle-edit`).
+  Widgets are edited in Andalus's own screen: **Win+Alt+E**, or right click on the desktop → Edit widgets.
   Positions are for 2560x1440 output DP-3 — adapt `output`/`cx`/`cy` on another monitor.
 - Templates: builtin ghostty, gtk3, gtk4; community starship.
 - Wallpaper library: `~/Pictures/Wallpapers/<Category>`; picker shows folders, "Flatten" shows all.

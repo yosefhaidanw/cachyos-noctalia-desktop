@@ -5,9 +5,9 @@
 # Plasma 6's desktop has the action (F5 on the desktop) but leaves it out of its menu. Plasma takes
 # a desktop package from ~/.local/share/plasma/plasmoids before the system one, so this keeps a
 # copy of the installed org.kde.desktopcontainment there with "refresh" added to the menu.
-# "Enter Edit Mode" opens Andalus's widgets screen, or Plasma's own mode when that is chosen: the
-# copy loads AndalusEditMode.qml (desktop-edit-mode.qml beside this script) while the mode is on. It is a
-# Loader of its own: should that file not load in some Plasma, the desktop is as before.
+# "Enter Edit Mode" there is Andalus's own line, which opens Andalus's widgets screen: the copy loads
+# AndalusEditMode.qml (desktop-edit-mode.qml beside this script). It is a Loader of its own: should
+# that file not load in some Plasma, the desktop is as before.
 #   start  made fresh from the installed Plasma (at every login, before the desktop starts, so the
 #          copy never lags behind an update); a Plasma whose menu line differs gets no copy (the
 #          stock menu stays). Restarts the desktop when it is running and the copy changed.
@@ -30,12 +30,8 @@ EDIT_NEW='        Loader { // Andalus
             id: andalusEditMode
             anchors.fill: parent
             z: 10
-            active: Plasmoid.isContainment && Plasmoid.containment.corona.editMode
+            active: Plasmoid.isContainment
             source: "AndalusEditMode.qml"
-            Connections {
-                target: andalusEditMode.item
-                function onLeave() { Plasmoid.containment.corona.editMode = false; }
-            }
         }
 
 '

@@ -1687,9 +1687,12 @@ impl Studio {
         !self.trail.borrow().is_empty()
     }
 
-    /// A place from the rail: its first part.
+    /// A place from the rail: the front of its first part, wherever one was in it before. (The way
+    /// back from a page a link led to still comes to where one was.)
     pub fn go_place(self: &Rc<Self>, id: &str) {
         self.anew.set(true);
+        self.waiting.borrow_mut().apps_tab = None;
+        crate::pages::help::at_front();
         match crate::order::place(id).and_then(|p| p.parts.first()) {
             Some(p) => self.go_part(p),
             None => self.go(id),

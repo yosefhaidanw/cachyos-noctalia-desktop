@@ -14,6 +14,15 @@ flowboxchild.g7-card:hover cover { transform: translateY(-2px); }
 .g7-verdict.fail > glyph { color: var(--error-color); }
 .g7-verdict.fail, .g7-verdict.warn { color: var(--ink); }
 .g7-verdict.large { font-size: 1.3rem; font-weight: 600; color: var(--ink); }
+/* ProtonDB's medals, in its colours: the same in every look */
+.g7-verdict.medal { margin: .15rem .1rem .2rem .1rem; }
+.g7-verdict.medal > label { padding: .08rem .6rem; border-radius: .35rem; font-weight: 700; color: #17130d; background: #a6a6a6; }
+.g7-verdict.platinum > label { background: #b4c7dc; }
+.g7-verdict.gold > label { background: #cfb53b; }
+.g7-verdict.silver > label { background: #a6a6a6; }
+.g7-verdict.bronze > label { background: #cd7f32; }
+.g7-verdict.borked > label { background: #b3261e; color: #ffffff; }
+.g7-verdict.native > label { background: #2f7d3a; color: #ffffff; }
 .g7-line { min-height: 2.6rem; }
 button.g7-ready { padding: 0 .7rem; min-height: 2.4rem; border-radius: .5rem; font-weight: 400; }
 button.g7-ready .g7-verdict { font-size: .95rem; color: var(--ink); }

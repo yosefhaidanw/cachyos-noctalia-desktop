@@ -46,11 +46,21 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
         });
     }
     // ANDALUS_CENTER_SHOT_PRESS=review: the bar's Review was pressed; =find:<text>: that was searched;
-    // =open:<text>: and Enter pressed on the first result
+    // =open:<text>: and Enter pressed on the first result; =place:<id>…: that sign of the rail
     if let Ok(what) = std::env::var("ANDALUS_CENTER_SHOT_PRESS") {
         let st = st.clone();
         glib::timeout_add_local_once(Duration::from_millis(1300), move || match what.strip_prefix("find:") {
             Some(t) => crate::find::open_with(&st, t),
+            None if what.starts_with("lab:") => crate::pages::lab::show_question(&st, &what["lab:".len()..]),
+            // =place:<id>[,<page>,<at>]: the page was open there, then that sign of the rail was pressed
+            None if what.starts_with("place:") => {
+                let v: Vec<String> = what["place:".len()..].split(',').map(String::from).collect();
+                if let [_, page, at] = &v[..] {
+                    st.go_at(page, Some(at.clone()));
+                }
+                let st = st.clone();
+                glib::timeout_add_local_once(Duration::from_millis(1500), move || st.go_place(&v[0]));
+            }
             // =now:<setting>[-],…: these were switched on (off) at once, one press after another;
             // =gone:<app>: remove it was pressed
             None if what.starts_with("now:") => {

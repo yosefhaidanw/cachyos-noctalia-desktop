@@ -398,17 +398,30 @@ fn pics() -> PathBuf {
 /// upright one is wanted first.
 pub type Wanted = (u32, String, bool);
 
-fn pic_file(d: &Path, id: u32, upright: bool) -> PathBuf {
-    d.join(if upright { format!("{id}-up.jpg") } else { format!("{id}.jpg") })
+/// The forms a picture comes in: upright, the store's wide one, and the small one of its search.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Form {
+    Upright,
+    Wide,
+    Small,
 }
 
-/// The picture of a game that is on this PC already, the upright one first; it counts as looked at now.
-pub fn picture_here(id: u32) -> Option<PathBuf> {
-    [true, false].into_iter().map(|u| pic_file(&pics(), id, u)).find(|p| std::fs::File::options().append(true).open(p).and_then(|f| f.set_modified(SystemTime::now())).is_ok())
+fn pic_file(d: &Path, id: u32, f: Form) -> PathBuf {
+    d.join(match f {
+        Form::Upright => format!("{id}-up.jpg"),
+        Form::Wide => format!("{id}-wide.jpg"),
+        Form::Small => format!("{id}-small.jpg"),
+    })
+}
+
+/// The picture of a game that is on this PC already, an upright one only when that is wanted; it
+/// counts as looked at now.
+pub fn picture_here(id: u32, upright: bool) -> Option<PathBuf> {
+    [Form::Upright, Form::Wide, Form::Small].into_iter().skip(usize::from(!upright)).map(|f| pic_file(&pics(), id, f)).find(|p| std::fs::File::options().append(true).open(p).and_then(|f| f.set_modified(SystemTime::now())).is_ok())
 }
 
 /// Fetch the pictures of these games: the upright one where it is wanted and there is one, else the
-/// wide one (from the address the search gave, else the usual one).
+/// wide one, else the small one (from the address the search gave, else the usual one).
 pub fn pictures(games: &[Wanted]) -> Result<Vec<(u32, PathBuf)>, Fail> {
     if games.is_empty() {
         return Ok(vec![]);
@@ -417,20 +430,20 @@ pub fn pictures(games: &[Wanted]) -> Result<Vec<(u32, PathBuf)>, Fail> {
     let b = Batch::new(&dir())?;
     let d = pics();
     let mut out: Vec<(u32, PathBuf)> = vec![];
-    for upright in [true, false] {
-        let left: Vec<&Wanted> = games.iter().filter(|g| (g.2 || !upright) && !out.iter().any(|o| o.0 == g.0)).collect();
+    for form in [Form::Upright, Form::Wide, Form::Small] {
+        let left: Vec<&Wanted> = games.iter().filter(|g| (g.2 || form != Form::Upright) && !out.iter().any(|o| o.0 == g.0)).collect();
         if left.is_empty() {
             continue;
         }
-        let url = |g: &Wanted| match picture(&g.1) {
-            _ if upright => format!("{STORE}/{}/library_600x900.jpg", g.0),
-            Some(u) => u,
-            None => format!("{STORE}/{}/capsule_231x87.jpg", g.0),
+        let url = |g: &Wanted| match form {
+            Form::Upright => format!("{STORE}/{}/library_600x900.jpg", g.0),
+            Form::Wide => format!("{STORE}/{}/header.jpg", g.0),
+            Form::Small => picture(&g.1).unwrap_or_else(|| format!("{STORE}/{}/capsule_231x87.jpg", g.0)),
         };
-        let all: Vec<Get> = left.iter().map(|g| Get { url: url(g), to: pic_file(&b.0, g.0, upright) }).collect();
+        let all: Vec<Get> = left.iter().map(|g| Get { url: url(g), to: pic_file(&b.0, g.0, form) }).collect();
         fetch(&all)?;
         for (g, got) in left.iter().zip(&all) {
-            let to = pic_file(&d, g.0, upright);
+            let to = pic_file(&d, g.0, form);
             if is_picture(&got.to) && std::fs::rename(&got.to, &to).is_ok() {
                 out.push((g.0, to));
             }
