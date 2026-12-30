@@ -126,7 +126,7 @@ pub fn signer(p: &Path) -> Option<String> {
     let len = pe.file.metadata().ok()?.len();
     let dir = at(&mut pe.file, pe.cert, 8)?;
     let (from, size) = (u32_of(&dir, 0)?, u32_of(&dir, 4)?);
-    if size < 8 || size > 1 << 20 || from <= pe.cert + 8 || from + size != len || len > MOST {
+    if !(8..=1 << 20).contains(&size) || from <= pe.cert + 8 || from + size != len || len > MOST {
         return None;
     }
     let cert = at(&mut pe.file, from, usize::try_from(size).ok()?)?;

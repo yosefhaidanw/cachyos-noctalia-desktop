@@ -473,7 +473,7 @@ impl From<String> for NotOut {
 /// What the installer wrote down (in whatever letters): the address it wanted to fetch the program from.
 fn wanted(log: &[u8]) -> Option<String> {
     let t = if log.starts_with(&[0xff, 0xfe]) || log.get(1) == Some(&0) {
-        String::from_utf16_lossy(&log.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>())
+        String::from_utf16_lossy(&log.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>())
     } else {
         String::from_utf8_lossy(log).into_owned()
     };
