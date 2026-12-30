@@ -273,6 +273,11 @@ pub fn of_part(p: &Part) -> String {
     format!("about-{}", p.id)
 }
 
+/// Help is opened at its front the next time. (What was tried for a trouble is kept with it.)
+pub fn at_front() {
+    LEFT.take();
+}
+
 impl Help {
     fn go(self: &Rc<Self>, now: View, to: View) {
         self.trail.borrow_mut().push(now);

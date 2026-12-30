@@ -30,7 +30,6 @@ pub enum Word {
 pub enum Kind {
     Step,
     NoOnline,
-    Problems,
 }
 
 impl Word {
@@ -38,10 +37,46 @@ impl Word {
         match self {
             Word::Step(_) => Some(Kind::Step),
             Word::NoOnline | Word::RunsAlone => Some(Kind::NoOnline),
-            Word::DoesNotRun | Word::May => Some(Kind::Problems),
-            Word::Runs | Word::RunsWell | Word::Unknown => None,
+            Word::DoesNotRun | Word::May | Word::Runs | Word::RunsWell | Word::Unknown => None,
         }
     }
+}
+
+/// The game's place in ProtonDB's own order, as its page shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Medal {
+    /// it has a version for Linux
+    Native,
+    Platinum,
+    Gold,
+    Silver,
+    Bronze,
+    Borked,
+}
+
+impl Medal {
+    pub const ALL: [Medal; 6] = [Medal::Native, Medal::Platinum, Medal::Gold, Medal::Silver, Medal::Bronze, Medal::Borked];
+
+    fn of(t: Tier) -> Option<Medal> {
+        Some(match t {
+            Tier::Platinum => Medal::Platinum,
+            Tier::Gold => Medal::Gold,
+            Tier::Silver => Medal::Silver,
+            Tier::Bronze => Medal::Bronze,
+            Tier::Borked => Medal::Borked,
+            Tier::Pending => return None,
+        })
+    }
+}
+
+/// None: ProtonDB has none for it (or was not asked).
+pub fn medal(r: Option<&Rating>, linux: bool) -> Option<Medal> {
+    if linux { Some(Medal::Native) } else { r?.tier.and_then(Medal::of) }
+}
+
+/// What the newer reports say, where that is another medal than the one over all the years.
+pub fn lately(r: Option<&Rating>, linux: bool) -> Option<Medal> {
+    r?.newer.and_then(Medal::of).filter(|n| medal(r, linux).is_some_and(|m| m != Medal::Native && m != *n))
 }
 
 /// `linux`: its makers have a version for Linux.
@@ -103,6 +138,17 @@ mod tests {
     }
 
     #[test]
+    fn the_medal_is_the_one_its_page_shows() {
+        let mut x = Rating { tier: Some(Tier::Gold), newer: Some(Tier::Borked), reports: 900, at: 0 };
+        assert_eq!((medal(Some(&x), false), lately(Some(&x), false)), (Some(Medal::Gold), Some(Medal::Borked)));
+        assert_eq!((medal(Some(&x), true), lately(Some(&x), true)), (Some(Medal::Native), None));
+        x.newer = Some(Tier::Gold);
+        assert_eq!(lately(Some(&x), false), None);
+        x.tier = Some(Tier::Pending);
+        assert_eq!((medal(Some(&x), false), medal(None, false), medal(None, true)), (None, None, Some(Medal::Native)));
+    }
+
+    #[test]
     fn every_pair_has_one_word() {
         use Tier::*;
         use Verdict::*;
@@ -133,6 +179,6 @@ mod tests {
 
     #[test]
     fn what_the_list_is_narrowed_to() {
-        assert_eq!([Word::RunsAlone, Word::NoOnline, Word::May, Word::DoesNotRun, Word::Step(Way::Line), Word::Runs].map(Word::kind), [Some(Kind::NoOnline), Some(Kind::NoOnline), Some(Kind::Problems), Some(Kind::Problems), Some(Kind::Step), None]);
+        assert_eq!([Word::RunsAlone, Word::NoOnline, Word::May, Word::DoesNotRun, Word::Step(Way::Line), Word::Runs].map(Word::kind), [Some(Kind::NoOnline), Some(Kind::NoOnline), None, None, Some(Kind::Step), None]);
     }
 }

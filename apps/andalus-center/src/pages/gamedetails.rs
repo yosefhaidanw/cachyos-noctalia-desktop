@@ -2,7 +2,7 @@
 //! comes from is said for playing alone and online each, because the two sources may disagree.
 use super::cover::Cover;
 use super::eac::open_uri;
-use super::gameknow::{self, now, says, verdict_line, Game, Know};
+use super::gameknow::{self, medal_name, now, verdict_line, Game, Know};
 use super::gameready;
 use crate::i18n::{is_arabic, tr, trf, trn};
 use crate::kit::*;
@@ -11,7 +11,7 @@ use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
 use andalus_core::anticheat::{self, Status, Verdict, Way};
 use andalus_core::gamedb::{Rating, Tier};
-use andalus_core::gameword::{self, Word};
+use andalus_core::gameword::{self, Medal, Word};
 use gtk::glib;
 use std::rc::Rc;
 
@@ -55,22 +55,18 @@ fn offers(w: Word, mine: bool, ge: bool, option: bool) -> (Option<Do>, bool, boo
 
 /// What the players say, with how many of them.
 fn alone(r: Option<&Rating>, linux: bool) -> String {
-    let medal = |t: Tier| match t {
-        Tier::Platinum => "Platinum",
-        Tier::Gold => "Gold",
-        Tier::Silver => "Silver",
-        Tier::Bronze => "Bronze",
-        Tier::Borked => "Borked",
-        Tier::Pending => "",
-    };
     if linux {
         return tr("g7.a_linux").into();
     }
     let Some(r) = r else { return tr("g7.a_not_asked").into() };
-    match r.now() {
-        None => tr("g7.a_none").into(),
-        Some(Tier::Pending) => tr("g7.a_few").into(),
-        Some(t) => format!("{} · {}", trf("g7.a_medal", &[&ltr(medal(t))]), trn("gl.reports", r.reports as usize, &[])),
+    let name = |m: Medal| medal_name(m).1;
+    match (r.tier, gameword::medal(Some(r), false)) {
+        (None, _) => tr("g7.a_none").into(),
+        (Some(Tier::Pending), _) | (_, None) => tr("g7.a_few").into(),
+        (_, Some(m)) => {
+            let new = gameword::lately(Some(r), false).map(|n| format!(" · {}", trf("g7.b_new", &[&name(n)]))).unwrap_or_default();
+            format!("{} · {}{new}", trf("g7.a_medal", &[&name(m)]), trn("gl.reports", r.reports as usize, &[]))
+        }
     }
 }
 
@@ -102,7 +98,7 @@ pub fn open(st: &Rc<Studio>, know: &Rc<Know>, g: &Game, ge: Option<&str>) {
     // ---- the answer
     let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     top.add_css_class("g7-top");
-    let cover = Cover::new(&g.name, 9.0);
+    let cover = if g.mine { Cover::new(&g.name, 9.0) } else { Cover::lying(&g.name, 15.0) };
     cover.set(know.picture(g));
     // (it may come while the window is open)
     let (c, k, g2) = (cover.downgrade(), Rc::downgrade(know), g.clone());
@@ -121,10 +117,13 @@ pub fn open(st: &Rc<Studio>, know: &Rc<Know>, g: &Game, ge: Option<&str>) {
     t.set_hexpand(true);
     t.set_valign(gtk::Align::Center);
     t.add_css_class("g7-answer");
-    let (sign, l, words) = says(w);
-    let v = verdict_line(sign, l, words);
+    let said = know.said(g);
+    let v = said.line();
     v.add_css_class("large");
     t.append(&v);
+    if let Some((sign, l, words)) = &said.besides {
+        t.append(&verdict_line(sign, *l, words));
+    }
     t.append(&label(&know.why(g), &["g7-why"]));
     let from: Vec<&str> = [g.from(), (!g.mine).then(|| tr("gl.not_mine"))].into_iter().flatten().collect();
     if !from.is_empty() {

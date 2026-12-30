@@ -153,8 +153,6 @@ pub struct Settings {
     pub second_card: String,
     /// the Studio's language: "" = the system's (English unless the session is Arabic), "en", "ar"
     pub language: String,
-    /// what the desktop's "Enter Edit Mode" opens: "" = Andalus's arranging screen, "plasma"
-    pub edit_mode: String,
 }
 
 impl Default for Settings {
@@ -170,7 +168,6 @@ impl Default for Settings {
             side_card: String::new(),
             second_card: String::new(),
             language: String::new(),
-            edit_mode: String::new(),
         }
     }
 }

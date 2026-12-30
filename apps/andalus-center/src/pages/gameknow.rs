@@ -12,7 +12,7 @@ use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
 use andalus_core::anticheat::{self, Entry, Fail, Status, Table, Verdict, Way};
 use andalus_core::gamedb::{self, Rating};
-use andalus_core::gameword::{self, Word};
+use andalus_core::gameword::{self, Medal, Word};
 use andalus_core::heroic::{self, Shop};
 use gtk::glib;
 use std::cell::{Cell, RefCell};
@@ -82,6 +82,52 @@ pub fn says(w: Word) -> (&'static str, Level, &'static str) {
         Word::NoOnline => ("win-close", Level::Warn, tr("g7.v_off")),
         Word::DoesNotRun => ("win-close", Level::Fail, tr("g7.v_no")),
         Word::Unknown => ("help", Level::Info, tr("g7.v_unknown")),
+    }
+}
+
+/// How wide a picture is read, in rem: the person's own stand upright, the others lie.
+fn across(mine: bool) -> f64 {
+    if mine { 12.0 } else { 21.0 }
+}
+
+/// A medal's name and its style.
+pub fn medal_name(m: Medal) -> (&'static str, &'static str) {
+    match m {
+        Medal::Native => ("native", tr("g7.m_native")),
+        Medal::Platinum => ("platinum", tr("g7.m_platinum")),
+        Medal::Gold => ("gold", tr("g7.m_gold")),
+        Medal::Silver => ("silver", tr("g7.m_silver")),
+        Medal::Bronze => ("bronze", tr("g7.m_bronze")),
+        Medal::Borked => ("borked", tr("g7.m_borked")),
+    }
+}
+
+/// What stands under a game: ProtonDB's medal; for a game without one, whether it runs. Then what
+/// has to be known besides: a step to take first, no online play, or that it changed lately.
+pub struct Said {
+    pub medal: Option<Medal>,
+    pub word: (&'static str, Level, &'static str),
+    pub besides: Option<(&'static str, Level, String)>,
+}
+
+impl Said {
+    /// Both in one line, for a reader.
+    pub fn whole(&self) -> String {
+        let first = self.medal.map_or(self.word.2, |m| medal_name(m).1);
+        self.besides.as_ref().map_or_else(|| first.to_string(), |b| format!("{first}, {}", b.2))
+    }
+
+    pub fn line(&self) -> gtk::Box {
+        let (sign, l, words) = self.word;
+        let Some((class, name)) = self.medal.map(medal_name) else { return verdict_line(sign, l, words) };
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        for c in ["g7-verdict", "medal", class] {
+            b.add_css_class(c);
+        }
+        let t = label(name, &[]);
+        t.set_wrap(false);
+        b.append(&t);
+        b
     }
 }
 
@@ -214,8 +260,37 @@ impl Know {
         gameword::word(g.verdict, self.rating(g).as_ref(), g.linux)
     }
 
-    /// Why, in a sentence.
+    pub fn medal(&self, g: &Game) -> Option<Medal> {
+        gameword::medal(self.rating(g).as_ref(), g.linux)
+    }
+
+    pub fn said(&self, g: &Game) -> Said {
+        let (w, medal) = (self.word(g), self.medal(g));
+        let step = || Some(("tool", Level::Warn, tr("g7.b_step").to_string()));
+        let off = || Some(("info", Level::Warn, tr("g7.v_off").to_string()));
+        match (w, medal) {
+            // (nobody rated it: it runs, and what it takes)
+            (Word::Step(_), None) => Said { medal, word: says(Word::Runs), besides: step() },
+            (Word::NoOnline, None) => Said { medal, word: says(w), besides: None },
+            (Word::Step(_), _) => Said { medal, word: says(w), besides: step() },
+            (Word::NoOnline | Word::RunsAlone, _) => Said { medal, word: says(w), besides: off() },
+            _ => {
+                let new = gameword::lately(self.rating(g).as_ref(), g.linux);
+                let worse = new.filter(|n| medal.is_some_and(|m| *n > m) && *n >= Medal::Bronze);
+                Said { medal, word: says(w), besides: worse.map(|n| ("warn", Level::Warn, trf("g7.b_new", &[&medal_name(n).1]))) }
+            }
+        }
+    }
+
+    /// Why, in a sentence, and what is said lately when that is another medal.
     pub fn why(&self, g: &Game) -> String {
+        let why = self.reason(g);
+        let new = gameword::lately(self.rating(g).as_ref(), g.linux).filter(|_| !matches!(self.word(g), Word::Step(_)));
+        new.map_or_else(|| why.clone(), |n| format!("{why} {}", trf("g7.w_new", &[&medal_name(n).1])))
+    }
+
+    /// Why, in a sentence.
+    fn reason(&self, g: &Game) -> String {
         let status = g.entry.as_ref().map(|e| e.status);
         let closed = tr(match status {
             Some(Status::Denied) => "g7.w_denied",
@@ -267,7 +342,7 @@ impl Know {
         if self.pictures.borrow().contains_key(&g.key()) {
             return;
         }
-        let (me, g, wide) = (Rc::downgrade(self), g.clone(), theme::rem(12.0) * st.win.scale_factor());
+        let (me, g, wide) = (Rc::downgrade(self), g.clone(), theme::rem(across(g.mine)) * st.win.scale_factor());
         st.spawn(async move {
             let g2 = g.clone();
             let a = engine::bg(move || {
@@ -281,7 +356,7 @@ impl Know {
                 };
                 let of_steam = |i: u32| {
                     let own = |f: fn(&std::path::Path, u32) -> Option<std::path::PathBuf>| if g2.mine { f(&home, i) } else { None };
-                    own(gamedb::steams_upright).or_else(|| gamedb::picture_here(i)).or_else(|| own(gamedb::steams_own))
+                    own(gamedb::steams_upright).or_else(|| gamedb::picture_here(i, g2.mine)).or_else(|| own(gamedb::steams_own))
                 };
                 g2.steam.map_or_else(of_heroic, of_steam).and_then(|p| decode(&p, wide))
             })
@@ -349,7 +424,8 @@ impl Know {
             }
             (ids, pics)
         };
-        let (me, wide) = (Rc::downgrade(self), theme::rem(12.0) * st.win.scale_factor());
+        let (me, one) = (Rc::downgrade(self), st.win.scale_factor());
+        let wide: HashMap<u32, i32> = pics.iter().map(|p| (p.0, theme::rem(across(p.2)) * one)).collect();
         st.spawn(async move {
             let r = engine::bg(move || gamedb::ratings(&ids)).await;
             {
@@ -369,7 +445,7 @@ impl Know {
                     }
                 }
             }
-            let p = engine::bg(move || gamedb::pictures(&pics).map(|v| v.into_iter().filter_map(|(i, p)| Some((i, decode(&p, wide)?))).collect::<Vec<_>>())).await;
+            let p = engine::bg(move || gamedb::pictures(&pics).map(|v| v.into_iter().filter_map(|(i, p)| Some((i, decode(&p, *wide.get(&i)?)?))).collect::<Vec<_>>())).await;
             let Some(me) = me.upgrade().filter(|m| m.online()) else { return };
             for (id, a) in p.unwrap_or_default() {
                 me.has_picture(id.to_string(), a);

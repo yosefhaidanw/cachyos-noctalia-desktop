@@ -4,7 +4,7 @@
 //! once the internet is turned on here, in Steam's store.
 use super::cover::Cover;
 use super::gamedetails;
-use super::gameknow::{fail_text, says, verdict_line, Game, Know, News};
+use super::gameknow::{fail_text, medal_name, verdict_line, Game, Know, News};
 use super::gameready::{self, Point};
 use crate::engine::{self, Level};
 use crate::glyph::Glyph;
@@ -16,7 +16,7 @@ use crate::widgets::{self, label};
 use adw::prelude::*;
 use andalus_core::anticheat::{self, Entry, Table};
 use andalus_core::gamedb::{self, Hit};
-use andalus_core::gameword::Kind;
+use andalus_core::gameword::{Kind, Medal};
 use andalus_core::steamlib::{self, Library};
 use andalus_core::{gameready as core, heroic, live};
 use gtk::{glib, pango};
@@ -123,22 +123,61 @@ impl Drop for Ui {
     }
 }
 
-/// What the choices over the games are called, and what each leaves.
-const KINDS: [(&str, Kind, &str); 3] = [("step", Kind::Step, "g7.f_step"), ("off", Kind::NoOnline, "g7.f_off"), ("bad", Kind::Problems, "g7.f_prob")];
+/// What the games can be narrowed down to: ProtonDB's medals in its order, those without one, and
+/// what has to be known besides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Only {
+    Medal(Medal),
+    Unrated,
+    Kind(Kind),
+}
+
+impl Only {
+    fn all() -> impl Iterator<Item = Only> {
+        Medal::ALL.into_iter().map(Only::Medal).chain([Only::Unrated, Only::Kind(Kind::Step), Only::Kind(Kind::NoOnline)])
+    }
+
+    fn id(self) -> &'static str {
+        match self {
+            Only::Medal(m) => medal_name(m).0,
+            Only::Unrated => "unrated",
+            Only::Kind(Kind::Step) => "step",
+            Only::Kind(Kind::NoOnline) => "off",
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Only::Medal(m) => medal_name(m).1,
+            Only::Unrated => tr("g7.m_none"),
+            Only::Kind(Kind::Step) => tr("g7.f_step"),
+            Only::Kind(Kind::NoOnline) => tr("g7.f_off"),
+        }
+    }
+
+    fn has(self, k: &Know, g: &Game) -> bool {
+        match self {
+            Only::Medal(m) => k.medal(g) == Some(m),
+            Only::Unrated => k.medal(g).is_none(),
+            Only::Kind(x) => k.word(g).kind() == Some(x),
+        }
+    }
+}
 
 /// A game's cover, its name and its word; the whole of it is one button.
 struct Card {
     root: gtk::FlowBoxChild,
     cover: Cover,
     says: gtk::Box,
-    said: Cell<Option<&'static str>>,
+    said: RefCell<String>,
     game: Game,
 }
 
 impl Card {
     fn new(g: &Game, shop: bool) -> Card {
         let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        let cover = Cover::new(&g.name, wide(theme::width()));
+        // (Steam has the upright picture for the games of a library; what is looked up has the wide one)
+        let cover = if g.mine { Cover::new(&g.name, wide(theme::width())) } else { Cover::lying(&g.name, wide_lying(theme::width())) };
         b.append(&cover);
         let one = |t: &str, c: &str| {
             let l = label(t, &[c]);
@@ -150,7 +189,7 @@ impl Card {
             l
         };
         b.append(&one(&g.name, "g7-name"));
-        let says = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let says = gtk::Box::new(gtk::Orientation::Vertical, 0);
         b.append(&says);
         if let Some(s) = g.from().filter(|_| shop) {
             b.append(&one(s, "g7-shop"));
@@ -158,24 +197,28 @@ impl Card {
         let root = gtk::FlowBoxChild::new();
         root.add_css_class("g7-card");
         root.set_child(Some(&b));
-        Card { root, cover, says, said: Cell::default(), game: g.clone() }
+        Card { root, cover, says, said: RefCell::default(), game: g.clone() }
     }
 
     fn show(&self, k: &Know) {
-        let (sign, l, words) = says(k.word(&self.game));
+        let said = k.said(&self.game);
+        let words = said.whole();
         // (nobody was asked about any of them: said once over the games, not under each)
-        self.says.set_visible(k.online() || k.table.borrow().is_some() || k.word(&self.game).kind().is_some());
-        if self.said.replace(Some(words)) == Some(words) {
+        self.says.set_visible(k.online() || k.table.borrow().is_some() || said.medal.is_some() || k.word(&self.game).kind().is_some());
+        if self.said.replace(words.clone()) == words {
             return;
         }
         widgets::clear(&self.says);
-        let v = verdict_line(sign, l, words);
-        if let Some(t) = v.last_child().and_downcast::<gtk::Label>() {
-            t.set_max_width_chars(1);
-            t.set_hexpand(true);
+        let besides = said.besides.as_ref().map(|(sign, l, t)| verdict_line(sign, *l, t));
+        for v in [Some(said.line()), besides].into_iter().flatten() {
+            if let Some(t) = v.last_child().and_downcast::<gtk::Label>().filter(|_| !v.has_css_class("medal")) {
+                t.set_max_width_chars(1);
+                t.set_hexpand(true);
+                v.set_hexpand(true);
+                t.set_tooltip_text(Some(&t.text()));
+            }
+            self.says.append(&v);
         }
-        v.set_hexpand(true);
-        self.says.append(&v);
         self.root.update_property(&[gtk::accessible::Property::Label(&format!("{}, {words}", self.game.name))]);
     }
 }
@@ -187,6 +230,16 @@ fn wide(w: Width) -> f64 {
         Width::Normal => 10.5,
         Width::Wide => 11.5,
         Width::Widest => 12.5,
+    }
+}
+
+/// The same for one that lies.
+fn wide_lying(w: Width) -> f64 {
+    match w {
+        Width::Small => 13.5,
+        Width::Normal => 16.0,
+        Width::Wide => 17.5,
+        Width::Widest => 19.0,
     }
 }
 
@@ -212,7 +265,7 @@ struct Ui {
     /// the name Steam is being asked for
     asking: RefCell<Option<String>>,
     /// what the games are narrowed down to
-    kind: Cell<Option<Kind>>,
+    only: Cell<Option<Only>>,
     /// the games shown, and the cards made of the first of them
     shown: RefCell<Vec<Game>>,
     cards: RefCell<Vec<Rc<Card>>>,
@@ -321,34 +374,57 @@ impl Ui {
         self.head.say(&title, tr(if all[0].played > 0 { "g7.sub" } else { "g7.sub_name" }));
     }
 
-    /// The choices over the games: only those that leave some, with how many.
+    /// The choices over the games: only those that leave some, with how many. Where they do not all
+    /// fit beside each other they are a list.
     fn say_choices(self: &Rc<Self>) {
-        let count = |k: Kind| self.mine.borrow().iter().filter(|g| self.know.word(g).kind() == Some(k)).count();
-        let there: Vec<(&str, String, usize)> = KINDS.iter().map(|(id, k, key)| (*id, tr(key).to_string(), count(*k))).filter(|x| x.2 > 0).collect();
-        let typed = !self.typed().is_empty();
-        self.choices.set_visible(!there.is_empty() && !typed);
-        let ids: Vec<&str> = there.iter().map(|x| x.0).collect();
-        let now = KINDS.iter().find(|k| Some(k.1) == self.kind.get()).map_or("all", |k| k.0);
-        if self.choices.widget_name() != ids.join("-") || self.chosen.borrow().is_none() {
-            self.choices.set_widget_name(&ids.join("-"));
+        let all = self.mine.borrow();
+        let mut there: Vec<(Only, usize)> = Only::all().map(|o| (o, all.iter().filter(|g| o.has(&self.know, g)).count())).filter(|x| x.1 > 0).collect();
+        // (when none has a medal, that is no choice)
+        if !there.iter().any(|x| matches!(x.0, Only::Medal(_))) {
+            there.retain(|x| x.0 != Only::Unrated);
+        }
+        self.choices.set_visible(!there.is_empty() && self.typed().is_empty());
+        let row = there.len() <= [2, 4, 6, 9][theme::width() as usize];
+        let now = self.only.get().map_or("all", Only::id);
+        let words = |name: &str, n: usize| if row { name.to_string() } else { format!("{name} ({n})") };
+        let mut v = vec![("all".to_string(), words(tr("g7.f_all"), all.len()))];
+        v.extend(there.iter().map(|(o, n)| (o.id().to_string(), words(o.name(), *n))));
+        // (the one that was chosen leaves nothing any more: it stays to be left)
+        if let Some(o) = self.only.get().filter(|o| !there.iter().any(|x| x.0 == *o)) {
+            v.push((o.id().to_string(), words(o.name(), 0)));
+        }
+        let made = format!("{row} {}", v.iter().map(|x| format!("{}={}", x.0, x.1)).collect::<Vec<_>>().join(" "));
+        if self.choices.widget_name() != made || self.chosen.borrow().is_none() {
+            self.choices.set_widget_name(&made);
             widgets::clear(&self.choices);
-            let mut v = vec![("all", tr("g7.f_all"))];
-            v.extend(there.iter().map(|x| (x.0, x.1.as_str())));
-            let c = Rc::new(seg(tr("g7.f"), &v, now));
+            let c = Rc::new(if row {
+                seg(tr("g7.f"), &v.iter().map(|x| (x.0.as_str(), x.1.as_str())).collect::<Vec<_>>(), now)
+            } else {
+                list(v, now)
+            });
+            if !row {
+                list_is(c.widget(), tr("g7.f"));
+            }
             let u = Rc::downgrade(self);
             c.on_change(move |id| {
                 if let Some(u) = u.upgrade() {
-                    u.kind.set(KINDS.iter().find(|k| k.0 == id).map(|k| k.1));
-                    u.fill();
+                    u.only.set(Only::all().find(|o| o.id() == id));
+                    // (not while the choice itself is still being made)
+                    let u = Rc::downgrade(&u);
+                    glib::idle_add_local_once(move || {
+                        if let Some(u) = u.upgrade() {
+                            u.fill();
+                        }
+                    });
                 }
             });
             self.choices.append(c.widget());
             self.chosen.replace(Some(c));
         }
         if let Some(c) = self.chosen.borrow().as_ref() {
-            c.count("all", Some(self.mine.borrow().len()));
-            for x in &there {
-                c.count(x.0, Some(x.2));
+            c.count("all", Some(all.len()));
+            for (o, n) in &there {
+                c.count(o.id(), Some(*n));
             }
         }
     }
@@ -394,8 +470,8 @@ impl Ui {
             let hits = self.hits.borrow();
             found(&key, &self.mine.borrow(), self.know.table.borrow().as_ref(), hits.get(&key).filter(|_| self.know.online()))
         };
-        let kind = self.kind.get().filter(|_| key.is_empty());
-        let all: Vec<Game> = all.into_iter().filter(|g| kind.is_none_or(|k| self.know.word(g).kind() == Some(k))).collect();
+        let only = self.only.get().filter(|_| key.is_empty());
+        let all: Vec<Game> = all.into_iter().filter(|g| only.is_none_or(|o| o.has(&self.know, g))).collect();
         let stays = self.cards.borrow().iter().zip(&all).take_while(|(c, g)| c.game.key() == g.key() && c.game.verdict == g.verdict && c.game.linux == g.linux).count();
         for c in self.cards.borrow_mut().drain(stays..) {
             if let Some(f) = c.root.parent().and_downcast::<gtk::FlowBox>() {
@@ -632,7 +708,7 @@ pub fn build(st: &Rc<Studio>, at: Option<String>) -> gtk::Widget {
         mine: RefCell::default(),
         hits: RefCell::default(),
         asking: RefCell::default(),
-        kind: Cell::default(),
+        only: Cell::default(),
         shown: RefCell::default(),
         cards: RefCell::default(),
         alert,
@@ -721,8 +797,9 @@ pub fn build(st: &Rc<Studio>, at: Option<String>) -> gtk::Widget {
     theme::follow(&ui.own, move |w| {
         let Some(u) = u.upgrade() else { return };
         for c in u.cards.borrow().iter() {
-            c.cover.set_least(wide(w));
+            c.cover.set_least(if c.game.mine { wide(w) } else { wide_lying(w) });
         }
+        u.say_choices();
         u.say_ready();
     });
     // ---- the end comes near

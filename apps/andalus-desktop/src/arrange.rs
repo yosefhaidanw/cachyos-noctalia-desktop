@@ -35,8 +35,7 @@ window.andalus-arrange { background-color: black; font-family: "Inter Display", 
 .arrange-panel.aside { opacity: 0.10; }
 .arrange-panel .head { padding: 16px 16px 10px 20px; }
 .arrange-panel .head label.title { font-size: 21px; font-weight: 750; }
-.arrange-panel .modes { padding: 0 16px 10px 20px; }
-.arrange-panel .modes > label { font-size: 13px; font-weight: 650; color: alpha(@window_fg_color, 0.70); }
+.arrange-panel button.to-plasma { margin: 4px 16px 0 16px; padding: 4px 10px; font-size: 12.5px; font-weight: 500; color: alpha(@window_fg_color, 0.70); }
 .arrange-panel .foot { padding: 12px 16px 16px 16px; border-top: 1px solid alpha(@window_fg_color, 0.09); }
 .arrange-panel button { background-image: none; background-color: alpha(@window_fg_color, 0.08); color: @window_fg_color; border: 1px solid transparent; box-shadow: none; text-shadow: none; }
 .arrange-panel button:hover { background-color: alpha(@window_fg_color, 0.14); }
@@ -758,6 +757,7 @@ pub fn toggle(app: &gtk::Application, on: Option<String>, id: Option<String>) {
     match OPEN.with(|o| o.borrow().clone()) {
         Some(a) => a.leave(),
         None => {
+            crate::editmode::only_ours();
             let state = id.map(|id| {
                 let p = load_page(&id).unwrap_or_else(|_| Page { all: made(&id), ..Page::default() });
                 (id, p.clone(), p)
@@ -872,16 +872,6 @@ impl Arrange {
             head.append(b);
         }
         panel.append(&head);
-        // Andalus, or Plasma's own Edit Mode (editmode.rs)
-        let which = gtk::DropDown::from_strings(&crate::editmode::names());
-        which.set_hexpand(true);
-        which.update_property(&[gtk::accessible::Property::Label(crate::editmode::label())]);
-        let modes = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        modes.add_css_class("modes");
-        modes.append(&gtk::Label::new(Some(crate::editmode::label())));
-        modes.append(&which);
-        modes.set_visible(!layer || crate::editmode::plasma_there());
-        panel.append(&modes);
         let stack = gtk::Stack::new();
         stack.set_transition_type(gtk::StackTransitionType::Crossfade);
         stack.set_transition_duration(140);
@@ -904,6 +894,13 @@ impl Arrange {
         let share = gtk::Box::new(gtk::Orientation::Vertical, 8);
         stack.add_named(&scroll(&share), Some("share"));
         panel.append(&stack);
+        // Plasma's own Edit Mode, this once (editmode.rs)
+        let plasma = gtk::Button::with_label(crate::editmode::plasma_words());
+        plasma.add_css_class("flat");
+        plasma.add_css_class("to-plasma");
+        plasma.set_halign(gtk::Align::Start);
+        plasma.set_visible(!layer || crate::editmode::plasma_there());
+        panel.append(&plasma);
 
         // ── cancel and done; or the question about what is not saved
         let foot = gtk::Stack::new();
@@ -1016,12 +1013,7 @@ impl Arrange {
         on_click(&back, |a| a.go_back());
         on_click(&side, |a| a.panel.set_halign(if a.panel.halign() == gtk::Align::Start { gtk::Align::End } else { gtk::Align::Start }));
         on_click(&cancel, |a| a.leave());
-        let w = Rc::downgrade(&a);
-        which.connect_selected_notify(move |d| {
-            if let Some(a) = w.upgrade().filter(|_| d.selected() == 1) {
-                a.over_to_plasma(d);
-            }
-        });
+        on_click(&plasma, |a| a.over_to_plasma());
         on_click(&done, |a| a.done());
         a.stack.bind_property("visible-child-name", &back, "visible").transform_to(|_, n: Option<String>| Some(n.as_deref() != Some("gallery"))).sync_create().build();
         let w = Rc::downgrade(&a);
@@ -2386,8 +2378,8 @@ impl Arrange {
         }
     }
 
-    /// The list says Plasma: its Edit Mode instead of this screen.
-    fn over_to_plasma(self: &Rc<Self>, list: &gtk::DropDown) {
+    /// Plasma's Edit Mode instead of this screen.
+    fn over_to_plasma(self: &Rc<Self>) {
         let go = |a: &Rc<Arrange>| {
             a.close();
             crate::editmode::to_plasma();
@@ -2396,8 +2388,6 @@ impl Arrange {
         if *self.page.borrow() == *self.saved.borrow() {
             return go(self);
         }
-        // (the list shows where one is)
-        list.set_selected(0);
         self.ask(
             t("Go to Plasma without keeping your changes?", "هل تنتقل إلى بلازما بلا حفظ تغييراتك؟"),
             vec![(t("Discard and go", "تجاهلها وانتقل"), "destructive-action", Box::new(go)), (t("Go on arranging", "متابعة الترتيب"), "", Box::new(|_| {}))],
