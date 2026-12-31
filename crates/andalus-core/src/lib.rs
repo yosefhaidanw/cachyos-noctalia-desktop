@@ -58,6 +58,7 @@ pub mod look;
 pub mod opens;
 pub mod lock;
 pub mod pack;
+pub mod pclang;
 pub mod phone;
 pub mod plain;
 pub mod plan;

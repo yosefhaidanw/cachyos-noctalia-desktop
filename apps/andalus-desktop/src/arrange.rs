@@ -2668,6 +2668,7 @@ fn page_row(name: &str, below: &str, picture: Option<&std::path::Path>) -> gtk::
 pub fn render(w: i32, h: i32, out: PathBuf, chosen: Option<String>) -> Result<(), String> {
     std::env::set_var("ANDALUS_VISUAL_DEMO", "1");
     let app = gtk::Application::builder().application_id("org.andalus.Desktop.RenderArrange").flags(gio::ApplicationFlags::NON_UNIQUE).build();
+    crate::ember::watch(&app);
     let result = Rc::new(RefCell::new(Err("not rendered".to_string())));
     let r2 = result.clone();
     app.connect_activate(move |app| {

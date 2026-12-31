@@ -30,7 +30,7 @@ pub const PAGES: &[Page] = &[
     page("kcm_printer_manager", "Printers", "الطابعات", "printer print scanner default printer add printer queue طابعة طباعة الطابعة الافتراضية إضافة طابعة"),
     page("kcm_users", "Users and password", "المستخدمون وكلمة المرور", "users accounts account family password picture avatar admin login sign-in options حسابات المستخدمين حساب صورة كلمة السر تغيير كلمة المرور"),
     page("kcm_clock", "Date and time", "التاريخ والوقت", "date time clock time zone timezone 24 hour تاريخ وقت ساعة المنطقة الزمنية التوقيت"),
-    page("kcm_regionandlang", "Language and formats", "اللغة والتنسيقات", "language region formats currency numbers calendar system language locale لغة النظام المنطقة عملة أرقام تقويم"),
+    page("kcm_regionandlang", "Formats and other languages of the PC", "تنسيقات الحاسوب ولغاته الأخرى", "region formats currency numbers calendar locale language لغة المنطقة عملة أرقام تقويم تنسيق"),
     page("kcm_notifications", "Notifications", "الإشعارات", "notifications do not disturb focus assist alerts popups action center إشعارات تنبيهات عدم الإزعاج التركيز"),
     page("kcm_pulseaudio", "Sound devices and volume", "أجهزة الصوت ومستواه", "sound volume output input speakers headphones microphone mixer صوت سماعات ميكروفون مستوى الصوت"),
     page("kcm_tablet", "Drawing tablet", "لوح الرسم", "drawing tablet pen stylus wacom huion لوح رسم قلم واكوم"),

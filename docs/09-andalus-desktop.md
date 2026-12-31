@@ -252,11 +252,14 @@ After 360 smooth frames the step before is tried again; when that fails it waits
 after three failures it stays. An effect that came out choppy is replaced by a fade for the next
 changes, and then tried again. All of this lasts for the session and is not a setting.
 
-### Ember
+### Ember and Peridot
 
-When Andalus Center is set to **Ember** (black and red, docs/13), the picker, its cards, "Arrange" and
+When Andalus Center is set to **Ember** (black and red) or **Peridot** (black and green, docs/13), the picker, its cards, "Arrange" and
 the menu of an app take the same colours the next time they open (`ember.rs`, laid over the colours of
 the desktop). What stands on the desktop, widgets and layouts, does not change with it.
+The colours are said twice, as `@define-color` and as libadwaita's variables: with only the first, letters kept
+the colour of a light desktop and were black on black. When the desktop itself went from light to dark since the
+Studio began, its colours are read again too: GTK does that only once, at the start.
 
 ### What it costs while it runs
 

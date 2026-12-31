@@ -492,6 +492,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     for (at, key, sign, words) in [
         ("colors", "set.colors", "sun", "theme colours dark light لون ثيم داكن فاتح"),
         ("language", "menu.language", "globe", "language arabic english لغة عربي انجليزي"),
+        ("pc-language", "fs.l_find", "globe", "language system windows kde desktop computer arabic english لغة النظام لغة الجهاز لغة الكمبيوتر عربي انجليزي"),
         ("shape", "set.shape", "shape", "shape tower laptop mini handheld شكل لابتوب برج"),
         ("suggestions", "set.sug", "home", "suggestions offers tips recommendations home put away اقتراحات عروض نصائح الرئيسية"),
         ("safety", "fs.safe", "shield", "safe undo password review أمان تراجع كلمة المرور مراجعة"),
@@ -1319,7 +1320,7 @@ mod tests {
         let titles = |q: &str| best(q, &all).iter().map(|h| h.title.clone()).collect::<Vec<_>>();
         assert_eq!(titles("printer")[..2], ["Printer not working", "Printers"]);
         assert_eq!(titles("wifi")[0], "Steam", "ours first, however well KDE's fits");
-        for (q, t) in [("طابعة", "Printers"), ("المستخدمين", "Users and password"), ("واي فاي", "Wi-Fi and networks"), ("time zone", "Date and time"), ("focus assist", "Notifications"), ("pair", "Bluetooth devices"), ("wacom", "Drawing tablet"), ("النظام لغة", "Language and formats"), ("vpn", "Wi-Fi and networks"), ("flatseal", "App permissions (Flatpak)")] {
+        for (q, t) in [("طابعة", "Printers"), ("المستخدمين", "Users and password"), ("واي فاي", "Wi-Fi and networks"), ("time zone", "Date and time"), ("focus assist", "Notifications"), ("pair", "Bluetooth devices"), ("wacom", "Drawing tablet"), ("لغات أخرى", "Formats and other languages of the PC"), ("currency", "Formats and other languages of the PC"), ("vpn", "Wi-Fi and networks"), ("flatseal", "App permissions (Flatpak)")] {
             assert!(titles(q).iter().take(3).any(|x| x == t), "{q}: {:?}", titles(q));
         }
         assert!(titles("e").iter().filter(|t| kdepages::PAGES.iter().any(|p| p.en == *t)).count() <= EACH);

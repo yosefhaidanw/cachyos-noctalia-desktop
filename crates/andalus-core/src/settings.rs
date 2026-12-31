@@ -307,7 +307,16 @@ pub fn kread(file: &str, group: &str, key: &str, default: Option<&str>) -> Optio
     if let Some(d) = default {
         a.extend(["--default", d]);
     }
-    crate::kconfig::kreadconfig6(&a).map(|v| v.trim_end_matches('\n').to_string())
+    crate::kconfig::kreadconfig6(&a).map(|v| {
+        let v = v.trim_end_matches('\n');
+        (if key == "ColorScheme" { scheme_name(v) } else { v }).to_string()
+    })
+}
+
+/// KDE Material You Colors makes KDE read its scheme again by going over a copy of it
+/// ("MaterialYouDark2"): for a moment the copy is set, and it means the same scheme.
+fn scheme_name(v: &str) -> &str {
+    v.strip_suffix('2').filter(|v| ["MaterialYouDark", "MaterialYouLight"].contains(v)).unwrap_or(v)
 }
 
 /// kreadconfig6 with a sentinel default: None = unset (or no kreadconfig6).
@@ -788,6 +797,13 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn the_copy_of_a_scheme_is_the_scheme() {
+        for (v, n) in [("MaterialYouDark2", "MaterialYouDark"), ("MaterialYouLight2", "MaterialYouLight"), ("MaterialYouDark", "MaterialYouDark"), ("Nord2", "Nord2")] {
+            assert_eq!(scheme_name(v), n);
+        }
+    }
 
     #[test]
     fn dark_and_light_colours() {

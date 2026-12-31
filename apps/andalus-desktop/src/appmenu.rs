@@ -389,6 +389,7 @@ pub fn render(w: i32, h: i32, out: std::path::PathBuf, args: &[String]) -> Resul
     let has = |x: &str| args.iter().any(|a| a == x);
     let (ar, sure, asked) = (has("ar"), has("sure"), has("asked"));
     let app = gtk::Application::builder().application_id("org.andalus.Desktop.RenderAppMenu").flags(gio::ApplicationFlags::NON_UNIQUE).build();
+    crate::ember::watch(&app);
     let result = Rc::new(RefCell::new(Err("not rendered".to_string())));
     let r2 = result.clone();
     app.connect_activate(move |app| {

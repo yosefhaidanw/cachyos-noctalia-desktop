@@ -85,11 +85,30 @@ const EMBER: Desk = Desk {
     lit_ink: "#ffffff",
 };
 
+const PERIDOT: Desk = Desk {
+    desk: "#252823",
+    hill: "#181a17",
+    win: "#dadfd6",
+    bar: "#b8beb3",
+    line: "#868c80",
+    acc: "#4f7d00",
+    soft: "#c4cabf",
+    case: "#4b5047",
+    on_desk: "#f2f4ef",
+    arrow: "#76b900",
+    key: "#dadfd6",
+    key_side: "#74796f",
+    key_ink: "#121411",
+    lit: "#76b900",
+    lit_side: "#3f6400",
+    lit_ink: "#0b0f04",
+};
+
 /// Dark lines on a window.
-const INK: [&str; 3] = ["#2b1d12", "#2b1d12", "#1d1d21"];
+const INK: [&str; 4] = ["#2b1d12", "#2b1d12", "#1d1d21", "#1d201c"];
 
 pub fn desk() -> &'static Desk {
-    crate::theme::look().of([&DAY, &NIGHT, &EMBER])
+    crate::theme::look().of([&DAY, &NIGHT, &EMBER, &PERIDOT])
 }
 
 /// Where a drawing of 320 × 180 is painted.
@@ -247,7 +266,7 @@ fn power_keys(s: &Scene) {
     s.line("M121 58a8 8 0 1 1-6-12 7 7 0 0 0 6 12Z", 2.2, crate::theme::look().of(INK));
     s.dot(160.0, 54.0, 17.0, k.soft);
     s.line("M167 50a8 8 0 1 0 1 6M168 44v7h-7", 2.2, crate::theme::look().of(INK));
-    s.dot(204.0, 54.0, 17.0, crate::theme::look().of(["#9e3a1c", "#9e3a1c", "#d8222a"]));
+    s.dot(204.0, 54.0, 17.0, crate::theme::look().of(["#9e3a1c", "#9e3a1c", "#d8222a", "#76b900"]));
     s.line("M199 49a8 8 0 1 0 10 0M204 44v9", 2.4, "#ffffff");
     s.line("M106 86h20M150 86h20M194 86h20", 4.0, k.line);
     s.key(86.0, 122.0, 58.0, 42.0, "Alt", true);
@@ -272,7 +291,7 @@ fn number_pad(s: &Scene) {
             s.key(x, 22.0 + 36.0 * r as f64, w, 28.0, t, (r, c) == (0, 0));
         }
     }
-    s.dot(208.0, 26.5, 2.4, crate::theme::look().of(["#b6ffd9", "#b6ffd9", "#ffffff"]));
+    s.dot(208.0, 26.5, 2.4, crate::theme::look().of(["#b6ffd9", "#b6ffd9", "#ffffff", "#ffffff"]));
 }
 
 /// The Win key under the search it opens.

@@ -696,7 +696,9 @@ button.pick:checked { background: linear-gradient(var(--ledge0), var(--ledge1));
 .little-room { margin: 1.2rem 1rem 2.4rem 1rem; border-radius: .25rem; }
 .day > .little-room { background: #c9a98f; }
 .night > .little-room { background: #2a1d12; }
+.little > .peridot { background: linear-gradient(120deg, #2b4406 34%, #090a09 35%); }
 .ember > .little-room { background: #1b1b1e; border-bottom: 2px solid #d8222a; }
+.peridot > .little-room { background: #1a1c19; border-bottom: 2px solid #76b900; }
 .know glyph { margin: .05rem .8rem 0 0; color: var(--ink-2); }
 .know:dir(rtl) glyph { margin: .05rem 0 0 .8rem; }
 .about-logo { margin: 0 .9rem .4rem 0; }

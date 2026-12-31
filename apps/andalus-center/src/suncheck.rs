@@ -28,6 +28,7 @@ fn look(v: &str) -> crate::theme::Look {
     use crate::theme::Look;
     match v {
         "ember" => Look::Ember,
+        "peridot" => Look::Peridot,
         "dark" => Look::Night,
         _ => Look::Day,
     }
@@ -41,7 +42,7 @@ fn change() {
 type Shot = (i64, gtk::gsk::RenderNode, crate::sunset::Light, bool);
 
 /// `ANDALUS_CENTER_SHOT_CHECK=sun`: film what `ANDALUS_CENTER_FILM` says, as it is drawn, frame by
-/// frame: `turn` (day and night change), `look:<light|dark|ember>`, `go:<page>`, `scroll:<part>`, `wait:<ms>`, separated by
+/// frame: `turn` (day and night change), `look:<light|dark|ember|peridot>`, `go:<page>`, `scroll:<part>`, `wait:<ms>`, separated by
 /// commas. The frames are `<path>-000.png` …, and `<path>-film.txt` says when each was drawn and how
 /// the light stood.
 pub async fn film(st: &Rc<Studio>, path: &str) {

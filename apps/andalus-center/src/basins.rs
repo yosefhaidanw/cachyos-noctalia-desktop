@@ -44,6 +44,7 @@ struct Stone {
 const DAY: Stone = Stone { top: "#f0dfca", foot: "#d9c2a9", edge: "#a58569", deep: "#8f7259", wall: "#c5aa91", glint: "rgba(255, 252, 244, 0.95)", beam: [0.42, 0.17], net: 0.42 };
 const NIGHT: Stone = Stone { top: "#37475f", foot: "#232f44", edge: "#0b111b", deep: "#0a0f18", wall: "#1b2536", glint: "rgba(176, 202, 240, 0.34)", beam: [0.10, 0.09], net: 0.26 };
 const EMBER: Stone = Stone { top: "#242428", foot: "#17171a", edge: "#000000", deep: "#050506", wall: "#101012", glint: "rgba(255, 255, 255, 0.20)", beam: [0.035, 0.03], net: 0.10 };
+const PERIDOT: Stone = Stone { top: "#222521", foot: "#161815", edge: "#000000", deep: "#050605", wall: "#0f110e", glint: "rgba(255, 255, 255, 0.20)", beam: [0.035, 0.03], net: 0.10 };
 
 /// What a basin says.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -224,7 +225,7 @@ pub struct Fill {
 }
 
 fn stone() -> &'static Stone {
-    theme::look().of([&DAY, &NIGHT, &EMBER])
+    theme::look().of([&DAY, &NIGHT, &EMBER, &PERIDOT])
 }
 
 /// A raised stone; its front edge is within `r`, the lowest [`FRONT`] rem.

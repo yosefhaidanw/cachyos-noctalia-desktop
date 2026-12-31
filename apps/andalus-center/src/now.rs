@@ -394,11 +394,7 @@ pub fn waits_no_more(st: &Studio, ctx: &Ctx, ids: &[String]) {
 async fn look_again(st: &Rc<Studio>, ids: &[String]) {
     let Some(ctx) = st.ctx.borrow().clone() else { return };
     let (all, cat, sys, ids) = (ctx.tweaks.clone(), ctx.cat.clone(), ctx.sys.clone(), ids.to_vec());
-    let new: Vec<(String, TweakState, Option<Wait>)> = engine::bg(move || {
-        let v = core::touched(&ids, &all);
-        all.iter().filter(|t| v.contains(&t.id)).map(|t| (t.id.clone(), t.state_with(&sys, &all), core::waits(t, &cat, &sys))).collect()
-    })
-    .await;
+    let new: Vec<(String, TweakState, Option<Wait>)> = engine::bg(move || core::read_again(&ids, &all, &cat, &sys)).await;
     // (read anew as a whole meanwhile: these are not older than that)
     let Some(ctx) = st.ctx.borrow().clone() else { return };
     for (id, s, w) in new {

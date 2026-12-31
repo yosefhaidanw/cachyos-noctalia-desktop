@@ -84,6 +84,7 @@ fn page(by: &str) -> Option<Two> {
         "night-light" => both("Night light", "الإضاءة الليلية"),
         "power" => both("Power and sleep", "الطاقة والسكون"),
         "screens" => both("Screens", "الشاشات"),
+        crate::pclang::BY => both("Language of the PC", "لغة الحاسوب"),
         _ => return None,
     })
 }

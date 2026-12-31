@@ -22,7 +22,7 @@ pub struct LocalPkg {
     pub provides: Vec<String>,
 }
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, Clone, Serialize)]
 pub struct System {
     pub os_id: String,
     pub os_like: Vec<String>,

@@ -98,11 +98,12 @@ layouts, and the copies an earlier run put in your home folder are removed (back
 
 ## The window's own looks
 
-Light, dark, **Ember** (جمر) or like the system: in Andalus settings, in the main menu and on the first
-page of the setup. It is kept in `studio.json` (`appearance`: `light`, `dark`, `ember`, `system`);
-`ANDALUS_CENTER_SCHEME` stands in for it for one run. Nobody gets Ember without choosing it, and it
-changes nothing on the desktop: for libadwaita it is a dark look, for KDE and other apps it does not
-exist. The windows of Andalus Studio follow it, each time one opens (`andalus-desktop/src/ember.rs`);
+Light, dark, **Ember** (جمر), **Peridot** (زبرجد) or like the system: in Andalus settings, in the main menu and on the first
+page of the setup. It is kept in `studio.json` (`appearance`: `light`, `dark`, `ember`, `peridot`,
+`system`);
+`ANDALUS_CENTER_SCHEME` stands in for it for one run. Nobody gets one of the two black looks
+without choosing it, and they change nothing on the desktop: for libadwaita they are dark looks, for KDE and
+other apps they do not exist. The windows of Andalus Studio follow them, each time one opens (`andalus-desktop/src/ember.rs`);
 with every other choice they keep the desktop's colours.
 
 Ember is near black with one red, and red says one thing: active (chosen, on, under way, measured).
@@ -116,18 +117,31 @@ Ember is near black with one red, and red says one thing: active (chosen, on, un
 | signs, and what leads somewhere | ash and white, red under the pointer |
 | what can be pressed or written in | a thin line `#77757b` around it |
 
+Peridot is the same black house with the bright green that people know from their graphics card's own app
+(colours only: no name, logo or arrangement of anybody's). Green says active, and in order, for that is no
+other matter here; so what is wrong can be a red again.
+
+| What | In Peridot |
+|---|---|
+| active | a green field `#76b900` with black letters; as a line or a word the same green |
+| wrong, or it takes something away | pale red `#ff9d94`, on a button with dark letters |
+| needs a look | light amber `#ffce5c` |
+| in order | green, with a sign or the word |
+| what can be pressed or written in | a thin line `#74796f` around it |
+
 Body text has a contrast of 7:1 and more on every ground, small text and coloured words 4.5:1, edges
 3:1, and the colours of the states stay apart for the three common kinds of colour blindness. Tests in
 `theme.rs` hold that.
 
 For whoever adds to a page: colours come from the tokens (`theme.rs`, `css()`), never from a value in a
 stylesheet or a drawing. `theme::look()` says which look it is, `theme::on_look` tells when it changes
-(libadwaita says nothing between dark and Ember), `theme::seen` brings the colours of a scene into it.
+(libadwaita says nothing between the dark ones), `theme::seen` brings the colours of a scene into it.
 `--act` is for lines and words, `--act-fill` and `--act-face` for fields, `--sign`, `--link` and `--good`
-for what is not active. What only Ember has is in `ember.css`.
+for what is not active. What only the two black looks have is in `ember.css`; what differs
+between them is a token.
 
-**Changing the look** fades the colours from what is seen at that moment, between all three and in
-every direction, also when another one is chosen on the way. Where the desktop asks for no animations
+**Changing the look** fades the colours from what is seen at that moment, between all of them and
+in every direction, also when another one is chosen on the way. Where the desktop asks for no animations
 nothing moves: the light and the shadows stay in their place and only the colours change, in about a
 second. Without a graphics card, or where it was not smooth, the look changes at once. Measured on the
 reference PC (1440x900, 60 Hz), per change:
@@ -142,6 +156,19 @@ reference PC (1440x900, 60 Hz), per change:
 Before and after it costs nothing: no frame is drawn for it.
 (`ANDALUS_CENTER_SHOT_CHECK=suntime`, `ANDALUS_CENTER_SUN=dark,ember` for the pair.)
 
+## Two languages
+
+The app's language and the PC's are two settings, side by side in Andalus settings, and neither moves the
+other: an English PC with this app in Arabic is as good as the other way round.
+
+- **This app**: `language` in `studio.json`. Nothing else is written. Until one is chosen the app follows
+  the session.
+- **The whole PC**: `[Translations] LANGUAGE` in `~/.config/plasma-localerc`, the place KDE's own page
+  writes to (`andalus-core/src/pclang.rs`). It holds from the next sign-in on, needs no password, nothing is
+  generated or fetched, and Undo takes it back. Dates, numbers and money stay as they are. When this app
+  followed the session until then, its language is written down first, so that it stays. Only under KDE, and
+  not where the locale is the bare `C`, which knows no languages.
+
 ## Use
 
 Open **Andalus Center** from the app launcher (or run `andalus-center`). The first setup asks one
@@ -151,7 +178,7 @@ with Continue alone changes nothing. **Decide later** opens the control center: 
 kept, and Andalus settings goes on from there.
 
 1. **Welcome**: English or Arabic (the Arabic interface is right-to-left, and every app, category,
-   setting and plan step has an Arabic text), light, dark or Ember. Until a language is picked here or in the
+   setting and plan step has an Arabic text), light, dark, Ember or Peridot. Until a language is picked here or in the
    main menu, the window follows the session: Arabic only when the system's language is Arabic,
    English otherwise.
 2. **Everyday apps**: which app opens websites, files, pictures, videos, music, PDF, text and
@@ -252,7 +279,7 @@ Help, Andalus settings), their parts in a strip under the search, and in Help a 
 | Updates → Take my setup along | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here. An export installs and sets defaults, but never removes the other PC's own apps (`replace_defaults = false`). **From the community**: packs, which only name apps and looks that Andalus knows ([docs/17](17-packs.md)); "Look for new ones" fetches the list when pressed, "Make a pack" saves one's own. The known profiles and presets below have distinct names: "Andalus (full setup)" (the profile: apps, drivers, settings, desktop) and "Andalus apps" (the preset: only the apps of the reference PC) |
 | Games | one launch line for every game, built from the options you switch on (overlay, performance mode, frame limit, HDR, the "Steam DLL fix", …), with the overlay's keys and the way to the Easy Anti-Cheat guide below. Only what is installed goes into the line: a wrapper Steam cannot find would stop the game |
 | Games → Will my game run? | your Steam library and any game by its name: works, needs a setting, no online play, or not known, with the reason, the source and the date. The table is [AreWeAntiCheatYet](https://areweanticheatyet.com/)'s (MIT licence, © 2021 Starz0r, Curve): it is not part of this repository and is downloaded whole only when you press the button; your games are compared on the PC and nothing about them is sent. **Every game of Steam** (a switch, off at first) adds the pictures, any game of Steam's store by its name and the medal its players gave on [ProtonDB](https://www.protondb.com/): the typed name goes to Steam, the numbers of the games shown (the library's too) go to Steam and ProtonDB, only while the page is open, without an account. Ratings are kept for a week and at most 30 MB of pictures, in `~/.cache/andalus-center/games`. Neither site promises these addresses: when one changes the page says so and the rest works on. Andalus is not affiliated with Valve or ProtonDB; pictures belong to the games' makers and are not part of this repository. The library's own pictures are read from Steam's cache on the PC. Steam's files are never changed. |
-| Andalus settings | light, dark, Ember or like the system, language, the shape of the PC in the drawing (found by itself, or chosen), how changes are kept safe, the first setup again |
+| Andalus settings | light, dark, Ember, Peridot or like the system, the language of this app, the language of the whole PC (below), the shape of the PC in the drawing (found by itself, or chosen), how changes are kept safe, the first setup again |
 
 **Help → What does not work? → System & Storage → Memory full of temporary files** answers "why is so much memory in use when no
 app uses it": `/tmp` lies in memory on most systems. It finds what is useless there and offers only that:

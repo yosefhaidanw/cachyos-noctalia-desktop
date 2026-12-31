@@ -800,6 +800,13 @@ pub fn orphans<'a>(said: &'a str, named: &std::collections::BTreeSet<String>) ->
     said.split_whitespace().filter(|p| !crate::job::protected(p) && !named.contains(*p)).collect()
 }
 
+/// The settings of KDE Material You Colors, but for how often it looks (every 2 s until Andalus 0.21):
+/// no reason to call a look that is in use changed.
+fn same_but_pace(a: &str, b: &str) -> bool {
+    let rest = |t: &str| t.lines().filter(|l| !l.starts_with("main_loop_delay")).map(str::to_string).collect::<Vec<_>>();
+    rest(a) == rest(b)
+}
+
 /// `bash <task> --check` with a 30 s limit; the exit code. Only the code is read, so a task may stop
 /// at its first difference (`ANDALUS_CHECK_QUICK`; listing them all is for a check run by hand).
 fn task_check(p: &std::path::Path) -> Option<i32> {
@@ -1400,7 +1407,7 @@ impl Action {
                     Err(e) => return Check::Unknown(t!("source_err", "source {}: {}", source, e)),
                 };
                 match std::fs::read_to_string(data::expand(path)) {
-                    Ok(have) if have == want => Check::Ok,
+                    Ok(have) if have == want || source == "material-you.conf" && same_but_pace(&have, &want) => Check::Ok,
                     Ok(_) => Check::Needed(t!("file_differs", "{} differs from {}", path, source)),
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Check::Needed(t!("file_missing", "{} is missing", path)),
                     Err(e) => Check::Unknown(t!("path_err", "{}: {}", path, e.to_string())),

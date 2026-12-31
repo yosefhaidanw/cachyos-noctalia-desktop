@@ -61,6 +61,22 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
                 let st = st.clone();
                 glib::timeout_add_local_once(Duration::from_millis(1500), move || st.go_place(&v[0]));
             }
+            // =press:<place>,<words>: the button with these words was pressed at that place of the page
+            None if what.starts_with("press:") => {
+                let (at, words) = what["press:".len()..].split_once(',').unwrap_or_default();
+                fn find(w: &gtk::Widget, is: &dyn Fn(&gtk::Widget) -> bool) -> Option<gtk::Widget> {
+                    if is(w) {
+                        return Some(w.clone());
+                    }
+                    std::iter::successors(w.first_child(), |c| c.next_sibling()).find_map(|c| find(&c, is))
+                }
+                let name = crate::kit::at_name(at);
+                let said = |w: &gtk::Widget| w.is::<gtk::Button>() && find(w, &|l| l.downcast_ref::<gtk::Label>().is_some_and(|l| l.text() == words)).is_some();
+                match find(st.win.upcast_ref(), &|w| w.widget_name() == name).and_then(|w| find(&w, &said)) {
+                    Some(b) => drop(b.activate()),
+                    None => eprintln!("press: nothing at {at} says {words}"),
+                }
+            }
             // =now:<setting>[-],…: these were switched on (off) at once, one press after another;
             // =gone:<app>: remove it was pressed
             None if what.starts_with("now:") => {

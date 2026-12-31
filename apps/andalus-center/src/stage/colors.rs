@@ -23,7 +23,7 @@ impl Colors {
         let mut c = Colors { dark: look.dark(), scene: HashMap::new(), body: HashMap::new() };
         for l in include_str!("data/colors.txt").lines().filter(|l| !l.starts_with('#')) {
             let mut w = l.split(' ');
-            let (Some(place), Some(name), Some(v)) = (w.next(), w.next(), w.nth(look.of([1, 0, 2]))) else { continue };
+            let (Some(place), Some(name), Some(v)) = (w.next(), w.next(), w.nth(look.of([1, 0, 2, 3]))) else { continue };
             if place == "body" { &mut c.body } else { &mut c.scene }.insert(name, hex(v));
         }
         c
@@ -45,11 +45,13 @@ mod tests {
 
     #[test]
     fn every_look_names_the_same_colours() {
-        let [d, n, e] = Look::ALL.map(Colors::new);
+        let [d, n, e, p] = Look::ALL.map(Colors::new);
         assert!(n.scene.len() > 20 && n.body.len() > 10);
         assert!(n.scene.keys().all(|k| d.scene.contains_key(k)) && n.body.keys().all(|k| d.body.contains_key(k)));
         assert!(n.scene.keys().all(|k| e.scene.contains_key(k)) && n.body.keys().all(|k| e.body.contains_key(k)));
         assert_ne!(n.scene("acc"), d.scene("acc"));
         assert_ne!(n.scene("acc"), e.scene("acc"));
+        assert!(n.scene.keys().all(|k| p.scene.contains_key(k)) && n.body.keys().all(|k| p.body.contains_key(k)));
+        assert_ne!(e.scene("acc"), p.scene("acc"));
     }
 }

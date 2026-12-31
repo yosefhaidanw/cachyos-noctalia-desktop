@@ -865,8 +865,8 @@ impl TermLook {
 
 /// A calm desk behind translucent things: two tones and a few shapes that show through.
 pub fn backdrop(cr: &gtk::cairo::Context, w: f64, h: f64) {
-    // (by day, by night or by embers, like the page it is on)
-    let (sky, land, sun) = if crate::theme::look() == crate::theme::Look::Ember { ((0.18, 0.17, 0.19), (0.10, 0.10, 0.11), (0.72, 0.17, 0.18)) } else if dark() { ((0.15, 0.24, 0.30), (0.09, 0.16, 0.21), (0.90, 0.84, 0.70)) } else { ((0.80, 0.76, 0.70), (0.33, 0.42, 0.48), (0.86, 0.55, 0.36)) };
+    // (lit like the page it is on)
+    let (sky, land, sun) = if crate::theme::look() == crate::theme::Look::Peridot { ((0.17, 0.18, 0.16), (0.10, 0.11, 0.09), (0.40, 0.62, 0.06)) } else if crate::theme::look() == crate::theme::Look::Ember { ((0.18, 0.17, 0.19), (0.10, 0.10, 0.11), (0.72, 0.17, 0.18)) } else if dark() { ((0.15, 0.24, 0.30), (0.09, 0.16, 0.21), (0.90, 0.84, 0.70)) } else { ((0.80, 0.76, 0.70), (0.33, 0.42, 0.48), (0.86, 0.55, 0.36)) };
     cr.set_source_rgb(sky.0, sky.1, sky.2);
     let _ = cr.paint();
     cr.move_to(0.0, h * 0.75);

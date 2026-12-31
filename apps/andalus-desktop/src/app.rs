@@ -252,7 +252,7 @@ pub fn accent_from_theme() -> gdk::RGBA {
         .unwrap_or(gdk::RGBA::new(0.64, 0.6, 0.7, 1.0))
 }
 
-fn dirs_gtk4() -> PathBuf {
+pub(crate) fn dirs_gtk4() -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"))
@@ -2564,6 +2564,7 @@ fn restart_when_updated(ui: Rc<RefCell<Option<Rc<Ui>>>>) {
 /// display (`GDK_BACKEND=broadway`), never over the desktop. Captured once the library is indexed.
 pub fn render_ui(mode: Mode, w: i32, h: i32, out: PathBuf) -> Result<(), String> {
     let app = gtk::Application::builder().application_id("org.andalus.Desktop.Render").flags(gio::ApplicationFlags::NON_UNIQUE).build();
+    crate::ember::watch(&app);
     let result: Rc<RefCell<Result<(), String>>> = Rc::new(RefCell::new(Err("not rendered".into())));
     let r2 = result.clone();
     app.connect_activate(move |app| {

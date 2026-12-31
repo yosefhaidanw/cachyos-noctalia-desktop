@@ -6,6 +6,7 @@ use crate::shelf::Shelf;
 use crate::studio::{self, Studio};
 use crate::widgets::{self, label};
 use adw::prelude::*;
+use andalus_core::pclang;
 use andalus_core::shape::Shape;
 use std::rc::Rc;
 
@@ -27,6 +28,7 @@ fn say(st: &Studio, s: &kit::Status) {
         "light" => "fs.light",
         "dark" => "fs.dark",
         "ember" => "fs.ember",
+        "peridot" => "fs.peridot",
         _ if dark => "fs.dark_sys",
         _ => "fs.light_sys",
     };
@@ -38,6 +40,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     say(st, &status);
     let p = kit::page(st, &status);
     p.put(&looks(st, &status).root);
+    p.put(&language(st).root);
     p.put(&home(st).root);
     p.put(&about(st).root);
     let keep = safety();
@@ -46,14 +49,14 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     p.widget()
 }
 
-/// Light, dark, ember or like the system; and the language.
+/// Light, dark, one of the two black ones, or like the system.
 fn looks(st: &Rc<Studio>, status: &Rc<kit::Status>) -> kit::Group {
     let g = kit::group(tr("fs.looks"), "");
-    let f = kit::looks(24.0, 9.0);
-    f.set_columns(24.0, 9.0, Some(2));
+    let f = kit::looks(18.0, 8.5);
+    f.set_columns(18.0, 8.5, Some(3));
     f.set_widget_name(&kit::at_name("colors"));
     let now = studio::appearance_name(&st.settings.borrow().appearance);
-    let cards: Rc<Vec<(&'static str, kit::LookCard)>> = Rc::new([("light", &["day"][..], "menu.light"), ("dark", &["night"][..], "menu.dark"), ("ember", &["ember"][..], "menu.ember"), ("system", &["day", "night"][..], "fs.system")].into_iter().map(|(id, parts, name)| (id, kit::look_card(&little(parts), tr(name)))).collect());
+    let cards: Rc<Vec<(&'static str, kit::LookCard)>> = Rc::new([("light", &["day"][..], "menu.light"), ("dark", &["night"][..], "menu.dark"), ("ember", &["ember"][..], "menu.ember"), ("peridot", &["peridot"][..], "menu.peridot"), ("system", &["day", "night"][..], "fs.system")].into_iter().map(|(id, parts, name)| (id, kit::look_card(&little(parts), tr(name)))).collect());
     for (id, c) in cards.iter() {
         c.set(if *id == now { Look::InUse } else { Look::None });
         f.put(&c.button);
@@ -67,8 +70,15 @@ fn looks(st: &Rc<Studio>, status: &Rc<kit::Status>) -> kit::Group {
     }
     st.keep(cards);
     g.add_free(&f);
-    // (each language by its own name, and the row's in both: whoever cannot read this one finds it)
-    let l = Rc::new(kit::seg_row("Language · اللغة", "", &[("en", "English"), ("ar", "العربية")], if is_arabic() { "ar" } else { "en" }));
+    g
+}
+
+/// The language of this app, and beside it that of the whole PC: two settings that are easily taken
+/// for one, so each says what it is about and that the other one stays.
+fn language(st: &Rc<Studio>) -> kit::Group {
+    // (each language by its own name, and the names here in both: whoever cannot read this one finds it)
+    let g = kit::group("Language · اللغة", "");
+    let l = Rc::new(kit::seg_row("Andalus Center · أندلس سنتر", tr("fs.l_app"), &[("en", "English"), ("ar", "العربية")], if is_arabic() { "ar" } else { "en" }));
     l.widget().set_widget_name(&kit::at_name("language"));
     let (w, me) = (Rc::downgrade(st), Rc::downgrade(&l));
     l.on_change(move |id| {
@@ -89,7 +99,80 @@ fn looks(st: &Rc<Studio>, status: &Rc<kit::Status>) -> kit::Group {
     });
     g.add(l.widget());
     st.keep(l);
+    if pclang::here() {
+        whole_pc(st, &g);
+    }
     g
+}
+
+/// The language of the PC: KDE's own setting, from the next sign-in on.
+fn whole_pc(st: &Rc<Studio>, g: &kit::Group) {
+    let p = pclang::read();
+    let mut all = vec![("en", "English"), ("ar", "العربية")];
+    for x in [&p.now, &p.next] {
+        if all.iter().all(|a| a.0 != x.as_str()) {
+            all.push((x, pclang::name(x)));
+        }
+    }
+    let c = Rc::new(kit::seg_row("The whole PC · الحاسوب كله", "", &all, &p.next));
+    c.widget().set_widget_name(&kit::at_name("pc-language"));
+    let words = {
+        let (c, now) = (Rc::downgrade(&c), p.now.clone());
+        move |next: &str| {
+            if let Some(r) = c.upgrade().as_ref().and_then(|c| c.row()) {
+                r.set_what(tr(if next == now { "fs.l_pc" } else { "fs.l_pc_next" }));
+            }
+        }
+    };
+    if p.works {
+        words(&p.next);
+        let (w, me, was) = (Rc::downgrade(st), Rc::downgrade(&c), Rc::new(std::cell::RefCell::new(p.next.clone())));
+        c.on_change(move |id| {
+            let (Some(st), Some(c)) = (w.upgrade(), me.upgrade()) else { return };
+            // (nobody chose this app's language yet, so it follows the PC: it is to stay as it is now)
+            if st.settings.borrow().language.is_empty() {
+                st.settings.borrow_mut().language = if is_arabic() { "ar" } else { "en" }.into();
+                st.settings.borrow().save();
+            }
+            let (id, was, words, st2) = (id.to_string(), was.clone(), words.clone(), st.clone());
+            let show = move |to: &str| {
+                c.set(to);
+                words(to);
+            };
+            st.spawn(async move {
+                let new = id.clone();
+                match crate::engine::bg(move || pclang::set(&new)).await {
+                    Ok(run) => {
+                        show(&id);
+                        let before = was.replace(id.clone());
+                        st2.toast_with(&trf("fs.l_pc_done", &[&pclang::name(&id)]), tr("su.undo"), move |st| {
+                            let (run, was, before, show, st2) = (run.clone(), was.clone(), before.clone(), show.clone(), st.clone());
+                            st.spawn(async move {
+                                match crate::engine::bg(move || andalus_core::now::undo(&run)).await {
+                                    Ok(_) => {
+                                        show(&before);
+                                        was.replace(before);
+                                    }
+                                    Err(e) => st2.toast(&trf("su.error", &[&widgets::ltr(&e)])),
+                                }
+                            });
+                        });
+                    }
+                    Err(e) => {
+                        let before = was.borrow().clone();
+                        show(&before);
+                        st2.toast(&trf("su.error", &[&widgets::ltr(&e)]));
+                    }
+                }
+            });
+        });
+    } else {
+        all.iter().filter(|a| a.0 != p.next).for_each(|a| c.enable(a.0, false, tr("fs.l_pc_no")));
+        c.row().iter().for_each(|r| r.set_what(tr("fs.l_pc_no")));
+    }
+    g.add(c.widget());
+    st.keep(c);
+    g.add(&kit::link_row(st, Sign::None, tr("fs.l_more"), "", kit::To::Kde("kcm_regionandlang")));
 }
 
 /// What the home page offers, and how the PC is drawn.
@@ -227,14 +310,14 @@ fn little(parts: &[&str]) -> gtk::Box {
     b
 }
 
-/// Light, dark, ember, or as the system has it: at once.
+/// Light, dark, one of the two black ones, or as the system has it: at once.
 pub(super) fn colors(st: &Rc<Studio>) -> Shelf {
-    let f = Shelf::new(24.0, 7.0);
-    f.set_columns(24.0, 7.0, Some(4));
+    let f = Shelf::new(19.0, 7.0);
+    f.set_columns(19.0, 7.0, Some(5));
     f.add_css_class("picks");
     let now = studio::appearance_name(&st.settings.borrow().appearance);
     let mut first: Option<gtk::ToggleButton> = None;
-    for (id, parts, name) in [("light", &["day"][..], tr("menu.light")), ("dark", &["night"][..], tr("menu.dark")), ("ember", &["ember"][..], tr("menu.ember")), ("system", &["day", "night"][..], tr("menu.system"))] {
+    for (id, parts, name) in [("light", &["day"][..], tr("menu.light")), ("dark", &["night"][..], tr("menu.dark")), ("ember", &["ember"][..], tr("menu.ember")), ("peridot", &["peridot"][..], tr("menu.peridot")), ("system", &["day", "night"][..], tr("menu.system"))] {
         let x = choice(first.as_ref(), &little(parts), name);
         x.set_active(id == now);
         let w = Rc::downgrade(st);

@@ -16,13 +16,24 @@ pub enum Tone {
     Fire,
     /// between night and embers: a little red
     Embers,
-    /// from the middle of another way: it was warm enough already
+    /// between day and the green stone: gold, then green
+    Leaf,
+    /// between night and the green stone: a little green
+    Leaves,
+    /// between the two black ones, or from the middle of another way: it was warm enough already
     None,
 }
 
 impl Tone {
     pub fn between(a: Look, b: Look) -> Tone {
-        match (a == Look::Ember || b == Look::Ember, a == Look::Day || b == Look::Day) {
+        if a.black() && b.black() {
+            return Tone::None;
+        }
+        let day = a == Look::Day || b == Look::Day;
+        if a == Look::Peridot || b == Look::Peridot {
+            return if day { Tone::Leaf } else { Tone::Leaves };
+        }
+        match (a == Look::Ember || b == Look::Ember, day) {
             (true, true) => Tone::Fire,
             (true, false) => Tone::Embers,
             _ => Tone::Sun,
@@ -192,8 +203,16 @@ fn glow(p: f64, tone: Tone) -> [f64; 2] {
         let red = hump(0.0, 0.5, 1.0, p);
         return [0.026 * red, 0.012 * red];
     }
+    if tone == Tone::Leaves {
+        let green = hump(0.0, 0.5, 1.0, p);
+        return [-0.014 * green, 0.018 * green];
+    }
     let (gold, dusk) = (hump(0.0, 0.34, 0.68, p), hump(0.34, 0.62, 1.0, p));
-    let to = if tone == Tone::Fire { [0.040, 0.016] } else { [0.024, -0.004] };
+    let to = match tone {
+        Tone::Fire => [0.040, 0.016],
+        Tone::Leaf => [-0.018, 0.026],
+        _ => [0.024, -0.004],
+    };
     [0.021 * gold + to[0] * dusk, 0.034 * gold + to[1] * dusk]
 }
 
@@ -250,6 +269,7 @@ pub fn lit(floor: [&RGBA; 2], light: [&RGBA; 2], p: f64, tone: Tone) -> [f64; 3]
     let w = match tone {
         Tone::None => [0.0; 3],
         Tone::Embers => [0.010, 0.020, 0.010],
+        Tone::Leaves => [0.010, -0.010, 0.016],
         _ => [0.035, 0.030, 0.050],
     };
     rgb(std::array::from_fn(|i| f[i] + add(i) + w[i] * warm))
@@ -296,7 +316,7 @@ mod tests {
     use crate::theme::{colors, rgba as hex};
 
     /// Every way there is, from the lighter look to the darker.
-    const WAYS: [(Look, Look); 3] = [(Look::Day, Look::Night), (Look::Day, Look::Ember), (Look::Night, Look::Ember)];
+    const WAYS: [(Look, Look); 6] = [(Look::Day, Look::Night), (Look::Day, Look::Ember), (Look::Night, Look::Ember), (Look::Day, Look::Peridot), (Look::Night, Look::Peridot), (Look::Ember, Look::Peridot)];
 
     fn lum(c: &RGBA) -> f64 {
         let f = |x: f32| {

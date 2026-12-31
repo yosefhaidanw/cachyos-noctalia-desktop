@@ -12,8 +12,8 @@ use std::collections::HashMap;
 /// The height a font's sample is drawn for.
 const SAMPLE_H: f64 = 92.0;
 
-const INK: [&str; 3] = ["#2b1d12", "#2b1d12", "#131316"];
-const PAPER: [&str; 3] = ["#fffaf1", "#fffaf1", "#e6e2e2"];
+const INK: [&str; 4] = ["#2b1d12", "#2b1d12", "#131316", "#121411"];
+const PAPER: [&str; 4] = ["#fffaf1", "#fffaf1", "#e6e2e2", "#e1e5dd"];
 
 /// The icons of a theme.
 pub enum Icons {

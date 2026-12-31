@@ -122,7 +122,9 @@ struct Sky {
 }
 
 fn sky(look: Look) -> Sky {
-    if look == Look::Ember {
+    if look == Look::Peridot {
+        Sky { day: rgba("#52574e"), dusk: rgba("#2a3517"), night: rgba("#0b0c0a"), ground: ["#181a17", "#0f110e"], path: "rgba(242,244,239,.38)" }
+    } else if look == Look::Ember {
         Sky { day: rgba("#55535a"), dusk: rgba("#3a2124"), night: rgba("#0c0c0e"), ground: ["#19191c", "#101012"], path: "rgba(244,242,241,.38)" }
     } else if look == Look::Night {
         Sky { day: rgba("#5f8794"), dusk: rgba("#5a5f7c"), night: rgba("#141f33"), ground: ["#1b2f39", "#122029"], path: "rgba(239,226,207,.34)" }

@@ -1,34 +1,41 @@
-//! The courtyard's colours, by day, by night and by the light of embers ([`Look`]), and the one scale everything follows: letters,
+//! The courtyard's colours, by day, by night, by the light of embers and by that of a green stone ([`Look`]), and the one scale everything follows: letters,
 //! rooms and gaps grow with the window ([`scale_for`]), so a page is the same page in a small window
 //! and on a 4K screen. The stylesheets are written once, in rem, pt and px; [`sheet`] loads them
 //! with their lengths multiplied by the scale. Colours only from the tokens here.
 use gtk::{gdk, prelude::*};
 use std::cell::{Cell, RefCell};
 
-/// How the house is lit: by day, by night, or by embers alone (black, and red for what is active).
+/// How the house is lit: by day, by night, by embers alone (black, and red for what is active), or by a
+/// peridot (black, and its green).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub enum Look {
     #[default]
     Day,
     Night,
     Ember,
+    Peridot,
 }
 
 impl Look {
-    pub const ALL: [Look; 3] = [Look::Day, Look::Night, Look::Ember];
+    pub const ALL: [Look; 4] = [Look::Day, Look::Night, Look::Ember, Look::Peridot];
 
     pub fn dark(self) -> bool {
         self != Look::Day
     }
 
-    /// One of three, in their order.
-    pub fn of<T: Copy>(self, l: [T; 3]) -> T {
+    /// Black, with one colour that glows.
+    pub fn black(self) -> bool {
+        matches!(self, Look::Ember | Look::Peridot)
+    }
+
+    /// One of four, in their order.
+    pub fn of<T: Copy>(self, l: [T; 4]) -> T {
         l[self as usize]
     }
 
     /// How round corners are, against the measures in the stylesheets.
     pub fn corner(self) -> f64 {
-        self.of([1.0, 1.0, 0.45])
+        self.of([1.0, 1.0, 0.45, 0.45])
     }
 }
 
@@ -240,11 +247,70 @@ const EMBER: Colors = Colors {
     family: ["#e5343a", "#f7c9bd", "#8b888c", "#5a1a1f", "#ff8a5c", "#4e4c51"],
 };
 
-/// The edge of what can be pressed by embers: 3:1 and more on every ground.
-const EDGE: &str = "#77757b";
+/// The same black house by the light of a peridot. Green says active, and also that all is well; what is
+/// wrong can be a red again (a pale one), what needs a look is a light amber: under the green for every
+/// kind of eye. Letters on the green are black.
+const PERIDOT: Colors = Colors {
+    floor: "#090a09",
+    floor2: "#050505",
+    sun: "#121d06",
+    wall: "#060706",
+    rail: "#060706",
+    room0: "#121411",
+    room1: "#171916",
+    dim: "rgba(0, 0, 0, 0.55)",
+    dim2: "rgba(255, 255, 255, 0.11)",
+    rim: "rgba(255, 255, 255, 0.05)",
+    ink: "#f2f4ef",
+    ink2: "#bfc4ba",
+    ink3: "#a2a89c",
+    ledge0: "#2a2d28",
+    ledge1: "#20231f",
+    ledge_sh: "rgba(0, 0, 0, 0.6)",
+    ledge_ink: "#f3f5f0",
+    ledge_ink2: "#c0c5bb",
+    ledge_act: "#76b900",
+    knob0: "#f3f5f0",
+    knob1: "#c7ccc2",
+    knob_ink: "#090a09",
+    knob_ink2: "#4b5047",
+    water0: "#3a5a0c",
+    water1: "#1f3207",
+    water2: "#101b04",
+    line: "#a5e02e",
+    line2: "#f0fbdd",
+    on_water: "#f5fbea",
+    act: "#76b900",
+    act_fill: "#76b900",
+    act_ink: "#0b0f04",
+    need: "#ffce5c",
+    need_soft: "#33240a",
+    need_ink: "#1d1200",
+    error: "#ff9d94",
+    ok: "#77ba01",
+    hot: "#ff9a5e",
+    warm: "#ffcf5d",
+    card: "#1a1c19",
+    pop: "#1d201c",
+    well: "#040504",
+    heat: ["#4b3a1c", "#c0761f", "#ffd596"],
+    family: ["#76b900", "#e1f9ce", "#898a85", "#243406", "#ffc878", "#525350"],
+};
+
+/// What only the black looks have: the edge of what can be pressed (3:1 and more on every ground), and
+/// the field of what is active: lit from above, below, and under the pointer.
+struct Black {
+    edge: &'static str,
+    face: &'static str,
+    foot: &'static str,
+    rise: &'static str,
+}
+
+const BY_EMBER: Black = Black { edge: "#77757b", face: "#d8222a", foot: "#b8151d", rise: "#e02a30" };
+const BY_PERIDOT: Black = Black { edge: "#74796f", face: "#76b900", foot: "#67a300", rise: "#86cc10" };
 
 pub fn colors(look: Look) -> &'static Colors {
-    look.of([&DAY, &NIGHT, &EMBER])
+    look.of([&DAY, &NIGHT, &EMBER, &PERIDOT])
 }
 
 /// The colours the window has now.
@@ -281,7 +347,8 @@ fn in_room(look: Look) -> [&'static str; 4] {
 }
 
 fn css(look: Look) -> String {
-    let (k, ember) = (colors(look), look == Look::Ember);
+    let (k, black) = (colors(look), look.black());
+    let own = if look == Look::Peridot { BY_PERIDOT } else { BY_EMBER };
     let mut s = String::from(":root {\n");
     let mut t = |n: &str, v: &str| s.push_str(&format!("  --{n}: {v};\n"));
     for (n, v) in [("floor", k.floor), ("floor2", k.floor2), ("sun", k.sun), ("wall", k.wall), ("rail", k.rail), ("room0", k.room0), ("room1", k.room1), ("in", k.dim), ("in2", k.dim2), ("rim", k.rim)] {
@@ -292,33 +359,35 @@ fn css(look: Look) -> String {
     }
     // a room's back wall: by night a lamp stands low in it
     let plain = "linear-gradient(165deg, var(--room0), var(--room1) 78%)";
-    t("room", look.of([plain, "radial-gradient(120% 95% at 50% 112%, #694726, transparent 72%), linear-gradient(#22180f, #38271a)", "linear-gradient(var(--room1), var(--room0))"]));
+    t("room", look.of([plain, "radial-gradient(120% 95% at 50% 112%, #694726, transparent 72%), linear-gradient(#22180f, #38271a)", "linear-gradient(var(--room1), var(--room0))", "linear-gradient(var(--room1), var(--room0))"]));
     // (a card is a small room; its picture lies at the top, so the lamp would only blur the words)
-    t("tile-bg", look.of([plain, "linear-gradient(#22180f, #46311d)", "linear-gradient(var(--card-bg-color), var(--room1))"]));
-    // a ledge's edge: a lit upper line; by embers a thin line all around
-    let around = format!("inset 0 0 0 1px {EDGE}");
-    let around_low = format!("inset 0 0 0 1px {EDGE}, 0 2px 0 var(--ledge-sh)");
+    t("tile-bg", look.of([plain, "linear-gradient(#22180f, #46311d)", "linear-gradient(var(--card-bg-color), var(--room1))", "linear-gradient(var(--card-bg-color), var(--room1))"]));
+    // a ledge's edge: a lit upper line; in the black looks a thin line all around
+    let around = format!("inset 0 0 0 1px {}", own.edge);
+    let around_low = format!("inset 0 0 0 1px {}, 0 2px 0 var(--ledge-sh)", own.edge);
+    t("edge", own.edge);
     let lit = "inset 0 1px 0 rgba(255,255,255,.22)";
     for (n, d, e) in [("ledge-edge", "inset 0 1px 0 rgba(255,255,255,.35)", around.as_str()), ("ledge-low", "0 2px 0 var(--ledge-sh)", &around_low), ("act-edge", "inset 0 1px 0 rgba(255,255,255,.28)", lit), ("act-edge2", "inset 0 1px 0 rgba(255,255,255,.35)", lit)] {
-        t(n, if ember { e } else { d });
+        t(n, if black { e } else { d });
     }
     // what is active, as a field: lit from above, plain, and under the pointer
     t("act-fill", k.act_fill);
-    t("act-face", if ember { "linear-gradient(#d8222a, #b8151d)" } else { "linear-gradient(color-mix(in srgb, var(--act) 86%, white), var(--act))" });
-    t("act-rise", if ember { "linear-gradient(#e02a30, #b8151d)" } else { "linear-gradient(color-mix(in srgb, var(--act) 78%, white), var(--act))" });
-    t("act-hover", if ember { "#e02a30" } else { "color-mix(in srgb, var(--act) 88%, var(--ink))" });
+    let (face, rise) = (format!("linear-gradient({}, {})", own.face, own.foot), format!("linear-gradient({}, {})", own.rise, own.foot));
+    t("act-face", if black { &face } else { "linear-gradient(color-mix(in srgb, var(--act) 86%, white), var(--act))" });
+    t("act-rise", if black { &rise } else { "linear-gradient(color-mix(in srgb, var(--act) 78%, white), var(--act))" });
+    t("act-hover", if black { own.rise } else { "color-mix(in srgb, var(--act) 88%, var(--ink))" });
     // on a ledge: a field, its letters, a word and a sign
-    for (n, d, e) in [("ledge-act", k.ledge_act, k.ledge_act), ("ledge-act-hover", "#0e4853", "#e02a30"), ("ledge-act-ink", "#fffaf0", k.act_ink), ("ledge-word", k.ledge_act, k.act), ("ledge-sign", k.ledge_act, k.ledge_ink2)] {
-        t(n, if ember { e } else { d });
+    for (n, d, e) in [("ledge-act", k.ledge_act, k.ledge_act), ("ledge-act-hover", "#0e4853", own.rise), ("ledge-act-ink", "#fffaf0", k.act_ink), ("ledge-word", k.ledge_act, k.act), ("ledge-sign", k.ledge_act, k.ledge_ink2)] {
+        t(n, if black { e } else { d });
     }
     // the stone of a slider and a switch
     for (n, d, e) in [("knob0", k.knob0, k.knob0), ("knob1", k.knob1, k.knob1), ("grip", "rgba(43,29,18,.42)", "rgba(0,0,0,.45)"), ("knob-edge", "rgba(43,29,18,.38)", "rgba(0,0,0,.6)"), ("knob-edge2", "rgba(43,29,18,.45)", "rgba(0,0,0,.6)")] {
-        t(n, if ember { e } else { d });
+        t(n, if black { e } else { d });
     }
-    // signs, what leads somewhere, and what is in order: by embers they are not red, for they are not
-    // active; and the ring of the keyboard is seen on a red field too
+    // signs, what leads somewhere, and what is in order: in the black looks not in the colour of what is
+    // active, for they are not; and the ring of the keyboard is seen on such a field too
     for (n, d, e) in [("sign", "var(--act)", k.ink2), ("sign-room", "var(--act-room)", k.ink2), ("link", "var(--act)", k.ink), ("link-room", "var(--act-room)", k.ink), ("good", "var(--act)", k.ok), ("good-room", "var(--act-room)", k.ok), ("focus", "var(--acc)", k.ink)] {
-        t(n, if ember { e } else { d });
+        t(n, if black { e } else { d });
     }
     let soft = format!("color-mix(in srgb, {} 14%, transparent)", k.act);
     let strong = format!("color-mix(in srgb, {} 30%, transparent)", k.ink);
@@ -360,8 +429,8 @@ fn css(look: Look) -> String {
     t("warning-color", k.need);
     t("error-color", k.error);
     t("destructive-color", k.error);
-    if ember {
-        // (a field that warns has dark letters: never to be taken for a red one, which is active)
+    if black {
+        // (a field that warns has dark letters: never to be taken for one that is active)
         for (n, v) in [("success", k.ok), ("warning", k.need), ("error", k.error), ("destructive", k.error)] {
             t(&format!("{n}-bg-color"), v);
             t(&format!("{n}-fg-color"), k.floor);
@@ -555,12 +624,12 @@ type Turn = std::rc::Rc<dyn Fn(Look)>;
 
 thread_local! {
     static LOOK: Cell<Look> = const { Cell::new(Look::Day) };
-    /// embers were chosen: what is dark is that
-    static EMBERS: Cell<bool> = const { Cell::new(false) };
+    /// a black look was chosen: what is dark is that
+    static BLACK: Cell<Option<Look>> = const { Cell::new(None) };
     static BEFORE: RefCell<Option<Turn>> = const { RefCell::new(None) };
     static LOOKS: RefCell<Vec<(u64, Turn)>> = const { RefCell::new(vec![]) };
     static NEXT: Cell<u64> = const { Cell::new(0) };
-    /// what only the embers have (ember.css)
+    /// what only the black looks have (ember.css)
     static OWN: RefCell<Option<gtk::CssProvider>> = const { RefCell::new(None) };
 }
 
@@ -569,22 +638,22 @@ pub fn look() -> Look {
     LOOK.get()
 }
 
-/// Light, dark, embers, or (none) as the system has it.
+/// One of the looks, or (none) light or dark as the system has it.
 pub fn choose(look: Option<Look>) {
-    EMBERS.set(look == Some(Look::Ember));
+    BLACK.set(look.filter(|l| l.black()));
     adw::StyleManager::default().set_color_scheme(match look {
         None => adw::ColorScheme::Default,
         Some(Look::Day) => adw::ColorScheme::ForceLight,
         Some(_) => adw::ColorScheme::ForceDark,
     });
-    // (from the night to the embers and back nothing changes for libadwaita)
+    // (between the dark ones nothing changes for libadwaita)
     settle();
 }
 
 fn embers() {
     OWN.with_borrow(|p| {
         if let Some(p) = p {
-            let text = if look() == Look::Ember { scaled(include_str!("ember.css"), u(), look().corner()) } else { String::new() };
+            let text = if look().black() { scaled(include_str!("ember.css"), u(), look().corner()) } else { String::new() };
             p.load_from_string(&text);
         }
     });
@@ -593,7 +662,7 @@ fn embers() {
 /// Take the look that follows from what was chosen and what the system has.
 fn settle() {
     let dark = adw::StyleManager::default().is_dark();
-    let new = if !dark { Look::Day } else if EMBERS.get() { Look::Ember } else { Look::Night };
+    let new = if !dark { Look::Day } else { BLACK.get().unwrap_or(Look::Night) };
     if TOKENS.with_borrow(Option::is_none) {
         LOOK.set(new);
         return;
@@ -660,21 +729,23 @@ pub fn on_look(f: impl Fn(Look) + 'static) -> Heard {
     Heard(n)
 }
 
-/// A colour of a drawing, as the embers let it be seen: what is warm goes to red, what is green or blue
-/// to ash. By day and by night, and where there is no colour in it, it stays.
+/// A colour of a drawing, as a black look lets it be seen: what is warm (and what is green, by a
+/// peridot) goes to its colour, the rest to ash. By day and by night, and where there is no colour in it,
+/// it stays.
 pub fn seen(c: gdk::RGBA) -> gdk::RGBA {
-    if look() == Look::Ember { by_embers(&c) } else { c }
+    if look().black() { by_glow(&c, look()) } else { c }
 }
 
-fn by_embers(c: &gdk::RGBA) -> gdk::RGBA {
+fn by_glow(c: &gdk::RGBA, look: Look) -> gdk::RGBA {
     let [l, a, b] = crate::sunset::lab(c);
     let (much, hue) = (a.hypot(b), b.atan2(a).to_degrees());
-    // 1 for red to yellow, 0 for green to violet
-    let near = 1.0 - ((hue - 50.0).abs() - 45.0).clamp(0.0, 25.0) / 25.0;
-    // (cream and sand have little colour: they become ash; strong ones become red)
+    let (mid, wide, to) = if look == Look::Peridot { (90.0, 65.0, 126.0_f64) } else { (50.0, 45.0, 27.0) };
+    // 1 for red to yellow (to green), 0 for the others
+    let near = 1.0 - ((hue - mid).abs() - wide).clamp(0.0, 25.0) / 25.0;
+    // (cream and sand have little colour: they become ash; strong ones become the look's)
     let red = near * crate::sunset::rise(0.05, 0.13, much);
     let m = much * (0.12 + 0.98 * red);
-    let to = 27.0_f64.to_radians();
+    let to = to.to_radians();
     let [r, g, b] = crate::sunset::rgb([l * (0.90 + 0.04 * red), m * to.cos(), m * to.sin()]).map(|v| v as f32);
     gdk::RGBA::new(r, g, b, c.alpha())
 }
@@ -749,7 +820,7 @@ mod tests {
             for c in [k.ink2, k.ink3, k.act, k.need, k.error, k.ok] {
                 assert!(contrast(c, g) >= 4.5, "{c} on {g}: {:.2}", contrast(c, g));
             }
-            assert!(contrast(EDGE, g) >= 3.0, "the edge on {g}: {:.2}", contrast(EDGE, g));
+            assert!(contrast(BY_EMBER.edge, g) >= 3.0, "the edge on {g}: {:.2}", contrast(BY_EMBER.edge, g));
             // (what is under the pointer gets a lighter ledge: its red field has the light line then)
             assert!(contrast(k.act_fill, g) >= if g == k.ledge0 { 2.7 } else { 3.0 }, "a red field on {g}: {:.2}", contrast(k.act_fill, g));
         }
@@ -783,13 +854,53 @@ mod tests {
     }
 
     #[test]
+    fn the_green_look_is_clear() {
+        let k = &PERIDOT;
+        for g in [k.floor, k.floor2, k.sun, k.rail, k.room0, k.room1, k.card, k.pop, k.well, k.ledge0, k.ledge1] {
+            assert!(contrast(k.ink, g) >= 7.0 && contrast(k.ledge_ink, g) >= 7.0, "body text on {g}");
+            for c in [k.ink2, k.ink3, k.ledge_ink2, k.act, k.act_fill, k.need, k.error, k.ok] {
+                assert!(contrast(c, g) >= 4.5, "{c} on {g}: {:.2}", contrast(c, g));
+            }
+            assert!(contrast(BY_PERIDOT.edge, g) >= 3.0, "the edge on {g}: {:.2}", contrast(BY_PERIDOT.edge, g));
+        }
+        for c in [BY_PERIDOT.face, BY_PERIDOT.foot, BY_PERIDOT.rise] {
+            assert!(contrast(k.act_ink, c) >= 4.5, "letters on {c}");
+        }
+        for c in [k.error, k.need, k.ok] {
+            assert!(contrast(k.floor, c) >= 7.0, "dark letters on {c}");
+        }
+        for w in [k.well, k.floor, k.room0, k.room1, k.card, k.ledge1, k.ledge0].windows(2) {
+            assert!(lum(w[1]) > lum(w[0]), "{} over {}", w[1], w[0]);
+        }
+        // active, wrong and heed are told apart by every kind of eye
+        let l = [k.act, k.error, k.need, k.ink];
+        for (i, a) in l.iter().enumerate() {
+            for b in &l[i + 1..] {
+                assert!(apart(a, b) >= 8.0, "{a} and {b}: {:.1}", apart(a, b));
+            }
+        }
+    }
+
+    #[test]
+    fn drawings_take_the_green_too() {
+        for c in ["#17707c", "#5f8794", "#efe2cf", "#ffffff", "#20242a"] {
+            let [_, a, b] = crate::sunset::lab(&by_glow(&rgba(c), Look::Peridot));
+            assert!(a.hypot(b) < 0.02, "{c} is ash");
+        }
+        for c in ["#c4532a", "#e0a23c", "#5a8f2f"] {
+            let [_, a, b] = crate::sunset::lab(&by_glow(&rgba(c), Look::Peridot));
+            assert!(a < -0.03 && b > 0.04, "{c} is green");
+        }
+    }
+
+    #[test]
     fn drawings_lose_what_does_not_fit_the_embers() {
         for c in ["#17707c", "#5f8794", "#2f8a55", "#efe2cf", "#ffffff", "#20242a"] {
-            let [_, a, b] = crate::sunset::lab(&by_embers(&rgba(c)));
+            let [_, a, b] = crate::sunset::lab(&by_glow(&rgba(c), Look::Ember));
             assert!(a.hypot(b) < 0.02, "{c} is ash");
         }
         for c in ["#c4532a", "#e0a23c"] {
-            let [_, a, b] = crate::sunset::lab(&by_embers(&rgba(c)));
+            let [_, a, b] = crate::sunset::lab(&by_glow(&rgba(c), Look::Ember));
             assert!(a > 0.05 && a > b, "{c} is red");
         }
     }

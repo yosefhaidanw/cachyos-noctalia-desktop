@@ -43,7 +43,7 @@ pub fn languages(sub: bool, set: impl Fn(&'static str) + Clone + 'static) -> She
         two.add_css_class("low");
     }
     let mut first: Option<gtk::ToggleButton> = None;
-    for (id, name, d) in [("ar", "العربية", "كل شيء بالعربية، من اليمين إلى اليسار"), ("en", "English", "Everything in English")] {
+    for (id, name, d) in [("ar", "العربية", "لهذا التطبيق وحده، ولا تتغيّر لغة الحاسوب"), ("en", "English", "Only this app; the PC keeps its language")] {
         let t = answer(first.as_ref(), "globe", name, if sub { d } else { "" });
         t.set_active((id == "ar") == crate::i18n::is_arabic());
         let set = set.clone();

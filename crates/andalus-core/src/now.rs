@@ -432,6 +432,18 @@ pub fn touched(ids: &[String], all: &[Tweak]) -> Vec<String> {
     all.iter().filter(|t| first.contains(t.id.as_str()) || t.included.iter().any(|i| first.contains(i.as_str()))).map(|t| t.id.clone()).collect()
 }
 
+/// What the settings of [`touched`] are now, and why each would wait: side by side, for some ask a
+/// program or a script of theirs, and what several ask for is asked once.
+pub fn read_again(ids: &[String], all: &[Tweak], cat: &Catalog, sys: &System) -> Vec<(String, TweakState, Option<Wait>)> {
+    let v = touched(ids, all);
+    let sys = System { memo: Some(Default::default()), ..sys.clone() };
+    std::thread::scope(|s| {
+        let one = |t: &Tweak| (t.id.clone(), t.state_with(&sys, all), waits(t, cat, &sys));
+        let hs: Vec<_> = all.iter().filter(|t| v.contains(&t.id)).map(|t| s.spawn(move || one(t))).collect();
+        hs.into_iter().filter_map(|h| h.join().ok()).collect()
+    })
+}
+
 /// A run that turned a setting on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Setter {

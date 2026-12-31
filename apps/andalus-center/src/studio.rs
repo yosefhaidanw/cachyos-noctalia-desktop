@@ -723,6 +723,7 @@ impl Studio {
         look.append(Some(tr("menu.light")), Some("win.appearance::light"));
         look.append(Some(tr("menu.dark")), Some("win.appearance::dark"));
         look.append(Some(tr("menu.ember")), Some("win.appearance::ember"));
+        look.append(Some(tr("menu.peridot")), Some("win.appearance::peridot"));
         look.append(Some(tr("menu.system")), Some("win.appearance::system"));
         m.append_section(Some(tr("menu.appearance")), &look);
         let nav = gio::Menu::new();
@@ -2025,22 +2026,24 @@ fn crisp_text(s: &gtk::Settings) {
     }
 }
 
-/// "light", "dark", "ember" or "system" (also when nothing was chosen yet).
+/// "light", "dark", "ember", "peridot" or "system" (also when nothing was chosen yet).
 pub fn appearance_name(v: &str) -> &'static str {
     match v {
         "dark" => "dark",
         "light" => "light",
         "ember" => "ember",
+        "peridot" => "peridot",
         _ => "system",
     }
 }
 
-/// Light, dark, by embers, or whatever the system prefers.
+/// One of the four looks, or whatever the system prefers.
 pub fn apply_appearance(v: &str) {
     theme::choose(match appearance_name(v) {
         "dark" => Some(theme::Look::Night),
         "light" => Some(theme::Look::Day),
         "ember" => Some(theme::Look::Ember),
+        "peridot" => Some(theme::Look::Peridot),
         _ => None,
     });
 }
@@ -2096,7 +2099,7 @@ pub fn activate(app: &adw::Application, args: Args) {
         return;
     }
     // Appearance (Settings, saved in studio.json): like the system unless chosen otherwise.
-    // ANDALUS_CENTER_SCHEME=light|dark|ember|system overrides it for one run (screenshots, tests).
+    // ANDALUS_CENTER_SCHEME=light|dark|ember|peridot|system overrides it for one run (screenshots, tests).
     let look = std::env::var("ANDALUS_CENTER_SCHEME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| Settings::load().appearance);
     apply_appearance(&look);
     theme::start();

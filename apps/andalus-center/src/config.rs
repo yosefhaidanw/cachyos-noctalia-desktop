@@ -14,7 +14,7 @@ pub struct Settings {
     /// the setup wizard ran through Apply at least once
     #[serde(default)]
     pub setup_done: bool,
-    /// "light", "dark", "ember" (black and red) or "system" (the default, also when empty)
+    /// "light", "dark", "ember" (black and red), "peridot" (black and green) or "system" (the default, also when empty)
     #[serde(default)]
     pub appearance: String,
     /// the kind of PC the user picked (shape::Shape); empty = found by itself

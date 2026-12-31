@@ -741,10 +741,8 @@ pub(super) fn light_or_dark(ui: &Rc<Ui>) -> (gtk::Widget, Rc<dyn Fn()>) {
         }
         // what a press does, before it is pressed
         if let Some(r) = c.row() {
-            let new = u.turned(&st, !light).unwrap_or_default();
-            let at_once = new.iter().all(|(_, id)| now::can_be_now(&st, id));
             let waits = st.waiting.borrow().look.contains_key("colors");
-            r.set_what(tr(if kde { "lk7.turn_kde" } else if why.is_some() { "lk7.turn_not" } else if waits { "lk7.waits" } else if at_once { "lk7.turn_now" } else { "lk7.turn_later" }));
+            r.set_what(tr(if kde { "lk7.turn_kde" } else if why.is_some() { "lk7.turn_not" } else if waits { "lk7.waits" } else { "lk7.turn_look" }));
         }
     };
     (w, Rc::new(show))

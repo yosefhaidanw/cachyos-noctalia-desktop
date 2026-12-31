@@ -22,6 +22,9 @@ Pages keep their old names, so old links arrive (`order::lead`, with a test). Th
 search shows the parts; "Something wrong?" at its end leads to the repairs of the open part; a link to
 another page leaves a way back (Esc). Help has a map of everything, made from the same table.
 
+The language of the PC stands in Andalus settings, beside that of this app: the two are easily taken for one,
+and side by side each can say that the other stays. The search finds both.
+
 ## How it was tried
 
 60 wishes in everyday words ("My screen goes dark too fast while I am reading"), no word of the app in

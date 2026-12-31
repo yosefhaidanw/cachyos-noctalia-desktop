@@ -259,7 +259,9 @@ impl Ui {
         Some(["icons", "gtk-theme", "konsole-profile", "plasma-style"].iter().filter_map(|g| half(g)).filter(|(_, id)| !matches!(self.ctx.state(id), TState::Unavailable(_))).chain([colors]).collect())
     }
 
-    /// Light or dark was pressed.
+    /// Light or dark was pressed: like a picture it is only looked at, and the button under the desktop
+    /// uses it. (It once changed at once where that was possible, and else went to the review: nobody
+    /// could know which.)
     fn turn_to(&self, light: bool) {
         let Some(st) = self.st.upgrade() else { return };
         if self.light(&st) == light {
@@ -273,7 +275,7 @@ impl Ui {
             return self.choose(new.iter().map(|(g, id)| (g.as_str(), id.as_str())));
         }
         self.tried.replace(new.iter().cloned().collect());
-        if new.iter().all(|(_, id)| now::can_be_now(&st, id)) { self.use_it() } else { self.sync() }
+        self.sync();
     }
 
     /// Choose options; one that is in effect already needs no change.

@@ -116,7 +116,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ut.h_all", "All", "الكل"),
     ("ut.h_you", "By you", "منك"),
     ("ut.h_sys", "By the system", "من النظام"),
-    ("ut.h_find", "Find a change or a package", "ابحث عن تغيير أو حزمة"),
+    ("ut.h_find", "Find a change", "ابحث عن تغيير أو حزمة"),
     ("ut.h_older", "Show older ones", "أظهِر الأقدم"),
     ("ut.h_among", "Among it", "ومن ضمنه"),
     ("ut.h_what", "All packages", "كل الحزم"),
