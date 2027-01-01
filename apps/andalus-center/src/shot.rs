@@ -95,6 +95,14 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
                     crate::now::do_now(&st, &[id], on);
                 }
             }
+            // =review:<app>,…[;<setting>,…][+]: the review of these (+: with the system update added)
+            None if what.starts_with("review:") => {
+                let plan = what["review:".len()..].trim_end_matches('+');
+                let (apps, tweaks) = plan.split_once(';').unwrap_or((plan, ""));
+                let all = |s: &str| s.split(',').filter(|x| !x.is_empty()).map(String::from).collect::<Vec<_>>();
+                st.update_too.set(what.ends_with('+'));
+                st.review(andalus_core::profile::Profile { name: "Apps".into(), apps: all(apps), tweaks: all(tweaks), ..Default::default() }, String::new());
+            }
             // =then:<app>: that is installed (simulated only), with something to do afterwards
             None if what.starts_with("then:") && st.fake.is_some() => {
                 let profile = andalus_core::profile::Profile { name: "Apps".into(), apps: what["then:".len()..].split(',').map(String::from).collect(), ..Default::default() };

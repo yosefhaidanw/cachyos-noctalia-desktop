@@ -37,15 +37,19 @@ case "${1:-check}" in
     reinstall)
         need_root
         need_update_ready || exit 1
-        # the whole update first: reinstalling from a newer database alone is a partial upgrade
-        awake pacman -Syu --noconfirm || { say fail pkg_update_failed; exit 1; }
         b=$(broken)
-        [ -n "$b" ] || { say done pkg_updated; exit 0; }
+        [ -n "$b" ] || { say ok pkg_files_ok; exit 0; }
         # only packages the repositories have (an AUR package is rebuilt by its helper)
         repo=$(for p in $b; do pacman -Si "$p" >/dev/null 2>&1 && echo "$p"; done)
-        [ -n "$repo" ] || { say info pkg_broken_foreign; say done pkg_updated; exit 0; }
+        [ -n "$repo" ] || { say info pkg_broken_foreign; exit 0; }
+        # as it is when the lists are as old as the system: then nothing else changes. Else, and when
+        # that does not work, the whole update first (newer lists alone: a partial upgrade)
+        newer=$(pacman -Qu 2>/dev/null | grep -v '\[ignored\]$')
         # shellcheck disable=SC2086
-        awake pacman -S --noconfirm $repo || { say fail pkg_update_failed; exit 1; }
+        if [ -n "$newer" ] || ! awake pacman -S --noconfirm $repo; then
+            awake pacman -Syu --noconfirm || { say fail pkg_update_failed; exit 1; }
+            awake pacman -S --noconfirm $repo || { say fail pkg_update_failed; exit 1; }
+        fi
         say done pkg_reinstalled "$(echo "$repo" | wc -l)"
         ;;
     *) exit 2 ;;

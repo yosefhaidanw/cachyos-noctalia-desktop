@@ -447,6 +447,10 @@ pub fn reason_key(s: &str) -> Option<&'static str> {
     let has = |k: &[&str]| k.iter().any(|k| l.contains(k));
     Some(if has(&["simulated failure"]) {
         "p6.r_simulated"
+    } else if has(&[andalus_core::instep::BEHIND]) {
+        "p6.r_behind"
+    } else if has(&["returned error: 404", "returned error: 410"]) {
+        "p6.r_gone"
     } else if has(&["target not found", "could not find", "no such package"]) {
         "p6.r_not_found"
     } else if has(&["could not resolve host", "failed to retrieve", "failed to connect", "timed out", "network is unreachable", "download failed"]) {
@@ -491,6 +495,8 @@ mod tests {
         assert_eq!(reason_key("error: target not found: foo"), Some("p6.r_not_found"));
         assert_eq!(reason_key("error: failed to retrieve some files"), Some("p6.r_network"));
         assert_eq!(reason_key("error: failed to commit transaction (conflicting files)\nfoo: /usr/bin/x exists in filesystem"), Some("p6.r_conflict"));
+        assert_eq!(reason_key("error: failed retrieving file 'x' from m : The requested URL returned error: 404\nerror: failed to commit transaction (failed to retrieve some files)"), Some("p6.r_gone"));
+        assert_eq!(reason_key(&format!("not started: {}", andalus_core::instep::BEHIND)), Some("p6.r_behind"));
         assert_eq!(reason_key("something new"), None);
     }
 }

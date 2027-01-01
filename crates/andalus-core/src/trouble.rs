@@ -63,7 +63,7 @@ pub enum Kind {
     /// remove the packages that `check` listed as items (pacman -Rns through the helper, which
     /// refuses protected packages)
     RemovePackages,
-    /// install the packages that `check` listed as items (a full update first: never a partial
+    /// install the packages that `check` listed as items (with the full update where it is needed: never a partial
     /// upgrade)
     InstallPackages,
 }

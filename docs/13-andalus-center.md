@@ -215,6 +215,16 @@ Every page waits for the same data (catalog, tweaks, this PC's state). If it can
 each page that waits shows the error and a **Retry** button instead of a spinner that never ends;
 Retry loads it again. An Apply that was waiting stops with the error; nothing is changed.
 
+### The system update on the Review page
+
+At the bottom of the Review stands **Recommended: Update the whole system too**, with how much waits
+as far as the last check knows. It is never ticked by itself, and the changes work without it. Once
+added it stays for the next run only. Only where the changes cannot be done without it ("Needed this
+time") is it part of them, and the row says why ([docs/11](11-andalus-core.md)). For that the page
+asks the package servers whether the files are still there; nothing is downloaded. When an
+installation fails because the lists of this PC were too old after all, nothing was changed, and the
+Done page offers **Update and try again**.
+
 ### The Apply page
 
 - At the top: step *n* of *m*, the percentage, the time taken so far and a rough time left.
@@ -404,6 +414,7 @@ andalus plan andalus          # what the full Andalus profile would change here 
 
 ```bash
 andalus apply andalus         # do it (asks first)
+andalus apply andalus --update   # the same, with the full system update first (recommended)
 ```
 
 ```bash

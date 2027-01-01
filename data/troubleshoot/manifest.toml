@@ -162,7 +162,7 @@ icon = "studio-gpu-symbolic"
 name = { en = "Graphics driver", ar = "تعريف الرسوميات" }
 desc = { en = "Checks the GPU driver and Vulkan", ar = "يفحص تعريف بطاقة الرسوميات وVulkan" }
 action = [
-  { id = "install-vulkan", root = true, on_offer = true, kind = "install_packages", name = { en = "Install Vulkan drivers", ar = "تثبيت تعريفات Vulkan" }, desc = { en = "Updates the system, then adds the missing drivers", ar = "يحدّث النظام ثم يضيف التعريفات الناقصة" }, confirm = { en = "The system is updated first (installing on an old package list breaks things), then these are installed:", ar = "يُحدَّث النظام أولًا (التثبيت على قائمة حزم قديمة يسبّب أعطالًا)، ثم تُثبَّت هذه الحزم:" } },
+  { id = "install-vulkan", root = true, on_offer = true, kind = "install_packages", name = { en = "Install Vulkan drivers", ar = "تثبيت تعريفات Vulkan" }, desc = { en = "Adds the missing drivers", ar = "يضيف التعريفات الناقصة" }, confirm = { en = "These are installed:", ar = "تُثبَّت هذه الحزم:" } },
 ]
 
 [[tool]]
@@ -172,7 +172,7 @@ icon = "studio-applications-games-symbolic"
 name = { en = "Steam will not start", ar = "Steam لا يعمل" }
 desc = { en = "32-bit parts, controller rules, caches", ar = "مكوّنات 32 بت، قواعد اليدّات، الذاكرة المؤقتة" }
 action = [
-  { id = "install-32bit", root = true, on_offer = true, kind = "install_packages", name = { en = "Install what is missing", ar = "تثبيت الناقص" }, desc = { en = "Updates the system, then adds the missing parts", ar = "يحدّث النظام ثم يضيف المكوّنات الناقصة" }, confirm = { en = "The system is updated first, then these are installed:", ar = "يُحدَّث النظام أولًا، ثم تُثبَّت هذه الحزم:" } },
+  { id = "install-32bit", root = true, on_offer = true, kind = "install_packages", name = { en = "Install what is missing", ar = "تثبيت الناقص" }, desc = { en = "Adds the missing parts", ar = "يضيف المكوّنات الناقصة" }, confirm = { en = "These are installed:", ar = "تُثبَّت هذه الحزم:" } },
   { id = "clear-cache", on_offer = true, destructive = true, name = { en = "Clear Steam's cache", ar = "مسح ذاكرة Steam المؤقتة" }, desc = { en = "Fixes a store or download that hangs; games stay", ar = "يصلح تعلّق المتجر أو التنزيل؛ الألعاب تبقى" }, confirm = { en = "Steam's web and download cache is deleted. Your games and saves stay. Close Steam first.", ar = "تُحذف ذاكرة Steam المؤقتة للويب والتنزيل. تبقى ألعابك وحفظاتك. أغلق Steam أولًا." } },
 ]
 
@@ -325,7 +325,7 @@ icon = "studio-package-x-generic-symbolic"
 name = { en = "Package health", ar = "سلامة الحزم" }
 desc = { en = "Updates, missing files, broken dependencies", ar = "التحديثات، الملفات الناقصة، الاعتماديات المكسورة" }
 action = [
-  { id = "reinstall", root = true, on_offer = true, name = { en = "Repair broken packages", ar = "إصلاح الحزم المعطوبة" }, desc = { en = "Updates, then reinstalls packages with missing files", ar = "يحدّث ثم يعيد تثبيت الحزم ذات الملفات الناقصة" }, confirm = { en = "The system is updated, then the packages with missing files are installed again.", ar = "يُحدَّث النظام، ثم يُعاد تثبيت الحزم التي تنقصها ملفات." } },
+  { id = "reinstall", root = true, on_offer = true, name = { en = "Repair broken packages", ar = "إصلاح الحزم المعطوبة" }, desc = { en = "Installs packages with missing files again", ar = "يعيد تثبيت الحزم ذات الملفات الناقصة" }, confirm = { en = "The packages with missing files are installed again. If that does not work with the package lists of this PC, the whole system is updated first.", ar = "يُعاد تثبيت الحزم التي تنقصها ملفات. وإن لم ينجح ذلك بقوائم الحزم على هذا الحاسوب، يُحدَّث النظام كله أولًا." } },
 ]
 
 [[tool]]
@@ -412,7 +412,7 @@ icon = "studio-system-search-symbolic"
 name = { en = "No file previews", ar = "لا توجد معاينات للملفات" }
 desc = { en = "Pictures, videos and PDFs in Dolphin", ar = "الصور والفيديو وPDF في Dolphin" }
 action = [
-  { id = "install", root = true, on_offer = true, kind = "install_packages", name = { en = "Install preview plug-ins", ar = "تثبيت إضافات المعاينة" }, desc = { en = "Updates the system, then adds the plug-ins", ar = "يحدّث النظام ثم يضيف الإضافات" }, confirm = { en = "The system is updated first, then these are installed:", ar = "يُحدَّث النظام أولًا، ثم تُثبَّت هذه الحزم:" } },
+  { id = "install", root = true, on_offer = true, kind = "install_packages", name = { en = "Install preview plug-ins", ar = "تثبيت إضافات المعاينة" }, desc = { en = "Adds the plug-ins", ar = "يضيف الإضافات" }, confirm = { en = "These are installed:", ar = "تُثبَّت هذه الحزم:" } },
   { id = "clear", on_offer = true, destructive = true, name = { en = "Clear thumbnails", ar = "مسح الصور المصغّرة" }, desc = { en = "Previews are made again when needed", ar = "تُنشأ المعاينات من جديد عند الحاجة" }, confirm = { en = "The saved file previews are deleted; they are made again when needed.", ar = "تُحذف معاينات الملفات المحفوظة، وتُنشأ من جديد عند الحاجة." } },
 ]
 
@@ -680,7 +680,6 @@ pkg_broken = { en = "Packages with missing files: {}.", ar = "حزم تنقصه�
 pkg_files_ok = { en = "No package has missing files.", ar = "لا توجد حزمة تنقصها ملفات." }
 pkg_pacnew = { en = "New config files (.pacnew) to merge: {}.", ar = "ملفات إعدادات جديدة (.pacnew) تنتظر الدمج: {}." }
 pkg_update_failed = { en = "The update failed; see Details before you restart the PC.", ar = "فشل التحديث؛ انظر التفاصيل قبل إعادة تشغيل الحاسوب." }
-pkg_updated = { en = "The system is up to date.", ar = "النظام محدّث." }
 pkg_reinstalled = { en = "Packages installed again: {}.", ar = "حزم أُعيد تثبيتها: {}." }
 pkg_broken_foreign = { en = "The broken packages come from the AUR; rebuild them with paru.", ar = "الحزم المعطوبة من AUR؛ أعد بناءها باستعمال paru." }
 # lock

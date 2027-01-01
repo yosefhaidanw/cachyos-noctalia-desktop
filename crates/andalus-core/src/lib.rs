@@ -38,6 +38,7 @@ pub mod hosts;
 pub mod idle;
 pub mod firststep;
 pub mod installed;
+pub mod instep;
 pub mod job;
 pub mod journal;
 pub mod kconfig;

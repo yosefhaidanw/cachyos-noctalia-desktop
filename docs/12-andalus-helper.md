@@ -6,6 +6,7 @@ those changes are undone.
 
 ```bash
 andalus apply <profile>        # shows the plan, asks "Apply these changes? [y/N]", then applies
+andalus apply <profile> --update   # the same, with the full system update first (recommended)
 andalus history                # runs with recorded changes
 andalus undo [run]             # puts back what a run changed (default: the last run)
 ```
@@ -98,6 +99,9 @@ cannot pick arbitrary ones.
 
 **Order and failures:**
 
+- An installation without `pacman -Syu` in the same job is allowed, but the helper looks itself
+  first: when `pacman -Qu` names a package that is not held back, the lists are newer than the
+  system and it refuses (that would be a partial upgrade). Drivers always need the update.
 - If `pacman -Syu` fails, later installs and drivers are skipped, because installing without
   the full update would be a partial upgrade.
 - If the update, the pacman transaction or the Flatpak install fails (or is skipped), the
@@ -124,7 +128,7 @@ lock, the full data-tree check, and catalog id/name checks on the user side.
 
 1. **System part, as root through the helper:**
    1. snapshot;
-   2. `pacman -Syu`;
+   2. `pacman -Syu`, when it was added or is needed;
    3. one pacman transaction;
    4. Flatpak;
    5. removals (skipped when 2, 3 or 4 failed), except those that wait for an AUR build or a web

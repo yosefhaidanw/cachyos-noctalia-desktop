@@ -474,10 +474,14 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     if let Some(s) = &r {
         // the same choices again: Review plans only what is still missing
         if !ok && !s.undo && matches!(st.pending.borrow().as_ref(), Some(Pending::Profile { .. })) {
-            if let Some(b) = next(tr("a6.retry"), tr("a6.retry_d"), Some((tr("a6.retry_btn"), true))) {
-                let w = Rc::downgrade(st);
+            // (what the system update would have helped with: then with it)
+            let old = !s.updated && report.failed.iter().any(|(_, why, _)| andalus_core::instep::lists_too_old(why));
+            let (text, button) = if old { ("rev.up_retry_d", "rev.up_retry") } else { ("a6.retry_d", "a6.retry_btn") };
+            if let Some(b) = next(tr("a6.retry"), tr(text), Some((tr(button), true))) {
+                let (w, update) = (Rc::downgrade(st), old || s.update_added);
                 b.connect_clicked(move |_| {
                     if let Some(st) = w.upgrade() {
+                        st.update_too.set(update);
                         st.apply.replace(None);
                         st.result.replace(None);
                         st.go("review");

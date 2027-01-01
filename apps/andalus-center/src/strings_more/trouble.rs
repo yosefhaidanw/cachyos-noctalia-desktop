@@ -14,7 +14,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ts.confirm_remove", "Remove", "حذف"),
     ("ts.confirm_none", "Nothing is selected.", "لم يُختر أي شيء."),
     ("ts.pw_note", "Your password is asked next.", "ستُطلب كلمة المرور بعد ذلك."),
-    ("ts.install_note", "The system is updated first, so this can take a few minutes.", "يُحدَّث النظام أولًا، لذلك قد يستغرق هذا بضع دقائق."),
+    ("ts.install_note", "The system is only updated first if this PC needs that for it. Then it takes a few minutes.", "لا يُحدَّث النظام أولًا إلا إذا لزم ذلك هذا الحاسوب، وعندها يستغرق الأمر بضع دقائق."),
     // ---------------------------------------------------------------- Game launch options
     ("lo.copy", "Copy", "نسخ"),
     // builder options

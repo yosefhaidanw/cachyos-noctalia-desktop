@@ -242,8 +242,15 @@ pub(super) fn perform(tool: String, a: &trouble::Action, items: Vec<String>) -> 
             Err(e) => (Report { raw: vec![e.clone()], ..Default::default() }, Some(e), false),
         },
         (Kind::Script, true) => root_job(vec![RootOp::Troubleshoot { tool, action }]),
-        // a full update first: installing from a stale package list is a partial upgrade
-        (Kind::InstallPackages, _) => root_job(vec![RootOp::Upgrade, RootOp::Install { packages: items }]),
+        // the full update only where it does not go without it (a partial upgrade, lists too old)
+        (Kind::InstallPackages, _) => {
+            let plan = andalus_core::plan::Plan { pacman: items.clone(), ..Default::default() };
+            let mut ops = vec![RootOp::Install { packages: items }];
+            if andalus_core::instep::needed(&plan).is_some() {
+                ops.insert(0, RootOp::Upgrade);
+            }
+            root_job(ops)
+        }
         (Kind::RemovePackages, _) => root_job(vec![RootOp::Remove { packages: items }]),
     }
 }

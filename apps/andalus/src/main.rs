@@ -7,7 +7,8 @@
 //!   andalus tweaks                         system/desktop settings and whether they are applied
 //!   andalus plan <profile> [--json]        what would change (dry run); <profile> = a file,
 //!                                          a profile id (data/profiles) or preset:<id>
-//!   andalus apply <profile> [--yes]        make the changes (asks once for the admin password)
+//!   andalus apply <profile> [--yes] [--update]   make the changes (asks once for the admin password);
+//!                                          --update: with the full system update first (recommended)
 //!   andalus history                        past runs with recorded changes
 //!   andalus undo [run] [--yes]             put back what a run changed (default: the last one)
 //!   andalus desktop undo [--yes] [--with-packages]   the desktop as it was before Andalus: every run
@@ -52,6 +53,7 @@ mod shortcuts;
 
 use andalus_core::apply;
 use andalus_core::catalog::Catalog;
+use andalus_core::instep;
 use andalus_core::job;
 use andalus_core::say;
 use andalus_core::system::output;
@@ -200,6 +202,9 @@ fn plan_profile(prof: Profile, args: &[String]) -> Result<(), String> {
         println!("{}", serde_json::to_string_pretty(&p).map_err(|e| e.to_string())?);
     } else {
         print!("{p}");
+        if instep::here(&p).is_none() && instep::installs(&p) {
+            println!("  the system update is not part of it; recommended: andalus apply … --update");
+        }
     }
     // a dry run: no run record (only apply and undo write one)
     Ok(())
@@ -238,7 +243,7 @@ fn show_event(e: &job::Event) {
 }
 
 fn apply_cmd(args: &[String]) -> Result<(), String> {
-    let spec = args.iter().find(|a| !a.starts_with('-')).ok_or("usage: andalus apply <profile> [--yes]")?;
+    let spec = args.iter().find(|a| !a.starts_with('-')).ok_or("usage: andalus apply <profile> [--yes] [--update]")?;
     apply_profile(Profile::find(spec)?, args)
 }
 
@@ -248,10 +253,20 @@ fn apply_profile(prof: Profile, args: &[String]) -> Result<(), String> {
     let cat = Catalog::load()?;
     let ts = tweaks::load()?;
     let s = System::probe();
-    let p = plan::build(&prof, &cat, &ts, &s)?;
+    let mut p = plan::build(&prof, &cat, &ts, &s)?;
+    let chosen = args.iter().any(|a| a == "--update");
+    let needed = if p.is_empty() { None } else { instep::needed(&p) };
+    p.update = !p.is_empty() && (chosen || needed.is_some());
     print!("{p}");
     if p.is_empty() {
         return Ok(());
+    }
+    match needed {
+        Some(instep::Why::Behind(n)) => println!("  ! the system update is needed this time: the package lists are newer than this system ({n} packages)"),
+        Some(instep::Why::Drivers) => println!("  ! the system update is needed this time: graphics drivers have to fit the kernel"),
+        Some(instep::Why::Old(v)) => println!("  ! the system update is needed this time: the package lists of this PC are too old for {}", v.join(", ")),
+        None if !chosen && instep::installs(&p) => println!("  recommended: add --update to bring the whole system up to date in the same run"),
+        None => {}
     }
     let all = tweaks::with_apps(ts, &cat);
     let w = apply::prepare(&p, &all, &cat);

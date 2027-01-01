@@ -200,12 +200,25 @@ distribution apps optional). The `andalus` command line prints English.
    the same way. App `setup` actions count too: LocalSend's firewall rule is the one
    firewall-lan-sharing adds.
 6. **Execution order (phase 3):**
-   1. `pacman -Syu`. Never `-Sy` alone: Arch does not support partial upgrades.
+   1. `pacman -Syu`, when the person added it or it is needed this time (below). Never `-Sy` alone:
+      Arch does not support partial upgrades.
    2. One pacman transaction.
    3. One paru transaction (as the user).
    4. One flatpak transaction.
    5. Web apps, removals, tweaks, then post-install steps.
    6. A snapper snapshot comes before all of it.
+
+**The system update is recommended, not compulsory** (`instep.rs`, `Plan::update`). Installing from
+package lists that are as old as the system is no partial upgrade: the new program is the one built
+for exactly this system. So a run installs without `pacman -Syu` unless it was added, or unless one
+of these holds, and then the reason is said:
+
+- the lists are newer than what is installed (`pacman -Qu` names something that is not held back);
+- graphics drivers are installed (`chwd`);
+- a package is not in the lists, or up to three of its servers all say that its file is gone
+  (404 or 410; only the heads are asked, and no answer is no reason).
+
+A Flatpak, a web app, a setting and a removal never need it.
 
 The plan is empty when nothing would change. **Regression test:** `andalus plan reference` on
 the reference machine must print "Nothing to change". On 2026-12-21 it does: 49 of 49 apps present

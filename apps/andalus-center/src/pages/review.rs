@@ -1,12 +1,13 @@
 //! Review: what will change, in groups (what goes, what comes, the settings and the look), and
-//! beside it what to know before it starts: the password, the update, the way back. Nothing
-//! changes until "Apply".
+//! beside it what to know before it starts: the password, the way back. At the bottom the system
+//! update, recommended and only added by the person. Nothing changes until "Apply".
 use crate::changes::{self, Mark};
 use crate::engine::{self, Ctx};
 use crate::i18n::{tr, trf, tx};
 use crate::studio::{Mode, Pending, Studio};
 use crate::widgets::{self, label};
 use adw::prelude::*;
+use andalus_core::instep::Why;
 use andalus_core::plan::Plan;
 use andalus_core::profile::Profile;
 use andalus_core::tweaks::{Action, TakesEffect};
@@ -278,7 +279,7 @@ fn sentence(ctx: &Ctx, plan: &Plan, setup: bool) -> String {
 }
 
 /// Something in it only works after a restart, as far as the settings themselves say. (What the
-/// update brings is known later: `update_first`.)
+/// update brings is known later: [`Update::restart`].)
 fn restarts(ctx: &Ctx, plan: &Plan) -> bool {
     plan.tweaks.iter().filter_map(|t| ctx.tweak(&t.id)).any(|t| t.takes_effect() == TakesEffect::Restart)
 }
@@ -550,47 +551,153 @@ fn technical(ctx: &Ctx, plan: &Plan) -> gtk::Expander {
     exp
 }
 
-/// The run starts with a full system update (`apply::prepare` puts it there).
-fn updates(plan: &Plan) -> bool {
-    !plan.pacman.is_empty() || !plan.aur.is_empty() || plan.has_drivers()
+/// The full system update beside the plan: recommended and never in it by itself, as a row at the
+/// bottom that can be ticked. Only where the plan cannot be done without it does it come along, and
+/// then the row says why.
+#[derive(Default)]
+struct Update {
+    /// why it has to come first this time
+    why: RefCell<Option<Why>>,
+    /// what it brings is only in use after a restart (as far as the last check knows)
+    restart: Cell<bool>,
+    /// told when it is added or left out
+    changed: RefCell<Vec<Rc<dyn Fn()>>>,
 }
 
-/// Every installation brings the whole system up to date first: said plainly, with how much that is
-/// as far as the last check knows.
-fn update_first(st: &Rc<Studio>, restart: &Rc<Cell<bool>>) -> gtk::Box {
+impl Update {
+    /// The run starts with it.
+    fn goes(&self, st: &Studio) -> bool {
+        st.update_too.get() || self.why.borrow().is_some()
+    }
+
+    fn tell(&self) {
+        let all = self.changed.borrow().clone();
+        all.iter().for_each(|f| f());
+    }
+}
+
+/// Why it is needed, in words.
+fn why_words(ctx: &Ctx, w: &Why) -> String {
+    match w {
+        Why::Behind(_) => tr("rev.up_behind").into(),
+        Why::Drivers => tr("rev.up_drivers").into(),
+        Why::Old(v) => {
+            let names: Vec<String> = v.iter().take(3).map(|n| removed_name(ctx, n)).collect();
+            trf("rev.up_old", &[&names.join(if crate::i18n::is_arabic() { "، " } else { ", " })])
+        }
+    }
+}
+
+/// How much waits, as far as the last check knows; and what it needs afterwards.
+fn waits(p: &andalus_core::updates::Pending) -> (Option<String>, andalus_core::updates::Need) {
     use andalus_core::updates::{Need, Source};
-    let l = line("studio-view-refresh-symbolic", "", tr("un.up_t"), tr("un.up_d"));
-    let Some(d) = l.last_child().and_then(|v| v.last_child()).and_downcast::<gtk::Label>() else { return l };
-    let (d, restart) = (d.downgrade(), restart.clone());
-    let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    all.append(&l);
-    let news = all.downgrade();
-    st.spawn(async move {
+    if p.saved.asked == 0 || p.unread {
+        return (None, Need::Nothing);
+    }
+    let n = p.count(Source::Repo);
+    let need = p.list.iter().filter(|w| w.from == Source::Repo).map(|w| w.need).max().unwrap_or(Need::Nothing);
+    let mut t = if n == 0 {
+        tr("un.up_none").to_string()
+    } else {
+        let size = p.size.filter(|s| *s > 0).map(|s| format!(" ({})", trf("upd.size", &[&super::updates::amount(s)]))).unwrap_or_default();
+        crate::i18n::trn("un.up_n", n, &[&size])
+    };
+    if let Some(k) = match need {
+        Need::Restart => Some("un.up_restart"),
+        Need::SignOut => Some("un.up_out"),
+        Need::Nothing => None,
+    } {
+        t = format!("{t} {}", tr(k));
+    }
+    (Some(t), need)
+}
+
+/// Pictures: `ANDALUS_CENTER_FAKE_NEED=behind|old` (the update is needed this time).
+fn made_up_need(plan: &Plan) -> Option<Option<Why>> {
+    match std::env::var("ANDALUS_CENTER_FAKE_NEED").ok()?.as_str() {
+        "behind" => Some(Some(Why::Behind(12))),
+        "old" => Some(plan.pacman.first().map(|p| Why::Old(vec![p.clone()]))),
+        _ => Some(None),
+    }
+}
+
+/// The row for it, at the bottom of the page. Without an installation it is only there when
+/// something waits.
+fn update_row(st: &Rc<Studio>, ctx: &Rc<Ctx>, plan: &Plan, up: &Rc<Update>) -> gtk::Box {
+    use andalus_core::instep;
+    use crate::kit::{tick_row, Level, Row, Sign, Stand};
+    let room = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let installs = instep::installs(plan);
+    // (`known`: how much waits; `news`: what to read first)
+    let show = {
+        let (room, up, ctx) = (room.downgrade(), up.clone(), ctx.clone());
+        Rc::new(move |st: &Rc<Studio>, known: &str, news: Option<&str>| {
+            let Some(room) = room.upgrade() else { return };
+            widgets::clear(&room);
+            let why = up.why.borrow().clone();
+            let (title, hint, row): (_, _, gtk::Widget) = match &why {
+                Some(w) => {
+                    let r = Row::new(Sign::Glyph("up"), tr("rev.up_first"), format!("{} {known}", why_words(&ctx, w)).trim());
+                    r.state(tr("rev.up_needed"), Level::Info);
+                    (tr("rev.up_head"), "", r.upcast())
+                }
+                None => {
+                    let r = tick_row(Sign::Glyph("up"), tr("rev.up_t"), if known.is_empty() { tr("rev.up_d") } else { known }, if st.update_too.get() { Stand::Chosen } else { Stand::Off });
+                    r.words(tr("rev.up_off"), tr("rev.up_on"), tr("rev.up_on"));
+                    let (w, up) = (Rc::downgrade(st), up.clone());
+                    r.on_choose(move |on| {
+                        if let Some(st) = w.upgrade() {
+                            st.update_too.set(on);
+                            up.tell();
+                        }
+                    });
+                    (tr("tiles.recommended"), tr("rev.up_hint"), r.row.clone().upcast())
+                }
+            };
+            let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            list.add_css_class("k-list");
+            list.append(&row);
+            if let Some(t) = news {
+                list.append(&line("studio-status-attention-symbolic", "level-warn", &trf("ut.u_first", &[&t]), tr("un.up_news")));
+            }
+            room.append(&changes::section(title, 0, hint, &list));
+        })
+    };
+    up.why.replace(made_up_need(plan).unwrap_or(plan.has_drivers().then_some(Why::Drivers)));
+    if installs {
+        show(st, "", None);
+    }
+    let (st, plan, up) = (st.clone(), plan.clone(), up.clone());
+    let made_up = st.fake.is_some() || made_up_need(&plan).is_some();
+    st.clone().spawn(async move {
         let p = engine::bg(super::updates::known).await;
+        let (said, need) = waits(&p);
+        up.restart.set(need == andalus_core::updates::Need::Restart);
+        let some = p.count(andalus_core::updates::Source::Repo) > 0;
+        if !installs && !some && !st.update_too.get() {
+            return;
+        }
         // (the news that names something on this PC is for this update as much as for one on its page)
-        if let (Some(all), Some(t)) = (news.upgrade(), super::updates::first_to_read(&p)) {
-            all.append(&line("studio-status-attention-symbolic", "level-warn", &trf("ut.u_first", &[&t]), tr("un.up_news")));
+        let (known, news) = (said.unwrap_or_default(), super::updates::first_to_read(&p));
+        show(&st, &known, news.as_deref());
+        up.tell();
+        if made_up || !installs {
+            return;
         }
-        let Some(d) = d.upgrade().filter(|_| p.saved.asked > 0 && !p.unread) else { return };
-        let n = p.count(Source::Repo);
-        let mut t = if n == 0 {
-            tr("un.up_none").to_string()
-        } else {
-            let size = p.size.filter(|s| *s > 0).map(|s| format!(" ({})", trf("upd.size", &[&super::updates::amount(s)]))).unwrap_or_default();
-            crate::i18n::trn("un.up_n", n, &[&size])
-        };
-        let need = p.list.iter().filter(|w| w.from == Source::Repo).map(|w| w.need).max().unwrap_or(Need::Nothing);
-        restart.set(restart.get() || need == Need::Restart);
-        if let Some(k) = match need {
-            Need::Restart => Some("un.up_restart"),
-            Need::SignOut => Some("un.up_out"),
-            Need::Nothing => None,
-        } {
-            t = format!("{t} {}", tr(k));
+        // what this PC knows is there at once; the servers are asked last
+        let p2 = plan.clone();
+        let mut why = engine::bg(move || instep::here(&p2)).await;
+        if why.is_none() {
+            let wanted = plan.pacman.clone();
+            why = Some(engine::bg(move || instep::missing(&wanted)).await).filter(|v| !v.is_empty()).map(Why::Old);
         }
-        d.set_label(&t);
+        if why.is_some() && why != *up.why.borrow() {
+            up.why.replace(why);
+            show(&st, &known, news.as_deref());
+            up.tell();
+        }
     });
-    all
+    room
 }
 
 /// Does it install or remove packages of the system? (Then pacman has to be free.)
@@ -599,7 +706,7 @@ pub fn packages(p: &Plan) -> bool {
 }
 
 /// The room: what to know before it starts, the AUR choice, and Apply.
-fn before(st: &Rc<Studio>, ctx: &Rc<Ctx>, r: &gtk::Box, plan: &Plan, restart: &Rc<Cell<bool>>) {
+fn before(st: &Rc<Studio>, ctx: &Rc<Ctx>, r: &gtk::Box, plan: &Plan, up: &Rc<Update>) {
     r.append(&super::home::heading(tr("rev.before")));
     let root = plan.needs_root();
     if st.mode.get() == Mode::Wizard {
@@ -626,23 +733,20 @@ fn before(st: &Rc<Studio>, ctx: &Rc<Ctx>, r: &gtk::Box, plan: &Plan, restart: &R
     // paru asks again (sudo, in its terminal) for the AUR builds
     let pw = line("studio-system-lock-screen-symbolic", "", "", "");
     let pw_text = pw.last_child().and_then(|v| v.first_child()).and_downcast::<gtk::Label>();
-    let (twice, skip) = (plan.paru_asks_password(), st.clone());
-    let say = move || {
-        if let Some(l) = &pw_text {
-            l.set_label(if twice && !skip.skip_aur.get() {
-                tr("rev.know_pw_aur")
-            } else if root {
-                tr("rev.know_pw")
-            } else {
-                tr("rev.know_no_pw")
-            });
-        }
-    };
+    let (twice, w, text, up2) = (plan.paru_asks_password(), Rc::downgrade(st), pw_text.map(|l| l.downgrade()), up.clone());
+    let say: Rc<dyn Fn()> = Rc::new(move || {
+        let (Some(st), Some(l)) = (w.upgrade(), text.as_ref().and_then(|l| l.upgrade())) else { return };
+        l.set_label(if twice && !st.skip_aur.get() {
+            tr("rev.know_pw_aur")
+        } else if root || up2.goes(&st) {
+            tr("rev.know_pw")
+        } else {
+            tr("rev.know_no_pw")
+        });
+    });
     say();
+    up.changed.borrow_mut().push(say.clone());
     r.append(&pw);
-    if updates(plan) {
-        r.append(&update_first(st, restart));
-    }
     if !plan.tweaks.is_empty() || !plan.defaults.is_empty() {
         r.append(&line("studio-edit-undo-symbolic", "", tr("a6.c_body"), ""));
     }
@@ -703,9 +807,14 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, head: &gtk
     }
     let place = what(st, ctx, c, plan);
     notes(ctx, c, plan);
+    let up: Rc<Update> = Rc::default();
+    // (without the helper nothing of the system can be done, the update neither)
+    if ctx.helper || st.fake.is_some() {
+        c.append(&update_row(st, ctx, plan, &up));
+    }
     c.append(&technical(ctx, plan));
-    let restart = Rc::new(Cell::new(restarts(ctx, plan)));
-    before(st, ctx, r, plan, &restart);
+    let restart = restarts(ctx, plan);
+    before(st, ctx, r, plan, &up);
     page.put("r", r);
 
     let gone = changes::removed(ctx, plan).len();
@@ -737,13 +846,20 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, head: &gtk
     }
     let (now, later) = (ask_first(ctx, plan, false), ask_first(ctx, plan, true));
     let w = Rc::downgrade(st);
+    let up2 = up.clone();
     let confirm: Rc<dyn Fn()> = Rc::new(move || {
         let Some(st) = w.upgrade() else { return };
+        // (what the page shows now is what is done)
+        let update = up2.goes(&st);
+        if let Some(p) = st.plan.borrow_mut().as_mut() {
+            p.update = update;
+        }
+        let restart = restart || update && up2.restart.get();
         let go = |st: &Rc<Studio>| {
             st.apply.replace(None);
             st.go("apply");
         };
-        let Some((title, text)) = (if restart.get() { &later } else { &now }) else { return go(&st) };
+        let Some((title, text)) = (if restart { &later } else { &now }) else { return go(&st) };
         let more = besides.borrow();
         let text = if more.is_empty() { text.clone() } else { format!("{more}\n\n{text}") };
         let d = adw::AlertDialog::new(Some(title), Some(&text));
@@ -764,7 +880,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, head: &gtk
     st.on_next(move || {
         let Some(st) = w.upgrade() else { return };
         let c = c.clone();
-        if wants_pacman { super::unlock::when_free(&st, move |_| c()) } else { c() }
+        if wants_pacman || up.goes(&st) { super::unlock::when_free(&st, move |_| c()) } else { c() }
     });
     // screenshots: `ANDALUS_CENTER_SHOT_CONFIRM=1` opens the confirm dialog once the plan is shown
     if st.fake.is_some() && std::env::var_os("ANDALUS_CENTER_SHOT_CONFIRM").is_some() {

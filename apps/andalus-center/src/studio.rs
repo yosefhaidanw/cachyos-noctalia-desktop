@@ -66,6 +66,9 @@ pub struct Summary {
     pub due: andalus_core::updates::Due,
     pub simulated: bool,
     pub undo: bool,
+    /// it began with the full system update; and the person had added that
+    pub updated: bool,
+    pub update_added: bool,
     /// seconds the run took
     pub took: u64,
     /// item by item: apps, removals, settings, failures and the log (Done page)
@@ -238,6 +241,8 @@ pub struct Studio {
     other: RefCell<Waiting>,
     /// the AUR packages are left out of the next run
     pub skip_aur: Cell<bool>,
+    /// the full system update goes along with the next run: only when the person adds it
+    pub update_too: Cell<bool>,
     pub mode: Cell<Mode>,
     pub page: RefCell<String>,
     busy: Cell<u32>,
@@ -346,6 +351,7 @@ impl Studio {
             fail_waiters: RefCell::new(vec![]),
             other: RefCell::default(),
             skip_aur: Cell::new(false),
+            update_too: Cell::new(false),
             mode: Cell::new(mode),
             page: RefCell::new(String::new()),
             busy: Cell::new(0),

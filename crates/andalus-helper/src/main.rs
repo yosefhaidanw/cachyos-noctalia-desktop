@@ -169,19 +169,29 @@ fn run_lines(index: usize, prog: &str, args: &[&str]) -> Result<Vec<String>, Str
         .spawn()
         .map_err(|e| format!("{prog}: {e}"))?;
     let err = child.stderr.take().unwrap();
+    // (its own words for what went wrong are the reason; the rest is in the log)
     let t = std::thread::spawn(move || {
+        let mut said = vec![];
         for l in BufReader::new(err).lines().map_while(Result::ok) {
+            if l.starts_with("error: ") && said.len() < 12 {
+                said.push(l.clone());
+            }
             emit(&Event::Log { index, line: l });
         }
+        said
     });
     let mut out = vec![];
     for l in BufReader::new(child.stdout.take().unwrap()).lines().map_while(Result::ok) {
         emit(&Event::Log { index, line: l.clone() });
         out.push(l);
     }
-    let _ = t.join();
+    let mut said = t.join().unwrap_or_default();
     let st = child.wait().map_err(|e| e.to_string())?;
-    if st.success() { Ok(out) } else { Err(format!("{prog} failed ({st})")) }
+    if st.success() {
+        return Ok(out);
+    }
+    said.push(format!("{prog} failed ({st})"));
+    Err(said.join("\n"))
 }
 
 /// `run`, returning the exit code instead of failing on a non-zero one.
@@ -208,6 +218,20 @@ fn capture(prog: &str, args: &[&str]) -> Option<String> {
 /// Free bytes on the file system of `path`.
 fn free(path: &str) -> Option<u64> {
     capture("df", &["-B1", "--output=avail", path]).and_then(|t| andalus_core::guard::parse_df(&t))
+}
+
+/// Installing from lists that are newer than what is installed would be a partial upgrade, which Arch
+/// does not support. (After a full update, and with lists as old as the system, nothing is newer.)
+fn in_step() -> Result<(), String> {
+    // (it ends with 1 when nothing is newer: what it prints is the answer)
+    let o = Command::new("pacman").arg("-Qu").env_clear().env("PATH", search_path()).env("LANG", "C.UTF-8").stdin(Stdio::null()).stderr(Stdio::null()).output().map_err(|e| format!("pacman: {e}"))?;
+    if !matches!(o.status.code(), Some(0 | 1)) {
+        return Err("not started: pacman does not say whether this system is up to date with its lists".into());
+    }
+    match andalus_core::instep::behind_in(&String::from_utf8_lossy(&o.stdout)) {
+        0 => Ok(()),
+        n => Err(format!("not started: {} ({n} packages wait for an update). Update the system first", andalus_core::instep::BEHIND)),
+    }
 }
 
 /// A change that must not be cut off half-way: is this a good moment for it?
@@ -509,6 +533,8 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
         }
         RootOp::Install { packages } => {
             pacman_free()?;
+            in_step()?;
+            good_moment()?;
             let mut a = vec!["-S", "--needed", "--noconfirm", "--"];
             a.extend(packages.iter().map(String::as_str));
             run(i, "pacman", &a)?;
@@ -1065,6 +1091,8 @@ mod tests {
   *) echo player; echo codec ;;
   esac ;;
 "-Rns "*) echo "$*" >> "$D/did" ;;
+"-Qu "*) [ -f "$D/newer" ] || exit 1; while read -r l; do echo "$l"; done < "$D/newer" ;;
+"-S "*) echo "$*" >> "$D/did" ;;
 *) echo "what? $*" >&2; exit 9 ;;
 esac
 "#,
@@ -1098,6 +1126,26 @@ esac
         // without pacman there is no leave either
         BIN.set("/nonexistent".into());
         assert!(removal_set(&["player"], None).is_err());
+    }
+
+    #[test]
+    fn an_installation_needs_lists_that_fit_the_system() {
+        let d = stand_ins("install");
+        let did = || std::fs::read_to_string(d.join("did")).unwrap_or_default();
+        std::fs::write(d.join("newer"), "mesa 1-1 -> 2-1\n").unwrap();
+        let e = in_step().unwrap_err();
+        assert!(andalus_core::instep::lists_too_old(&e), "{e}");
+        if let Err(e) = go(RootOp::Install { packages: v(&["vlc"]) }) {
+            assert!(e.starts_with("not started"), "{e}");
+        } else {
+            panic!("a partial upgrade");
+        }
+        assert_eq!(did(), "", "a refusal changes nothing");
+        // what the person holds back themself does not count
+        std::fs::write(d.join("newer"), "linux 1-1 -> 2-1 [ignored]\n").unwrap();
+        assert_eq!(in_step(), Ok(()));
+        std::fs::remove_file(d.join("newer")).unwrap();
+        assert_eq!(in_step(), Ok(()), "1 and no words: nothing is newer");
     }
 
     #[test]

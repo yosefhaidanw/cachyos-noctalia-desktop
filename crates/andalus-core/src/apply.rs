@@ -83,7 +83,7 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
     let mut w = Work { run: run.clone(), job: Job { run, ops: vec![] }, ..Default::default() };
     let lan = lan_cidr();
     let mut ops = vec![];
-    if !plan.pacman.is_empty() || !plan.aur.is_empty() {
+    if plan.update {
         ops.push(RootOp::Upgrade);
     }
     if !plan.pacman.is_empty() {
@@ -199,8 +199,8 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
     // a root op that two different actions turn into (a file both tweaks name) is done once too
     let mut once = std::collections::HashSet::new();
     ops.retain(|o| once.insert(serde_json::to_string(o).unwrap_or_default()));
-    // chwd installs driver packages: never from a stale package database (a partial upgrade), so a
-    // drivers-only run starts with the full system update too
+    // chwd installs driver packages that have to fit the kernel: that always starts with the full
+    // system update
     if ops.contains(&RootOp::Drivers) && !ops.contains(&RootOp::Upgrade) {
         ops.insert(0, RootOp::Upgrade);
     }
@@ -1435,9 +1435,14 @@ value = "Darkly"
             remove: vec![Removal { package: "dolphin".into(), reason: "r".into(), replaced_by: None, flatpak: false }],
             flatpak: vec!["com.usebottles.bottles".into()],
             tweaks: vec![TweakChange { id: "k".into(), name: "K".into(), root: true, risk: vec![], steps: vec![], actions: vec![1, 2, 3] }],
+            update: true,
             ..Default::default()
         };
         let cat = Catalog::parse("").unwrap();
+        // the update is a choice: without it the same run has all but that
+        let without = prepare(&Plan { update: false, ..plan.clone() }, &tw(), &cat);
+        assert!(!without.job.ops.contains(&RootOp::Upgrade) && without.job.ops.iter().any(|o| matches!(o, RootOp::Install { .. })));
+        assert!(without.job.validate(&tw()).is_ok(), "{:?}", without.job.validate(&tw()));
         let w = prepare(&plan, &tw(), &cat);
         let kinds: Vec<String> = w.job.ops.iter().map(|o| serde_json::to_value(o).unwrap()["op"].as_str().unwrap().to_string()).collect();
         assert_eq!(kinds, ["snapshot", "upgrade", "install", "flatpak", "remove", "tweak_file", "service"], "removals after every installation");

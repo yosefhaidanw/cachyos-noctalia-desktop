@@ -535,8 +535,8 @@ impl Job {
                 // one snapshot, first: a flood of snapshots would push real ones out of snapper's limit
                 RootOp::Snapshot { .. } if i != 0 => return Err(format!("op {}: a snapshot may only be the first op", i + 1)),
                 RootOp::Upgrade => upgraded = true,
-                // installing from a stale package database = a partial upgrade
-                RootOp::Install { .. } | RootOp::Drivers if !upgraded => {
+                // (an installation without it: the helper looks itself whether the lists fit the system)
+                RootOp::Drivers if !upgraded => {
                     return Err(format!("op {}: needs the system update (upgrade) before it", i + 1))
                 }
                 _ => {}
@@ -841,7 +841,8 @@ mod tests {
         assert!(RootOp::Snapshot { description: "a\nb".into() }.validate(&[]).is_err());
         let snap = || RootOp::Snapshot { description: "x".into() };
         assert!(Job { run: "1".into(), ops: vec![snap(), snap()] }.validate(&[]).is_err(), "one snapshot only");
-        assert!(Job { run: "1".into(), ops: vec![RootOp::Install { packages: vec!["vlc".into()] }] }.validate(&[]).is_err(), "install needs upgrade first");
+        assert!(Job { run: "1".into(), ops: vec![RootOp::Install { packages: vec!["vlc".into()] }] }.validate(&[]).is_ok(), "the update is a choice");
+        assert!(Job { run: "1".into(), ops: vec![RootOp::Drivers] }.validate(&[]).is_err(), "drivers need upgrade first");
         assert!(Job { run: "1".into(), ops: vec![snap(), RootOp::Upgrade, RootOp::Install { packages: vec!["vlc".into()] }] }.validate(&[]).is_ok());
         assert!(RootOp::Remove { packages: vec!["lvm2".into()] }.validate(&[]).is_err());
         assert!(serde_json::from_str::<Job>(r#"{"run":"1","ops":[{"op":"ufw_disable"}]}"#).is_ok_and(|j| j.validate(&[]).is_ok()));

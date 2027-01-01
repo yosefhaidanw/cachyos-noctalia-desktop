@@ -106,7 +106,7 @@ impl Env {
 
 /// How a program ended.
 #[derive(Debug, Clone, PartialEq)]
-enum Ran {
+pub(crate) enum Ran {
     Done { code: i32, out: String, err: String },
     /// it did not answer in time and was ended
     Slow,
@@ -133,7 +133,7 @@ fn gather(mut from: impl Read + Send + 'static) -> std::sync::mpsc::Receiver<Vec
 
 /// Run a program with a deadline, in a group of its own: with it go the programs it started (a
 /// fakeroot's pacman). Nothing is asked of the person: there is no input.
-fn run(args: &[String], limit: Duration, stop: &AtomicBool) -> Ran {
+pub(crate) fn run(args: &[String], limit: Duration, stop: &AtomicBool) -> Ran {
     let Some((prog, rest)) = args.split_first() else { return Ran::Missing };
     let mut c = Command::new(prog);
     c.args(rest).env("LC_ALL", "C").env("LANG", "C").env_remove("LANGUAGE").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0);
@@ -338,7 +338,7 @@ fn ask_repositories(env: &Env, stop: &AtomicBool) -> Said {
 }
 
 /// `name old -> new` lines (pacman -Qu, paru -Qua): with whether the person holds it back.
-fn arrows(text: &str) -> Vec<(Update, bool)> {
+pub(crate) fn arrows(text: &str) -> Vec<(Update, bool)> {
     text.lines()
         .filter_map(|l| match l.split_whitespace().collect::<Vec<_>>().as_slice() {
             [name, old, "->", new, rest @ ..] => Some((Update { name: name.to_string(), old: old.to_string(), new: new.to_string(), size: None }, rest.contains(&"[ignored]"))),

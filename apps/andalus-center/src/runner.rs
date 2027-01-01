@@ -537,7 +537,7 @@ fn simulate(task: &Task, tx: &Tx, answers: &Answers, cancel: &AtomicBool, fake: 
     let job = task.job();
     let steps = task.steps(&Names::read());
     let total = job.ops.len();
-    let fail_at = if fake.fail && total > 2 { Some(total / 2) } else { None };
+    let fail_at = if fake.fail && total > 1 { Some(total / 2) } else { None };
     // milliseconds for a step: quick by default, about a twelfth of the estimate when slow
     let dur = |s: &StepInfo| if fake.slow { (s.estimate as u64 * 1000 / 12).clamp(900, 15000) } else { 800 };
     let mut failures = 0;
@@ -564,7 +564,7 @@ fn simulate(task: &Task, tx: &Tx, answers: &Answers, cancel: &AtomicBool, fake: 
         let snapshot = matches!(op, RootOp::Snapshot { .. });
         if Some(i) == fail_at {
             failures += 1;
-            send(tx, Msg::Root(Event::Done { index: i, ok: false, skipped: false, error: Some("simulated failure: the remaining steps continue".into()) }));
+            send(tx, Msg::Root(Event::Done { index: i, ok: false, skipped: false, error: Some(if std::env::var("ANDALUS_CENTER_FAKE_NEED").is_ok_and(|v| v == "gone") { "The requested URL returned error: 404" } else { "simulated failure: the remaining steps continue" }.into()) }));
         } else if snapshot && i == 0 && total > 3 && !fake.slow {
             skipped += 1;
             send(tx, Msg::Root(Event::Done { index: i, ok: true, skipped: true, error: None }));

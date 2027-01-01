@@ -1,7 +1,8 @@
 //! Profile + catalog + tweaks + probed system → the changes that would be needed (a dry run).
 //!
 //! The plan is what the review page shows and what the root helper will execute (phase 3), in
-//! this order: full system update (`pacman -Syu`, never `-Sy` alone), one pacman transaction, one
+//! this order: the full system update where it was chosen or is needed (`pacman -Syu`, never `-Sy`
+//! alone; [`crate::instep`]), one pacman transaction, one
 //! paru transaction, one flatpak transaction, web apps, removals, tweaks, post-install steps.
 use crate::catalog::{App, Catalog, Source};
 use crate::l10n::{Arg, Text};
@@ -108,6 +109,9 @@ pub struct Plan {
     pub suggestions: Vec<Text>,
     /// a driver profile (chwd) is part of the plan
     pub drivers: bool,
+    /// the full system update goes first: the person's own choice, or needed this time
+    /// ([`crate::instep`])
+    pub update: bool,
 }
 
 fn id_why<S: serde::Serializer>(v: &[(String, Text)], s: S) -> std::result::Result<S::Ok, S::Error> {
@@ -144,10 +148,14 @@ impl Plan {
         self.drivers
     }
 
-    /// The helper runs: packages (an AUR build also starts with the full `pacman -Syu`), removals,
-    /// root settings.
+    /// The run starts with the full system update.
+    pub fn updates(&self) -> bool {
+        self.update || self.has_drivers()
+    }
+
+    /// The helper runs: the update, packages, removals, root settings.
     pub fn needs_root(&self) -> bool {
-        !self.pacman.is_empty() || !self.aur.is_empty() || !self.remove.is_empty() || self.tweaks.iter().any(|t| t.root)
+        self.updates() || !self.pacman.is_empty() || !self.remove.is_empty() || self.tweaks.iter().any(|t| t.root)
     }
 
     /// paru asks for the password again (sudo, in its own terminal) to install the AUR builds.
@@ -790,7 +798,7 @@ impl fmt::Display for Plan {
         if self.is_empty() {
             writeln!(f, "\n  ✓ Nothing to change: this system already matches the profile.")?;
         } else {
-            if !self.pacman.is_empty() || !self.aur.is_empty() || self.has_drivers() {
+            if self.updates() {
                 writeln!(f, "\n  0. update the system first (pacman -Syu)")?;
             }
             let list = |f: &mut fmt::Formatter<'_>, title: &str, v: &[String]| -> fmt::Result {

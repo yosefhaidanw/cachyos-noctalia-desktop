@@ -1317,6 +1317,8 @@ impl ApplyView {
         self.refresh();
         st.running.set(false);
         let simulated = st.fake.is_some();
+        // (added to this run, not to every one after it)
+        let update_added = st.update_too.replace(false);
         st.result.replace(Some(Summary {
             run: self.run.borrow().clone(),
             done,
@@ -1325,6 +1327,8 @@ impl ApplyView {
             due: self.due.take(),
             simulated,
             undo: self.undo,
+            updated: self.plan.borrow().as_ref().is_some_and(|p| p.updates()),
+            update_added,
             took,
             report: Some(Rc::new(report)),
         }));
